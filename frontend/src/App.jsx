@@ -144,13 +144,19 @@ function LoginForm({ onLogin }) {
     <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-[#ff8a1f] via-brand-500 to-[#ffa63c]">
       <HeaderArt />
       <div className="relative mx-auto flex min-h-screen max-w-sm flex-col justify-center px-5 py-10">
-        <div className="mb-6 text-white">
-          <div className="mb-3 grid size-14 place-items-center rounded-2xl bg-white/95 shadow-lg"><Mark className="size-9" /></div>
-          <h1 className="text-4xl font-extrabold leading-tight tracking-tight">
-            Hôm nay
-            <br />
-            ăn gì?
+        <div className="mb-8 flex flex-col items-center text-center text-white">
+          {/* Logo lớn, có vòng sáng mờ phía sau để nổi trên nền cam */}
+          <div className="logo-pop relative grid size-44 place-items-center">
+            <span aria-hidden="true" className="absolute inset-0 rounded-full bg-white/10" />
+            <span aria-hidden="true" className="absolute inset-5 rounded-full bg-white/15" />
+            <div className="relative grid size-28 place-items-center rounded-[2rem] bg-white shadow-2xl shadow-orange-950/30">
+              <Mark className="size-[4.75rem]" />
+            </div>
+          </div>
+          <h1 className="mt-2 text-5xl font-extrabold leading-none tracking-tight drop-shadow-sm" aria-label="MealMeal">
+            mealmeal
           </h1>
+          <p className="mt-2 text-lg font-semibold text-white/90">Hôm nay ăn gì?</p>
         </div>
         <form onSubmit={submit} className="space-y-3 rounded-[2rem] bg-white p-6 shadow-2xl shadow-orange-900/20 dark:bg-stone-950">
           <input className={field} placeholder="Tên đăng nhập" autoFocus autoComplete="username"

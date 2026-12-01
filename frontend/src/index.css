@@ -50,3 +50,16 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .sheet-in { animation: none; }
 }
+
+/* Logo màn hình đăng nhập: nảy nhẹ một lần khi vào trang */
+@keyframes logo-pop {
+  0% { transform: scale(0.82); opacity: 0; }
+  60% { transform: scale(1.05); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.logo-pop {
+  animation: logo-pop 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-pop { animation: none; }
+}
