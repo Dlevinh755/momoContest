@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     google_maps_api_key: str = ""
     max_video_seconds: int = 300
     max_video_mb: int = 20
+    # Tầng 3: chỉ lấy khung hình khi cảnh thay đổi; giới hạn số khung để giữ token thấp
+    video_height: int = 360
+    scene_threshold: float = 0.25
+    min_frames: int = 4
+    max_frames: int = 40
+    # Tăng tốc audio trước khi gửi Whisper (tính tiền theo giây audio). 1.0 = tắt
+    asr_speed: float = 1.5
 
     db_path: str = "momo.db"
     tmp_dir: str = "tmp"
@@ -33,6 +40,14 @@ class Settings(BaseSettings):
     # Ngưỡng dừng sớm
     min_confidence: float = 0.8
     min_match: float = 0.75
+    # Sau tầng 2: mọi quán có tên và confidence ≥ ngưỡng này thì dừng luôn (đánh dấu needs_review
+    # nếu < min_confidence) thay vì chạy tầng 3 đắt nhất. Đặt = min_confidence để tắt.
+    tier2_accept_confidence: float = 0.6
+
+    # Chống spam / trần chi phí. Ngày tính theo giờ Việt Nam (UTC+7). 0 = không giới hạn.
+    daily_budget_usd: float = 1.0
+    user_daily_videos: int = 30
+    tz_offset_hours: int = 7
 
 
 @lru_cache

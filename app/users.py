@@ -273,3 +273,12 @@ def log_event(user_id: int, type_: str, job_id: str | None = None, data: dict | 
             "INSERT INTO user_events(user_id,type,job_id,data,created_at) VALUES(?,?,?,?,?)",
             (user_id, type_, job_id, json.dumps(data, ensure_ascii=False) if data else None, _now().isoformat()),
         )
+
+
+def new_videos_today(user_id: int) -> int:
+    """Số video MỚI (không tính video đã có sẵn kết quả) user gửi từ 0h hôm nay."""
+    with db.connect() as conn:
+        return conn.execute(
+            "SELECT COUNT(*) FROM user_events WHERE user_id=? AND type='video_submitted' "
+            "AND created_at >= ? AND json_extract(data, '$.cached') = 0",
+            (user_id, db.day_start_utc())).fetchone()[0]

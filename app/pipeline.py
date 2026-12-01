@@ -125,6 +125,10 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
             out.extraction = finish(ex2, 2, transcript)
             if good(out.extraction):
                 return out
+            # Tầng 3 là bước đắt nhất: đã có tên quán đủ tin cậy thì dừng, đánh dấu cần xem lại
+            if not force_all and is_done(out.extraction, s.tier2_accept_confidence, s.min_match, False):
+                out.extraction.needs_review = True
+                return out
 
             # Tầng 3
             tier = 3

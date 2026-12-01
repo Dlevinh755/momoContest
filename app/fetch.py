@@ -88,22 +88,45 @@ def extract_audio(video: Path) -> Path | None:
     if not has_audio(video):
         return None
     out = video.with_name("audio.mp3")
-    # mp3 mono 16 kHz: nhỏ, đủ cho nhận dạng giọng nói
-    _ffmpeg("-i", str(video), "-vn", "-ac", "1", "-ar", "16000", "-b:a", "32k", str(out))
+    # mp3 mono 16 kHz: nhỏ, đủ cho nhận dạng giọng nói. Tăng tốc (atempo) để Whisper tính ít giây hơn.
+    speed = get_settings().asr_speed
+    filters = ["-af", f"atempo={speed:.2f}"] if 0.5 <= speed <= 2.0 and speed != 1.0 else []
+    _ffmpeg("-i", str(video), "-vn", *filters, "-ac", "1", "-ar", "16000", "-b:a", "32k", str(out))
     return out
 
 
+def count_frames(video: Path) -> int:
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-count_packets",
+         "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", str(video)],
+        capture_output=True, text=True,
+    )
+    try:
+        return int(out.stdout.strip().split(",")[0])
+    except ValueError:
+        return 0
+
+
+def _encode(video: Path, out: Path, vf: str) -> int:
+    _ffmpeg("-i", str(video), "-an", "-vf", vf, "-fps_mode", "vfr",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "32", str(out))
+    return count_frames(out)
+
+
 def shrink_video(video: Path, duration: float | None) -> Path:
-    """Hạ về 480p, ~1 fps, bỏ khung trùng, bỏ tiếng. Video dài thì giảm fps."""
+    """Chỉ giữ khung hình khi cảnh thay đổi (+ khung đầu), hạ độ phân giải, bỏ tiếng.
+
+    Video review thường cắt cảnh liên tục nên lấy theo cảnh ít khung hơn nhiều so với 1 khung/giây.
+    Ít khung quá (video quay liền một cảnh) hoặc nhiều quá thì quay về lấy mẫu đều theo thời gian.
+    """
     s = get_settings()
-    fps = 1.0
-    if duration and duration > s.max_video_seconds:
-        fps = max(0.1, s.max_video_seconds / duration)
     out = video.with_name("small.mp4")
-    for _ in range(3):
-        _ffmpeg("-i", str(video), "-an", "-vf", f"mpdecimate,fps={fps:.3f},scale=-2:480",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "32", str(out))
-        if out.stat().st_size <= s.max_video_mb * 1024 * 1024:
-            return out
-        fps /= 2
+    scale = f"scale=-2:{s.video_height}"
+    n = _encode(video, out, f"select='eq(n\\,0)+gt(scene\\,{s.scene_threshold})',{scale}")
+    if s.min_frames <= n <= s.max_frames and out.stat().st_size <= s.max_video_mb * 1024 * 1024:
+        return out
+    # Lấy mẫu đều: số khung nằm giữa min_frames và max_frames theo độ dài video
+    dur = duration or 60
+    target = min(max(int(dur / 2), s.min_frames), s.max_frames)
+    _encode(video, out, f"fps={target / dur:.4f},{scale}")
     return out

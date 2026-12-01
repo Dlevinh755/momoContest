@@ -145,6 +145,14 @@ def extract(req: ExtractRequest, bg: BackgroundTasks, c: Caller = Depends(caller
     job_id = db.find_done_job(req.url)
     cached = job_id is not None
     if not cached:
+        # Video đã có kết quả thì luôn cho phép (không tốn tiền); chỉ giới hạn video mới
+        s = get_settings()
+        if c.user and not c.user.is_admin and s.user_daily_videos > 0 \
+                and users.new_videos_today(c.user.id) >= s.user_daily_videos:
+            raise HTTPException(429, f"Bạn đã gửi {s.user_daily_videos} video mới hôm nay, thử lại ngày mai.")
+        if s.daily_budget_usd > 0 and db.spent_today() >= s.daily_budget_usd:
+            log.warning("Đã chạm trần chi phí ngày %.2f USD — tạm dừng nhận video mới", s.daily_budget_usd)
+            raise HTTPException(503, "Hệ thống tạm ngưng nhận video mới hôm nay, vui lòng thử lại ngày mai.")
         job_id = db.create_job(req.url)
         bg.add_task(pipeline.run, job_id, req.url)
     if c.user:

@@ -208,3 +208,20 @@ def geo_cache_get(key: str) -> str | None:
 def geo_cache_put(key: str, result: str) -> None:
     with _lock, connect() as conn:
         conn.execute("INSERT OR REPLACE INTO geo_cache(key,result,created_at) VALUES(?,?,?)", (key, result, _now()))
+
+
+def day_start_utc() -> str:
+    """Mốc 0h hôm nay theo giờ địa phương (TZ_OFFSET_HOURS), đổi ra UTC ISO để so với created_at."""
+    from datetime import timedelta
+    off = timedelta(hours=get_settings().tz_offset_hours)
+    local = datetime.now(timezone.utc) + off
+    start_local = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    return (start_local - off).isoformat()
+
+
+def spent_today() -> float:
+    """Tổng chi phí gọi model từ 0h hôm nay (bảng calls)."""
+    with connect() as conn:
+        row = conn.execute("SELECT COALESCE(SUM(cost_usd),0) AS s FROM calls WHERE created_at >= ?",
+                           (day_start_utc(),)).fetchone()
+    return float(row["s"])
