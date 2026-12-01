@@ -15,6 +15,11 @@ class Place(BaseModel):
     city: str | None = None
     dishes: list[str] = Field(default_factory=list)
     price_range: str | None = None
+    # Phục vụ tìm kiếm: loại quán, phong cách, giá dạng số (VND / người)
+    category: str | None = None
+    vibe_tags: list[str] = Field(default_factory=list)
+    price_min: int | None = None
+    price_max: int | None = None
     opening_hours: str | None = None
     review: str | None = None
     timestamps: list[str] = Field(default_factory=list)

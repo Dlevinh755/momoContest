@@ -90,7 +90,9 @@ def init_db() -> None:
         conn.executescript(SCHEMA)
         _migrate(conn)
         from .users import SCHEMA as USERS_SCHEMA  # import muộn: users.py import db
+        from .search import SCHEMA as SEARCH_SCHEMA
         conn.executescript(USERS_SCHEMA)
+        conn.executescript(SEARCH_SCHEMA)
         # Job đang chạy dở khi server tắt thì đánh dấu lỗi
         conn.execute(
             "UPDATE jobs SET status='error', error='server restarted', updated_at=? "

@@ -32,7 +32,13 @@ class Settings(BaseSettings):
     min_frames: int = 4
     max_frames: int = 40
     # Tăng tốc audio trước khi gửi Whisper (tính tiền theo giây audio). 1.0 = tắt
-    asr_speed: float = 1.5
+    asr_speed: float = 1.15  # 1.25 làm mất gần nửa transcript khi thử; 1.15 giữ đủ lời
+
+    # Tìm quán bằng ngôn ngữ tự nhiên
+    search_model: str = ""              # trống = dùng LLM_MODEL
+    embed_model: str = "baai/bge-m3"    # đa ngôn ngữ, xếp hạng tiếng Việt tốt nhất khi so (rẻ nhất)
+    search_rerank: bool = True          # LLM xếp hạng lại top khi câu hỏi có phần mô tả mơ hồ
+    rerank_top: int = 10
 
     db_path: str = "momo.db"
     tmp_dir: str = "tmp"

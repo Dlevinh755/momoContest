@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, ChevronDown, Clipboard, Loader2, LogOut, MapPin, Trash2, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Clipboard, Loader2, LogOut, MapPin, Search, Sparkles, Trash2, X } from "lucide-react";
 import { api, ApiError } from "./api.js";
 
 const ACTIVE = new Set(["queued", "running"]);
@@ -132,6 +132,82 @@ function UrlForm({ onSubmit, busy }) {
   );
 }
 
+/* ---------- Hỏi momo ---------- */
+const EXAMPLES = ["cafe sân vườn giá rẻ", "quán ăn quận 1 dưới 50k", "món Nhật có máy lạnh"];
+
+function AskForm({ onAsk, busy }) {
+  const [q, setQ] = useState("");
+  const send = (text) => {
+    const t = text.trim();
+    if (t.length >= 2 && !busy) onAsk(t).then((ok) => ok && setQ(""));
+  };
+  return (
+    <div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(q);
+        }}
+        className="flex items-center gap-2 rounded-2xl border border-stone-200/70 bg-white/60 px-4 py-1.5 transition focus-within:border-brand-400 focus-within:bg-white dark:border-stone-800 dark:bg-stone-900/50"
+      >
+        <Sparkles className="size-4 shrink-0 text-brand-500" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Hỏi momo: quán nào…"
+          className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-stone-400"
+        />
+        <button disabled={q.trim().length < 2 || busy} title="Tìm" className="p-1.5 text-stone-400 hover:text-brand-600 disabled:opacity-30">
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function Answer({ convo, onClose, onExample, renderPlace }) {
+  return (
+    <section className="space-y-3">
+      <div className="flex justify-end">
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-500 px-4 py-2 text-sm text-white">{convo.q}</div>
+      </div>
+      {convo.loading ? (
+        <div className="flex items-center gap-2 px-1 text-sm text-stone-500">
+          <Loader2 className="size-4 animate-spin text-brand-500" /> Đang tìm trong các quán bạn đã lưu…
+        </div>
+      ) : (
+        <>
+          <div className="flex items-start justify-between gap-3 px-1">
+            <p className="text-sm text-stone-600 dark:text-stone-300">
+              {convo.error
+                ? convo.error
+                : convo.results.length === 0
+                  ? "Chưa có quán nào trong danh sách khớp yêu cầu này."
+                  : convo.relaxed.length && convo.results.every((r) => r.relaxed.length)
+                    ? `Không có quán khớp hết, đây là ${convo.results.length} quán gần giống nhất:`
+                    : `Mình tìm được ${convo.results.length} quán:`}
+            </p>
+            <button onClick={onClose} title="Đóng" className="shrink-0 rounded-lg p-1 text-stone-400 hover:text-stone-900 dark:hover:text-white">
+              <X className="size-4" />
+            </button>
+          </div>
+          {convo.results.length === 0 && !convo.error && (
+            <div className="flex flex-wrap gap-1.5 px-1">
+              {EXAMPLES.map((e) => (
+                <button key={e} onClick={() => onExample(e)}
+                  className="rounded-full border border-stone-200 px-3 py-1 text-xs text-stone-500 hover:border-brand-400 hover:text-brand-600 dark:border-stone-700">
+                  {e}
+                </button>
+              ))}
+            </div>
+          )}
+          {convo.results.map(renderPlace)}
+        </>
+      )}
+    </section>
+  );
+}
+
 /* ---------- Ảnh nhỏ ---------- */
 function Thumb({ src, seed, className }) {
   const [broken, setBroken] = useState(false);
@@ -181,7 +257,7 @@ function PendingCard({ item, onRemove }) {
 }
 
 /* ---------- Thẻ quán ---------- */
-function PlaceCard({ entry, onRemove }) {
+function PlaceCard({ entry, onRemove, reason, approx }) {
   const { place: p, item, job } = entry;
   const [open, setOpen] = useState(false);
   const r = job.result || {};
@@ -209,6 +285,12 @@ function PlaceCard({ entry, onRemove }) {
               <MapPin className="size-5" />
             </a>
           </div>
+          {reason && (
+            <p className="mt-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              {approx && <span className="mr-1 rounded bg-amber-100 px-1 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">gần giống</span>}
+              {reason}
+            </p>
+          )}
           {where && <p className="mt-0.5 line-clamp-2 text-sm text-stone-500 dark:text-stone-400">{where}</p>}
           {p.price_range && <p className="mt-1 line-clamp-1 text-sm font-medium text-brand-600 dark:text-brand-400">{p.price_range}</p>}
           {p.dishes?.length > 0 && (
@@ -259,6 +341,7 @@ export default function App() {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
+  const [convo, setConvo] = useState(null); // {q, loading, results, relaxed, error}
 
   const handleErr = useCallback((e) => {
     if (e instanceof ApiError && e.status === 401) setUser(null);
@@ -317,6 +400,25 @@ export default function App() {
     }
   };
 
+  const ask = async (q) => {
+    setConvo({ q, loading: true, results: [], relaxed: [] });
+    try {
+      const res = await api.search(q);
+      setConvo({ q, loading: false, results: res.results, relaxed: res.relaxed });
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setUser(null);
+      setConvo({ q, loading: false, results: [], relaxed: [], error: e.message || "Có lỗi khi tìm." });
+      return false;
+    }
+  };
+
+  const entryFor = (r) => {
+    const item = items.find((it) => it.job?.id === r.job_id);
+    const place = item?.job?.result?.places?.[r.index];
+    return item && place ? { key: `s-${r.job_id}-${r.index}`, place, item, job: item.job } : null;
+  };
+
   const remove = async (it) => {
     try {
       await api.remove(it.id);
@@ -358,11 +460,24 @@ export default function App() {
     >
       <div className="space-y-4">
         <UrlForm onSubmit={submit} busy={busy} />
+        {items.length > 0 && <AskForm onAsk={ask} busy={convo?.loading} />}
+
+        {convo && (
+          <Answer
+            convo={convo}
+            onClose={() => setConvo(null)}
+            onExample={ask}
+            renderPlace={(r) => {
+              const e = entryFor(r);
+              return e && <PlaceCard key={e.key} entry={e} onRemove={remove} reason={r.reason} approx={r.relaxed.length > 0} />;
+            }}
+          />
+        )}
 
         {pending.map((it) => <PendingCard key={it.id} item={it} onRemove={remove} />)}
 
-        {places.length > 0 && <p className="px-1 pt-2 text-xs font-medium text-stone-400">{places.length} quán</p>}
-        {places.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} />)}
+        {!convo && places.length > 0 && <p className="px-1 pt-2 text-xs font-medium text-stone-400">{places.length} quán</p>}
+        {!convo && places.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} />)}
 
         {items.length === 0 && (
           <p className="py-16 text-center text-sm text-stone-400">Dán link video review đồ ăn để lưu quán đầu tiên.</p>

@@ -14,7 +14,7 @@ from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import db, pipeline, places, users
+from . import db, pipeline, places, search, users
 from .config import get_settings
 from .schema import ExtractRequest, Job
 
@@ -200,6 +200,19 @@ def update_note(item_id: int, req: NoteRequest, user: users.User = Depends(logge
     if not users.set_note(user.id, item_id, req.note):
         raise HTTPException(404, "không tìm thấy")
     users.log_event(user.id, "note_updated", data={"item_id": item_id})
+
+
+class SearchRequest(BaseModel):
+    q: str = Field(min_length=2, max_length=300)
+
+
+@app.post("/me/search")
+def search_places(req: SearchRequest, user: users.User = Depends(logged_in)) -> dict:
+    """Tìm quán trong thư viện bằng câu hỏi tự nhiên (lọc cứng + embedding + LLM rerank)."""
+    res = search.search(user.id, req.q.strip())
+    users.log_event(user.id, "search", data={"q": req.q.strip(), "query": res["query"],
+                                             "n": len(res["results"])})
+    return res
 
 
 class EventRequest(BaseModel):

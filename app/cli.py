@@ -29,6 +29,7 @@ def main() -> None:
     sub.add_parser("set-password").add_argument("username")
     sub.add_parser("list-users")
     sub.add_parser("claim-jobs").add_argument("username")
+    sub.add_parser("enrich", help="bổ sung loại quán / phong cách / giá số cho video cũ (phục vụ tìm kiếm)")
     a = ap.parse_args()
 
     db.init_db()
@@ -48,6 +49,18 @@ def main() -> None:
             if not match:
                 sys.exit(f"Không có user '{a.username}'")
             print(f"Đã gắn {users.claim_unowned_jobs(match[0]['id'])} video vào thư viện của {a.username}.")
+        elif a.cmd == "enrich":
+            from . import search
+            done = 0
+            for job in db.list_jobs(100000):
+                r = job.result
+                if job.status in ("done", "partial") and r and r.places and any(p.category is None for p in r.places):
+                    try:
+                        done += search.enrich_job(job)
+                        print(f"  {job.id}: {', '.join(p.name or '?' for p in r.places)}")
+                    except Exception as e:  # noqa: BLE001
+                        print(f"  {job.id}: lỗi {e}")
+            print(f"Đã bổ sung {done} video.")
     except ValueError as e:
         sys.exit(f"Lỗi: {e}")
 

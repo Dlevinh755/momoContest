@@ -78,3 +78,18 @@ def transcribe(audio_path: Path, *, model: str | None = None, job_id: str | None
     res = CallResult(text=(data.get("text") or "").strip(), cost_usd=_cost(data))
     db.log_call(job_id, "asr", model, tier, res.cost_usd, int((time.monotonic() - t0) * 1000))
     return res
+
+
+def embed(texts: list[str], *, model: str | None = None, job_id: str | None = None) -> tuple[list[list[float]], float]:
+    """Embedding cho danh sách văn bản (một request). Trả (vectors theo thứ tự, chi phí)."""
+    s = get_settings()
+    model = model or s.embed_model
+    t0 = time.monotonic()
+    r = httpx.post(f"{s.openrouter_base_url}/embeddings", json={"model": model, "input": texts},
+                   headers=_headers(), timeout=TIMEOUT)
+    r.raise_for_status()
+    data = r.json()
+    vecs = [d["embedding"] for d in sorted(data["data"], key=lambda d: d["index"])]
+    cost = _cost(data)
+    db.log_call(job_id, "embed", model, 0, cost, int((time.monotonic() - t0) * 1000))
+    return vecs, cost

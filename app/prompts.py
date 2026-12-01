@@ -11,6 +11,11 @@ Chỉ trả về MỘT object JSON đúng schema sau, không thêm chữ nào kh
       "city": string|null,            // ví dụ "TP.HCM", "Hà Nội"
       "dishes": [string],             // món được nhắc tới
       "price_range": string|null,     // CHỈ khoảng giá ngắn gọn, ví dụ "30k-60k" hoặc "từ 35k"; không viết câu
+      "category": string|null,        // MỘT trong: cafe, trà sữa, quán ăn, nhà hàng, ăn vặt, lẩu nướng, bar, tiệm bánh
+      "vibe_tags": [string],          // 0-5 tag phong cách/không gian, ví dụ "sân vườn", "cây xanh", "view đẹp",
+                                      // "yên tĩnh", "bình dân", "sang trọng", "vỉa hè", "máy lạnh", "rooftop"
+      "price_min": number|null,       // giá thấp nhất / người, đơn vị VND (vd 25000), null nếu không rõ
+      "price_max": number|null,       // giá cao nhất / người, VND
       "opening_hours": string|null,   // ngắn gọn, ví dụ "6h-22h"
       "review": string|null,          // 1-2 câu tóm tắt nhận xét của người review
       "timestamps": [string],         // mốc mm:ss trong video nếu biết
