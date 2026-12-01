@@ -1,5 +1,6 @@
 """Lấy metadata, tải video và chuẩn bị audio / video bằng yt-dlp + ffmpeg. Không dùng cookie."""
 import subprocess
+import time
 from pathlib import Path
 
 import yt_dlp
@@ -19,13 +20,25 @@ def _platform(url: str, extractor: str | None) -> str:
     return "other"
 
 
+def _with_retry(fn, attempts: int = 3, delay: float = 2.0):
+    """TikTok/Facebook hay trả lỗi tạm thời; thử lại vài lần trước khi bỏ cuộc."""
+    for i in range(attempts):
+        try:
+            return fn()
+        except yt_dlp.utils.DownloadError as e:
+            if i == attempts - 1:
+                raise DownloadError(str(e)) from e
+            time.sleep(delay * (i + 1))
+
+
 def fetch_metadata(url: str) -> dict:
     opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True}
-    try:
+
+    def go():
         with yt_dlp.YoutubeDL(opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except yt_dlp.utils.DownloadError as e:
-        raise DownloadError(str(e)) from e
+            return ydl.extract_info(url, download=False)
+
+    info = _with_retry(go)
     return {
         "id": info.get("id"),
         "platform": _platform(url, info.get("extractor_key")),
@@ -47,11 +60,11 @@ def download_video(url: str, workdir: Path) -> Path:
         "merge_output_format": "mp4",
         "outtmpl": str(workdir / "source.%(ext)s"),
     }
-    try:
+    def go():
         with yt_dlp.YoutubeDL(opts) as ydl:
             ydl.download([url])
-    except yt_dlp.utils.DownloadError as e:
-        raise DownloadError(str(e)) from e
+
+    _with_retry(go)
     files = sorted(workdir.glob("source.*"))
     if not files:
         raise DownloadError("yt-dlp không tạo ra file")

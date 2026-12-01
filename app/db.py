@@ -106,10 +106,10 @@ def get_job(job_id: str) -> Job | None:
 
 
 def find_done_job(url: str) -> str | None:
-    """Cache: link đã xử lý xong thì trả job cũ."""
+    """Cache: link đã xử lý xong thì trả job cũ. Không cache lỗi tải (thường chỉ tạm thời)."""
     with connect() as conn:
         row = conn.execute(
-            "SELECT id FROM jobs WHERE url=? AND status IN ('done','download_failed') "
+            "SELECT id FROM jobs WHERE url=? AND status='done' "
             "ORDER BY created_at DESC LIMIT 1",
             (url,),
         ).fetchone()
