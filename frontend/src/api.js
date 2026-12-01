@@ -1,21 +1,4 @@
-const KEY_STORAGE = "momo.apiKey";
-
-export function getApiKey() {
-  try {
-    return localStorage.getItem(KEY_STORAGE) || "";
-  } catch {
-    return "";
-  }
-}
-
-export function setApiKey(key) {
-  try {
-    if (key) localStorage.setItem(KEY_STORAGE, key);
-    else localStorage.removeItem(KEY_STORAGE);
-  } catch {
-    /* trình duyệt chặn storage: bỏ qua */
-  }
-}
+// Xác thực bằng cookie httpOnly (server đặt khi đăng nhập) — JS không đọc/lưu token.
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -26,10 +9,10 @@ export class ApiError extends Error {
 
 async function request(path, options = {}) {
   const res = await fetch(path, {
+    credentials: "same-origin",
     ...options,
     headers: {
       "Content-Type": "application/json",
-      "X-API-Key": getApiKey(),
       "ngrok-skip-browser-warning": "1",
       ...(options.headers || {}),
     },
@@ -43,11 +26,20 @@ async function request(path, options = {}) {
     }
     throw new ApiError(res.status, typeof detail === "string" ? detail : JSON.stringify(detail));
   }
-  return res.json();
+  return res.status === 204 ? null : res.json();
 }
 
+const body = (data) => JSON.stringify(data);
+
 export const api = {
-  extract: (url) => request("/extract", { method: "POST", body: JSON.stringify({ url }) }),
+  login: (username, password) => request("/auth/login", { method: "POST", body: body({ username, password }) }),
+  logout: () => request("/auth/logout", { method: "POST" }),
+  me: () => request("/auth/me"),
+  extract: (url) => request("/extract", { method: "POST", body: body({ url }) }),
   job: (id) => request(`/jobs/${id}`),
-  jobs: (limit = 30) => request(`/jobs?limit=${limit}`),
+  library: (limit = 100) => request(`/me/videos?limit=${limit}`),
+  remove: (itemId) => request(`/me/videos/${itemId}`, { method: "DELETE" }),
+  // Ghi hành vi cho gợi ý cá nhân hoá; lỗi ở đây không được ảnh hưởng trải nghiệm
+  track: (type, jobId, data) =>
+    request("/me/events", { method: "POST", body: body({ type, job_id: jobId, data }) }).catch(() => {}),
 };

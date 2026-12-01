@@ -7,6 +7,7 @@ momo: FastAPI service that extracts restaurant info from food videos (TikTok / Y
 ## Commands
 - Install: `python -m uv sync` (uv is installed via pip on this machine, so prefix with `python -m`)
 - Run API: `python -m uv run uvicorn app.api:app --reload` (set `PUBLIC_TUNNEL=1` in `.env` to expose via ngrok)
+- Accounts (no public signup): `python -m uv run python -m app.cli create-user <name> [--admin]` · `set-password` · `list-users` · `claim-jobs <name>` (attach pre-login jobs to a library)
 - Tests: `python -m uv run pytest` · single test: `python -m uv run pytest tests/test_logic.py::test_stops_at_tier1`
 - Benchmark: `python -m uv run python -m bench.run [--force-all-tiers] [--llm MODEL] [--asr MODEL]` → `reports/`
 - UI (React + Vite + Tailwind v4 in `frontend/`): `npm run build` there → `frontend/dist`, which FastAPI serves at `/` (same origin as the API, so one ngrok domain covers both). Dev with hot reload: `npm run dev` (port 5173, proxies API to :8000). Rebuild after UI changes or the server keeps serving the old bundle.
@@ -18,7 +19,9 @@ momo: FastAPI service that extracts restaurant info from food videos (TikTok / Y
 - Place resolution is behind the `Resolver` protocol in `app/places.py`: `google` (default, Places API (New) Text Search with a minimal field mask, needs `GOOGLE_MAPS_API_KEY`), `nominatim`, or `none` (then `is_done()` drops the place_id/match requirement). Lookups are cached in SQLite `geo_cache` so the same query is never billed twice; resolver errors are logged and leave the place unresolved instead of failing the job.
 - Reuse: `app/urls.py` canonicalizes URLs (drops tracking params, normalizes youtu.be/shorts) → `jobs.url_hash` cache hit in `POST /extract`; after metadata, `jobs.video_key` (`platform:id`) catches short links. Only `done` jobs are reused.
 - Jobs expose `stage` (metadata → tier1 → download → asr → tier2 → tier3) for the UI progress view.
-- API is async-by-job: `POST /extract` → `job_id`, `GET /jobs/{id}`; jobs run in FastAPI BackgroundTasks and persist in SQLite (`app/db.py`). Auth = `X-API-Key` + in-memory per-key rate limit.
+- API is async-by-job: `POST /extract` → `job_id`, `GET /jobs/{id}`; jobs run in FastAPI BackgroundTasks and persist in SQLite (`app/db.py`).
+- Auth (`app/users.py`, `app/api.py`): username/password (scrypt) → opaque session token in httpOnly cookie `momo_session` (DB stores only its sha256, 30 days, revoked on logout/password change). `X-API-Key` still works as a service caller (user=None) for scripts. Non-admin users only see jobs in their own library (`GET /jobs/{id}` → 404 otherwise); `GET /jobs` is admin/service only.
+- Personalization data model: `jobs` are shared across users (a video is never paid for twice); `user_videos` is each user's library (soft delete via `deleted_at`, unique per `url_hash`); `user_events` is the behaviour log for the future recommendation agent (`login`, `video_submitted`, `video_removed`, `note_updated` server-side; client events whitelisted in `users.CLIENT_EVENTS` via `POST /me/events`). Add new event types there rather than new tables.
 
 ## Gotchas
 - GLM-5.3-Flash on OpenRouter rejects disabling reasoning (`enabled:false` / `effort:none` → 400). `LLM_REASONING_EFFORT=minimal` gives 0 reasoning tokens (~7x faster, ~14x cheaper); keep it unless a model needs reasoning.

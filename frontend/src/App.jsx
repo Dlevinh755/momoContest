@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle, ArrowRight, BadgeCheck, Check, ChevronDown, Clipboard, Clock, Coins, ExternalLink,
-  KeyRound, Layers, Loader2, MapPin, MessageSquareQuote, Mic, Recycle, ScanText, Search,
-  Sparkles, Tag, Utensils, Video, X,
+  Layers, Loader2, Lock, LogOut, MapPin, MessageSquareQuote, Mic, Recycle, ScanText, Search,
+  Sparkles, Tag, Trash2, UserRound, Utensils, Video, X,
 } from "lucide-react";
-import { api, ApiError, getApiKey, setApiKey } from "./api.js";
+import { api, ApiError } from "./api.js";
 
 const ACTIVE = new Set(["queued", "running"]);
 
@@ -57,39 +57,60 @@ function mapsUrl(p) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}${id}`;
 }
 
-/* ---------- Khoá API ---------- */
-function KeyGate({ onSave, error }) {
-  const [v, setV] = useState("");
+/* ---------- Đăng nhập ---------- */
+function LoginForm({ onLogin }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input =
+    "w-full rounded-xl border border-stone-200 bg-white px-4 py-3 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 dark:border-stone-700 dark:bg-stone-950";
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      onLogin(await api.login(username.trim(), password));
+    } catch (err) {
+      setError(
+        err.status === 429 ? "Thử quá nhiều lần, đợi 1 phút." : err.status === 401 ? "Sai tên đăng nhập hoặc mật khẩu." : err.message,
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="mx-auto mt-16 max-w-md card p-8">
-      <div className="mb-5 grid size-12 place-items-center rounded-2xl bg-brand-500 text-white shadow-lg shadow-brand-500/30">
-        <KeyRound className="size-6" />
+    <div className="mx-auto mt-12 max-w-sm">
+      <div className="mb-8 text-center">
+        <h1 className="text-3xl font-extrabold tracking-tight">
+          Chào mừng <span className="bg-gradient-to-r from-brand-500 to-rose-500 bg-clip-text text-transparent">trở lại</span>
+        </h1>
+        <p className="mt-2 text-sm text-stone-500 dark:text-stone-400">Đăng nhập để xem các quán bạn đã lưu.</p>
       </div>
-      <h2 className="text-xl font-bold">Nhập API key</h2>
-      <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
-        Giá trị <code className="rounded bg-stone-100 px-1 dark:bg-stone-800">API_KEY</code> trong file .env của server.
-        Key chỉ lưu trên trình duyệt này.
-      </p>
-      <form
-        className="mt-6 flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (v.trim()) onSave(v.trim());
-        }}
-      >
-        <input
-          type="password"
-          autoFocus
-          value={v}
-          onChange={(e) => setV(e.target.value)}
-          placeholder="API key"
-          className="flex-1 rounded-xl border border-stone-200 bg-white px-4 py-2.5 outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 dark:border-stone-700 dark:bg-stone-950"
-        />
-        <button className="rounded-xl bg-stone-900 px-5 font-semibold text-white hover:bg-stone-700 dark:bg-white dark:text-stone-900">
-          Lưu
+      <form onSubmit={submit} className="card space-y-4 p-6">
+        <label className="block">
+          <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium">
+            <UserRound className="size-4 text-stone-400" /> Tên đăng nhập
+          </span>
+          <input className={input} autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <label className="block">
+          <span className="mb-1.5 flex items-center gap-1.5 text-sm font-medium">
+            <Lock className="size-4 text-stone-400" /> Mật khẩu
+          </span>
+          <input className={input} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{error}</p>}
+        <button
+          disabled={!username.trim() || !password || busy}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-500 py-3 font-semibold text-white shadow-lg shadow-brand-500/25 transition hover:bg-brand-600 disabled:opacity-40 disabled:shadow-none"
+        >
+          {busy && <Loader2 className="size-4 animate-spin" />} Đăng nhập
         </button>
       </form>
-      {error && <p className="mt-3 text-sm text-rose-600">{error}</p>}
+      <p className="mt-4 text-center text-xs text-stone-400">Chưa có tài khoản? Liên hệ quản trị viên để được cấp.</p>
     </div>
   );
 }
@@ -201,7 +222,7 @@ function Progress({ job }) {
 }
 
 /* ---------- Thẻ quán ---------- */
-function PlaceCard({ p }) {
+function PlaceCard({ p, onMaps }) {
   const conf = Math.round((p.confidence || 0) * 100);
   const confCls = conf >= 80 ? "bg-emerald-500" : conf >= 50 ? "bg-amber-500" : "bg-rose-500";
   const where = p.resolved_address || [p.address, p.district, p.city].filter(Boolean).join(", ");
@@ -238,7 +259,7 @@ function PlaceCard({ p }) {
             )}
           </div>
         </div>
-        <a href={mapsUrl(p)} target="_blank" rel="noreferrer" title="Mở Google Maps"
+        <a href={mapsUrl(p)} target="_blank" rel="noreferrer" title="Mở Google Maps" onClick={() => onMaps?.(p)}
           className="flex shrink-0 items-center gap-1 rounded-xl border border-stone-200 px-3 py-1.5 text-sm font-medium hover:border-brand-400 hover:text-brand-600 dark:border-stone-700">
           Maps <ExternalLink className="size-3.5" />
         </a>
@@ -319,6 +340,7 @@ function Stat({ icon: Icon, label, value }) {
 }
 
 function Result({ job }) {
+  const track = (type, data) => api.track(type, job.id, data);
   const r = job.result;
   const [showTx, setShowTx] = useState(false);
   const st = STATUS[job.status] || STATUS.error;
@@ -341,7 +363,7 @@ function Result({ job }) {
               </span>
             )}
           </div>
-          <a href={job.url} target="_blank" rel="noreferrer" className="mt-1.5 line-clamp-2 break-all font-semibold hover:text-brand-600">
+          <a href={job.url} target="_blank" rel="noreferrer" onClick={() => track("source_opened")} className="mt-1.5 line-clamp-2 break-all font-semibold hover:text-brand-600">
             {r?.title || job.url}
           </a>
           {r && (
@@ -368,7 +390,9 @@ function Result({ job }) {
       )}
 
       {r?.places?.length > 0 ? (
-        <div className="grid gap-4">{r.places.map((p, i) => <PlaceCard key={i} p={p} />)}</div>
+        <div className="grid gap-4">{r.places.map((p, i) => (
+            <PlaceCard key={i} p={p} onMaps={(pl) => track("maps_opened", { name: pl.name, place_id: pl.place_id, dishes: pl.dishes })} />
+          ))}</div>
       ) : (
         r && (
           <div className="card p-8 text-center text-stone-500">
@@ -380,7 +404,7 @@ function Result({ job }) {
 
       {r?.transcript && (
         <div className="card">
-          <button onClick={() => setShowTx((v) => !v)} className="flex w-full items-center justify-between p-4 text-sm font-semibold">
+          <button onClick={() => { if (!showTx) track("transcript_opened"); setShowTx((v) => !v); }} className="flex w-full items-center justify-between p-4 text-sm font-semibold">
             <span className="flex items-center gap-2"><Mic className="size-4 text-brand-500" /> Lời nói trong video</span>
             <ChevronDown className={cx("size-4 transition", showTx && "rotate-180")} />
           </button>
@@ -391,42 +415,49 @@ function Result({ job }) {
   );
 }
 
-/* ---------- Lịch sử ---------- */
-function History({ jobs, selectedId, onSelect }) {
-  if (!jobs.length)
-    return <p className="px-2 py-6 text-center text-sm text-stone-400">Chưa có video nào.</p>;
+/* ---------- Thư viện ---------- */
+function Library({ items, selectedId, onSelect, onRemove }) {
+  if (!items.length) return <p className="px-2 py-6 text-center text-sm text-stone-400">Chưa lưu video nào.</p>;
   return (
     <ul className="space-y-1.5">
-      {jobs.map((j) => {
-        const st = STATUS[j.status] || STATUS.error;
-        const first = j.result?.places?.[0]?.name;
+      {items.map((it) => {
+        const j = it.job;
+        const st = STATUS[j?.status] || STATUS.error;
+        const first = j?.result?.places?.[0]?.name;
         return (
-          <li key={j.id}>
+          <li key={it.id} className="group relative">
             <button
-              onClick={() => onSelect(j.id)}
+              onClick={() => j && onSelect(j.id)}
               className={cx(
-                "flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition",
-                j.id === selectedId ? "bg-white shadow-sm dark:bg-stone-800" : "hover:bg-white/60 dark:hover:bg-stone-800/50",
+                "flex w-full items-center gap-3 rounded-2xl p-2.5 pr-10 text-left transition",
+                j?.id === selectedId ? "bg-white shadow-sm dark:bg-stone-800" : "hover:bg-white/60 dark:hover:bg-stone-800/50",
               )}
             >
               <div className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-stone-200 dark:bg-stone-800">
-                {j.result?.thumbnail ? (
+                {j?.result?.thumbnail ? (
                   <img src={j.result.thumbnail} alt="" referrerPolicy="no-referrer" className="size-full object-cover"
                     onError={(e) => (e.currentTarget.style.display = "none")} />
-                ) : ACTIVE.has(j.status) ? (
+                ) : ACTIVE.has(j?.status) ? (
                   <Loader2 className="size-5 animate-spin text-brand-500" />
                 ) : (
                   <Video className="size-5 text-stone-400" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{first || j.result?.title || j.url}</p>
+                <p className="truncate text-sm font-semibold">{first || j?.result?.title || it.url}</p>
                 <div className="mt-0.5 flex items-center gap-2 text-xs text-stone-400">
                   <span className={cx("rounded-full px-1.5 py-px font-semibold", st.cls)}>{st.label}</span>
-                  {j.result?.places?.length > 1 && <span>{j.result.places.length} quán</span>}
-                  <span>{fmtAgo(j.created_at)}</span>
+                  {j?.result?.places?.length > 1 && <span>{j.result.places.length} quán</span>}
+                  <span>{fmtAgo(it.updated_at)}</span>
                 </div>
               </div>
+            </button>
+            <button
+              onClick={() => onRemove(it)}
+              title="Xoá khỏi thư viện"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100 dark:hover:bg-rose-500/10"
+            >
+              <Trash2 className="size-4" />
             </button>
           </li>
         );
@@ -437,9 +468,8 @@ function History({ jobs, selectedId, onSelect }) {
 
 /* ---------- App ---------- */
 export default function App() {
-  const [hasKey, setHasKey] = useState(!!getApiKey());
-  const [keyError, setKeyError] = useState("");
-  const [jobs, setJobs] = useState([]);
+  const [user, setUser] = useState(undefined); // undefined = đang kiểm tra phiên, null = chưa đăng nhập
+  const [items, setItems] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -448,19 +478,26 @@ export default function App() {
 
   const handleErr = useCallback((e) => {
     if (e instanceof ApiError && e.status === 401) {
-      setApiKey("");
-      setHasKey(false);
-      setKeyError("API key không đúng.");
+      setUser(null);
+      setToast("Phiên đăng nhập đã hết, vui lòng đăng nhập lại.");
     } else {
       setToast(e instanceof ApiError && e.status === 429 ? "Gửi quá nhanh, thử lại sau 1 phút." : e.message || "Có lỗi xảy ra");
     }
   }, []);
 
-  const loadJobs = useCallback(() => api.jobs().then(setJobs).catch(handleErr), [handleErr]);
+  useEffect(() => {
+    api.me().then(setUser).catch(() => setUser(null));
+  }, []);
+
+  const loadLibrary = useCallback(() => api.library().then(setItems).catch(handleErr), [handleErr]);
 
   useEffect(() => {
-    if (hasKey) loadJobs();
-  }, [hasKey, loadJobs]);
+    if (user) loadLibrary();
+    else {
+      setItems([]);
+      setSelectedId(null);
+    }
+  }, [user, loadLibrary]);
 
   // Theo dõi job đang chọn; poll khi còn đang chạy
   useEffect(() => {
@@ -472,7 +509,7 @@ export default function App() {
         const j = await api.job(selectedId);
         if (stop) return;
         setSelected(j);
-        setJobs((js) => (js.some((x) => x.id === j.id) ? js.map((x) => (x.id === j.id ? j : x)) : [j, ...js]));
+        setItems((xs) => xs.map((it) => (it.job?.id === j.id ? { ...it, job: j } : it)));
         if (ACTIVE.has(j.status)) pollRef.current = setTimeout(tick, 1500);
       } catch (e) {
         handleErr(e);
@@ -495,8 +532,9 @@ export default function App() {
     setBusy(true);
     try {
       const { job_id, cached } = await api.extract(url);
-      if (cached) setToast("Video này đã xử lý rồi — hiển thị kết quả đã lưu.");
+      if (cached) setToast("Video này đã được xử lý — dùng lại kết quả, không tốn thêm phí.");
       setSelectedId(job_id);
+      await loadLibrary();
       return true;
     } catch (e) {
       handleErr(e);
@@ -506,32 +544,63 @@ export default function App() {
     }
   };
 
-  if (!hasKey)
+  const select = (jobId) => {
+    setSelectedId(jobId);
+    api.track("result_viewed", jobId);
+  };
+
+  const remove = async (it) => {
+    try {
+      await api.remove(it.id);
+      setItems((xs) => xs.filter((x) => x.id !== it.id));
+      if (it.job?.id === selectedId) setSelectedId(null);
+    } catch (e) {
+      handleErr(e);
+    }
+  };
+
+  const logout = async () => {
+    await api.logout().catch(() => {});
+    setUser(null);
+  };
+
+  if (user === undefined)
     return (
       <Shell>
-        <KeyGate
-          error={keyError}
-          onSave={(k) => {
-            setApiKey(k);
-            setKeyError("");
-            setHasKey(true);
-          }}
-        />
+        <div className="grid place-items-center py-32">
+          <Loader2 className="size-6 animate-spin text-brand-500" />
+        </div>
       </Shell>
     );
+
+  if (!user)
+    return (
+      <Shell>
+        <LoginForm onLogin={setUser} />
+        {toast && <Toast text={toast} />}
+      </Shell>
+    );
+
+  const name = user.display_name || user.username;
 
   return (
     <Shell
       right={
-        <button
-          onClick={() => {
-            setApiKey("");
-            setHasKey(false);
-          }}
-          className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-stone-500 hover:bg-white/70 hover:text-stone-900 dark:hover:bg-stone-800 dark:hover:text-white"
-        >
-          <KeyRound className="size-4" /> Đổi key
-        </button>
+        <div className="flex items-center gap-1">
+          <span className="hidden items-center gap-2 px-2 text-sm font-medium sm:flex">
+            <span className="grid size-7 place-items-center rounded-full bg-brand-100 text-xs font-bold uppercase text-brand-700 dark:bg-brand-500/15 dark:text-brand-400">
+              {name.slice(0, 1)}
+            </span>
+            {name}
+          </span>
+          <button
+            onClick={logout}
+            title="Đăng xuất"
+            className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-stone-500 hover:bg-white/70 hover:text-stone-900 dark:hover:bg-stone-800 dark:hover:text-white"
+          >
+            <LogOut className="size-4" /> Đăng xuất
+          </button>
+        </div>
       }
     >
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -553,28 +622,32 @@ export default function App() {
                 <ArrowRight className="size-6 -rotate-45" />
               </div>
               <p className="mt-4 font-semibold">Dán link để bắt đầu</p>
-              <p className="mt-1 text-sm text-stone-500">hoặc chọn một video trong lịch sử</p>
+              <p className="mt-1 text-sm text-stone-500">hoặc chọn một video trong thư viện của bạn</p>
             </div>
           )}
         </main>
 
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <div className="mb-3 flex items-center justify-between px-2">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-stone-400">Lịch sử</h2>
-            <span className="text-xs text-stone-400">{jobs.length} video</span>
+            <h2 className="text-sm font-bold uppercase tracking-wider text-stone-400">Thư viện của bạn</h2>
+            <span className="text-xs text-stone-400">{items.length} video</span>
           </div>
           <div className="max-h-[70vh] overflow-y-auto rounded-3xl bg-stone-100/60 p-2 dark:bg-stone-900/50">
-            <History jobs={jobs} selectedId={selectedId} onSelect={setSelectedId} />
+            <Library items={items} selectedId={selectedId} onSelect={select} onRemove={remove} />
           </div>
         </aside>
       </div>
 
-      {toast && (
-        <div className="fixed inset-x-4 bottom-6 z-50 mx-auto w-fit max-w-md rounded-2xl bg-stone-900 px-4 py-3 text-sm text-white shadow-2xl dark:bg-white dark:text-stone-900">
-          {toast}
-        </div>
-      )}
+      {toast && <Toast text={toast} />}
     </Shell>
+  );
+}
+
+function Toast({ text }) {
+  return (
+    <div className="fixed inset-x-4 bottom-6 z-50 mx-auto w-fit max-w-md rounded-2xl bg-stone-900 px-4 py-3 text-sm text-white shadow-2xl dark:bg-white dark:text-stone-900">
+      {text}
+    </div>
   );
 }
 

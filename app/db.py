@@ -89,6 +89,8 @@ def init_db() -> None:
     with _lock, connect() as conn:
         conn.executescript(SCHEMA)
         _migrate(conn)
+        from .users import SCHEMA as USERS_SCHEMA  # import muộn: users.py import db
+        conn.executescript(USERS_SCHEMA)
         # Job đang chạy dở khi server tắt thì đánh dấu lỗi
         conn.execute(
             "UPDATE jobs SET status='error', error='server restarted', updated_at=? "
