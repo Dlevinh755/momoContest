@@ -105,3 +105,5 @@ uv run python -m bench.run --force-all-tiers
 
 ## Giai đoạn sau
 Đăng nhập (JWT thay API key), Google Places, cookie/upload, chatbot + pgvector, Docker.
+
+- **Quán là đối tượng chính** (mỗi review video trỏ tới một quán, gộp theo Google `place_id`, gộp/tách bằng tay, nền cho gợi ý quán ngoài danh sách): xem [docs/ideas/restaurants.md](docs/ideas/restaurants.md). Chờ Google Places hoạt động lại.
