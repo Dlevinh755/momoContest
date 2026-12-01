@@ -33,8 +33,9 @@ def test_match_ignores_diacritics_and_uses_address():
     assert hi >= 0.75 > lo
 
 
-def test_match_without_address_caps_at_name_weight():
-    assert places.match_score(Place(name="Ốc Oanh"), "Ốc Oanh", "Quận 4") == pytest.approx(0.6)
+def test_match_without_address_uses_name_only():
+    assert places.match_score(Place(name="Ốc Oanh"), "Ốc Oanh", "Quận 4") == pytest.approx(1.0)
+    assert places.match_score(Place(name="Ốc Oanh"), "Phở Hòa", "Quận 4") < 0.75
 
 
 # --- parse output của model ---

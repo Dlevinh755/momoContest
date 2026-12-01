@@ -26,6 +26,7 @@ class Place(BaseModel):
     resolved_address: str | None = None
     lat: float | None = None
     lon: float | None = None
+    maps_url: str | None = None
     match: float | None = None
 
 

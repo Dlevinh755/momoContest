@@ -15,7 +15,7 @@ momo: FastAPI service that extracts restaurant info from food videos (TikTok / Y
 - `app/pipeline.py` is the core: 3 tiers, cheap → expensive, each tier ADDS context (metadata → + Whisper transcript → + shrunk video) and re-runs the LLM; stops early when `is_done()` (every place has name, confidence ≥ 0.8, place_id, match ≥ 0.75, and `may_have_more_places` false).
 - `app/schema.py` is the contract (Place / Extraction / Job). `app/prompts.py` defines the JSON the LLM must return; keep the two in sync.
 - All models go through OpenRouter (`app/openrouter.py`, every call logged with cost in the `calls` table). Model ids come from `.env` (`LLM_MODEL`, `ASR_MODEL`).
-- Place resolution is behind the `Resolver` protocol in `app/places.py`. `RESOLVER=none` (current default) skips it, and `is_done()` then drops the place_id/match requirement; `nominatim` exists; Google Places is planned.
+- Place resolution is behind the `Resolver` protocol in `app/places.py`: `google` (default, Places API (New) Text Search with a minimal field mask, needs `GOOGLE_MAPS_API_KEY`), `nominatim`, or `none` (then `is_done()` drops the place_id/match requirement). Lookups are cached in SQLite `geo_cache` so the same query is never billed twice; resolver errors are logged and leave the place unresolved instead of failing the job.
 - Reuse: `app/urls.py` canonicalizes URLs (drops tracking params, normalizes youtu.be/shorts) → `jobs.url_hash` cache hit in `POST /extract`; after metadata, `jobs.video_key` (`platform:id`) catches short links. Only `done` jobs are reused.
 - Jobs expose `stage` (metadata → tier1 → download → asr → tier2 → tier3) for the UI progress view.
 - API is async-by-job: `POST /extract` → `job_id`, `GET /jobs/{id}`; jobs run in FastAPI BackgroundTasks and persist in SQLite (`app/db.py`). Auth = `X-API-Key` + in-memory per-key rate limit.
@@ -23,5 +23,6 @@ momo: FastAPI service that extracts restaurant info from food videos (TikTok / Y
 ## Gotchas
 - GLM-5.3-Flash on OpenRouter rejects disabling reasoning (`enabled:false` / `effort:none` → 400). `LLM_REASONING_EFFORT=minimal` gives 0 reasoning tokens (~7x faster, ~14x cheaper); keep it unless a model needs reasoning.
 - Don't name a setting `PUBLIC`: Windows already defines `PUBLIC=C:\Users\Public`, which breaks pydantic-settings parsing.
+- Tests use `tests/conftest.py` (autouse) to isolate from the real `.env`: temp DB, `RESOLVER=nominatim`, no Google key. Mock `places.resolve` / `httpx.post` rather than hitting the network.
 - Vietnam's 2025 administrative reform: OSM addresses use new ward names and often no "Quận", so district-based address similarity is weak.
 - Downloads use yt-dlp without cookies by design; failures return `status: download_failed` with the tier-1 result.

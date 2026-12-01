@@ -1,4 +1,12 @@
-"""Chuẩn hoá quán: tìm place_id + toạ độ và tính điểm match."""
+"""Chuẩn hoá quán: tìm place_id + toạ độ và tính điểm match.
+
+RESOLVER=google     Google Places API (New) — Text Search (mặc định khi có key)
+RESOLVER=nominatim  OpenStreetMap, miễn phí nhưng thiếu nhiều quán VN
+RESOLVER=none       tắt
+Kết quả tra cứu được cache trong SQLite (bảng geo_cache) để không trả tiền tra lại cùng một quán.
+"""
+import json
+import logging
 import threading
 import time
 from typing import Protocol
@@ -7,7 +15,11 @@ import httpx
 from rapidfuzz import fuzz
 from unidecode import unidecode
 
+from . import db
+from .config import get_settings
 from .schema import Place
+
+log = logging.getLogger("uvicorn.error")
 
 NAME_W, ADDR_W = 0.6, 0.4
 
@@ -19,20 +31,53 @@ def norm(s: str | None) -> str:
 def match_score(place: Place, cand_name: str | None, cand_address: str | None) -> float:
     name_sim = fuzz.token_set_ratio(norm(place.name), norm(cand_name)) / 100
     ours = " ".join(filter(None, [place.address, place.district, place.city]))
-    # Không có thông tin địa chỉ để so thì không cộng điểm địa chỉ
-    addr_sim = fuzz.token_set_ratio(norm(ours), norm(cand_address)) / 100 if ours and cand_address else 0.0
+    if not ours or not cand_address:
+        # Không có địa chỉ để đối chiếu: chỉ dựa vào tên
+        return round(name_sim, 3)
+    addr_sim = fuzz.token_set_ratio(norm(ours), norm(cand_address)) / 100
     return round(NAME_W * name_sim + ADDR_W * addr_sim, 3)
 
 
 class Candidate(dict):
-    """{'place_id', 'name', 'address', 'lat', 'lon'}"""
+    """{'place_id', 'name', 'address', 'lat', 'lon', 'maps_url'}"""
 
 
 class Resolver(Protocol):
+    name: str
+
     def search(self, query: str) -> list[Candidate]: ...
 
 
+class GoogleResolver:
+    """Places API (New) Text Search. Field mask tối thiểu để giữ chi phí thấp."""
+    name = "google"
+    URL = "https://places.googleapis.com/v1/places:searchText"
+    FIELDS = "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri"
+
+    def __init__(self, api_key: str):
+        self.api_key = api_key
+
+    def search(self, query: str) -> list[Candidate]:
+        r = httpx.post(
+            self.URL,
+            json={"textQuery": query, "languageCode": "vi", "regionCode": "VN", "pageSize": 5},
+            headers={"X-Goog-Api-Key": self.api_key, "X-Goog-FieldMask": self.FIELDS},
+            timeout=20,
+        )
+        if r.status_code >= 400:
+            raise httpx.HTTPStatusError(f"Google Places {r.status_code}: {r.text[:300]}", request=r.request, response=r)
+        return [
+            Candidate(
+                place_id=f"google:{x['id']}", name=(x.get("displayName") or {}).get("text", ""),
+                address=x.get("formattedAddress"), lat=(x.get("location") or {}).get("latitude"),
+                lon=(x.get("location") or {}).get("longitude"), maps_url=x.get("googleMapsUri"),
+            )
+            for x in r.json().get("places", [])
+        ]
+
+
 class NominatimResolver:
+    name = "nominatim"
     URL = "https://nominatim.openstreetmap.org/search"
     _lock = threading.Lock()
     _last = 0.0
@@ -52,38 +97,49 @@ class NominatimResolver:
         r.raise_for_status()
         return [
             Candidate(place_id=f"osm:{x['osm_type']}/{x['osm_id']}", name=x.get("name") or "",
-                      address=x.get("display_name"), lat=float(x["lat"]), lon=float(x["lon"]))
+                      address=x.get("display_name"), lat=float(x["lat"]), lon=float(x["lon"]), maps_url=None)
             for x in r.json()
         ]
-
-
-_cache: dict[tuple[str, str], list[Candidate]] = {}
 
 
 def get_resolver(name: str) -> Resolver | None:
     """None = tắt chuẩn hoá (RESOLVER=none)."""
     if name in ("", "none", "off"):
         return None
+    if name == "google":
+        key = get_settings().google_maps_api_key
+        if not key:
+            raise RuntimeError("RESOLVER=google nhưng chưa đặt GOOGLE_MAPS_API_KEY trong .env")
+        return GoogleResolver(key)
     if name == "nominatim":
         return NominatimResolver()
     raise ValueError(f"Resolver chưa hỗ trợ: {name}")
 
 
+def _search_cached(resolver: Resolver, query: str) -> list[Candidate]:
+    key = f"{resolver.name}|{norm(query)}"
+    hit = db.geo_cache_get(key)
+    if hit is not None:
+        return [Candidate(c) for c in json.loads(hit)]
+    cands = resolver.search(query)
+    db.geo_cache_put(key, json.dumps(cands, ensure_ascii=False))
+    return cands
+
+
 def resolve(place: Place, resolver: Resolver) -> Place:
     if not place.name:
         return place
-    key = (norm(place.name), norm(place.district))
-    if key not in _cache:
-        query = ", ".join(filter(None, [place.name, place.address or place.district, place.city, "Việt Nam"]))
-        try:
-            cands = resolver.search(query)
-            if not cands and (place.address or place.district):
-                cands = resolver.search(f"{place.name}, {place.city or ''} Việt Nam")
-        except httpx.HTTPError:
-            cands = []
-        _cache[key] = cands
+    query = ", ".join(filter(None, [place.name, place.address or place.district, place.city, "Việt Nam"]))
+    try:
+        cands = _search_cached(resolver, query)
+        if not cands and (place.address or place.district):
+            cands = _search_cached(resolver, f"{place.name}, {place.city or ''} Việt Nam")
+    except httpx.HTTPError as e:
+        # Lỗi tra cứu không được làm hỏng job: để quán ở trạng thái chưa chuẩn hoá
+        log.warning("Resolver %s lỗi với '%s': %s", resolver.name, place.name, e)
+        return place
     best, best_score = None, 0.0
-    for c in _cache[key]:
+    for c in cands:
         sc = match_score(place, c["name"], c["address"])
         if sc > best_score:
             best, best_score = c, sc
@@ -91,5 +147,5 @@ def resolve(place: Place, resolver: Resolver) -> Place:
         return place
     return place.model_copy(update={
         "place_id": best["place_id"], "resolved_name": best["name"], "resolved_address": best["address"],
-        "lat": best["lat"], "lon": best["lon"], "match": best_score,
+        "lat": best["lat"], "lon": best["lon"], "maps_url": best.get("maps_url"), "match": best_score,
     })

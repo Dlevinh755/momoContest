@@ -21,8 +21,9 @@ class Settings(BaseSettings):
     ngrok_authtoken: str = ""
     ngrok_domain: str = ""
 
-    # "none" = tắt chuẩn hoá quán (dừng sớm không cần place_id); "nominatim"; sau này "google"
-    resolver: str = "none"
+    # "google" (Places API New) | "nominatim" | "none" = tắt (dừng sớm không cần place_id)
+    resolver: str = "google"
+    google_maps_api_key: str = ""
     max_video_seconds: int = 300
     max_video_mb: int = 20
 

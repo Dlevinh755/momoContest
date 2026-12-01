@@ -41,6 +41,11 @@ CREATE TABLE IF NOT EXISTS video_places (
     place_id TEXT,
     data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS geo_cache (
+    key TEXT PRIMARY KEY,
+    result TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS calls (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     job_id TEXT,
@@ -190,3 +195,14 @@ def save_video(url: str, job_id: str, meta: dict, ex: Extraction) -> None:
                 "INSERT INTO video_places(video_url,place_id,data) VALUES(?,?,?)",
                 (url, p.place_id, p.model_dump_json()),
             )
+
+
+def geo_cache_get(key: str) -> str | None:
+    with connect() as conn:
+        row = conn.execute("SELECT result FROM geo_cache WHERE key=?", (key,)).fetchone()
+    return row["result"] if row else None
+
+
+def geo_cache_put(key: str, result: str) -> None:
+    with _lock, connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO geo_cache(key,result,created_at) VALUES(?,?,?)", (key, result, _now()))

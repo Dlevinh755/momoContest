@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle, ArrowRight, Check, ChevronDown, Clipboard, Clock, Coins, ExternalLink,
+  AlertTriangle, ArrowRight, BadgeCheck, Check, ChevronDown, Clipboard, Clock, Coins, ExternalLink,
   KeyRound, Layers, Loader2, MapPin, MessageSquareQuote, Mic, Recycle, ScanText, Search,
   Sparkles, Tag, Utensils, Video, X,
 } from "lucide-react";
@@ -51,8 +51,10 @@ function fmtAgo(iso) {
 }
 
 function mapsUrl(p) {
-  const q = [p.name, p.address, p.district, p.city].filter(Boolean).join(", ");
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+  if (p.maps_url) return p.maps_url;
+  const q = [p.resolved_name || p.name, p.resolved_address || p.address, p.district, p.city].filter(Boolean).join(", ");
+  const id = p.place_id?.startsWith("google:") ? `&query_place_id=${p.place_id.slice(7)}` : "";
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}${id}`;
 }
 
 /* ---------- Khoá API ---------- */
@@ -202,7 +204,8 @@ function Progress({ job }) {
 function PlaceCard({ p }) {
   const conf = Math.round((p.confidence || 0) * 100);
   const confCls = conf >= 80 ? "bg-emerald-500" : conf >= 50 ? "bg-amber-500" : "bg-rose-500";
-  const where = [p.address, p.district, p.city].filter(Boolean).join(", ");
+  const where = p.resolved_address || [p.address, p.district, p.city].filter(Boolean).join(", ");
+  const verified = p.place_id && (p.match ?? 0) >= 0.75;
 
   return (
     <article className="card group p-5 transition hover:-translate-y-0.5 hover:shadow-lg">
@@ -213,6 +216,20 @@ function PlaceCard({ p }) {
           </div>
           <div className="min-w-0">
             <h3 className="text-lg font-bold leading-tight">{p.name || "Chưa rõ tên quán"}</h3>
+            {p.place_id && (
+              <span
+                title={`Độ khớp ${Math.round((p.match ?? 0) * 100)}% với "${p.resolved_name}"`}
+                className={cx(
+                  "mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold",
+                  verified
+                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400"
+                    : "bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400",
+                )}
+              >
+                {verified ? <BadgeCheck className="size-3.5" /> : <AlertTriangle className="size-3.5" />}
+                {verified ? "Đã khớp Google Maps" : `Có thể là: ${p.resolved_name}`}
+              </span>
+            )}
             {where && (
               <p className="mt-1 flex items-start gap-1 text-sm text-stone-500 dark:text-stone-400">
                 <MapPin className="mt-0.5 size-4 shrink-0" />

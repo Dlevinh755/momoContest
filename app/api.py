@@ -12,7 +12,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Security
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 
-from . import db, pipeline
+from . import db, pipeline, places
 from .config import get_settings
 from .schema import ExtractRequest, Job
 
@@ -23,6 +23,11 @@ log = logging.getLogger("uvicorn.error")
 async def lifespan(_: FastAPI):
     s = get_settings()
     db.init_db()
+    try:
+        r = places.get_resolver(s.resolver)
+        log.info("Resolver: %s", r.name if r else "none")
+    except (RuntimeError, ValueError) as e:
+        log.warning("Cấu hình resolver lỗi — job sẽ báo lỗi cho đến khi sửa .env: %s", e)
     tunnel = None
     if s.public_tunnel:
         if not s.api_key:
