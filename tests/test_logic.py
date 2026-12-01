@@ -1,0 +1,63 @@
+import pytest
+
+from app import pipeline, places
+from app.pipeline import is_done, parse_llm
+from app.schema import LLMExtraction, Place
+
+
+def _p(**kw) -> Place:
+    base = dict(name="Ốc Oanh", confidence=0.9, place_id="osm:n/1", match=0.8)
+    return Place(**{**base, **kw})
+
+
+# --- điều kiện dừng ---
+def test_done_when_all_good():
+    assert is_done(LLMExtraction(places=[_p(), _p(name="Ốc Đào")]), 0.8, 0.75)
+
+
+@pytest.mark.parametrize("kw", [{"name": None}, {"confidence": 0.79}, {"place_id": None}, {"match": 0.7}])
+def test_not_done_when_any_place_weak(kw):
+    assert not is_done(LLMExtraction(places=[_p(), _p(**kw)]), 0.8, 0.75)
+
+
+def test_not_done_when_empty_or_more_places():
+    assert not is_done(LLMExtraction(places=[]), 0.8, 0.75)
+    assert not is_done(LLMExtraction(places=[_p()], may_have_more_places=True), 0.8, 0.75)
+
+
+# --- điểm match ---
+def test_match_ignores_diacritics_and_uses_address():
+    p = Place(name="Ốc Oanh", district="Quận 4", city="TP.HCM")
+    hi = places.match_score(p, "Oc Oanh", "534 Vĩnh Khánh, Quận 4, Thành phố Hồ Chí Minh")
+    lo = places.match_score(p, "Phở Hòa", "Quận 3, Hà Nội")
+    assert hi >= 0.75 > lo
+
+
+def test_match_without_address_caps_at_name_weight():
+    assert places.match_score(Place(name="Ốc Oanh"), "Ốc Oanh", "Quận 4") == pytest.approx(0.6)
+
+
+# --- parse output của model ---
+def test_parse_fenced_json():
+    ex = parse_llm('```json\n{"places":[{"name":"Bún bò Huế O Xuân","confidence":0.7}],'
+                   '"may_have_more_places":false}\n```')
+    assert ex.places[0].name == "Bún bò Huế O Xuân"
+
+
+def test_parse_rejects_garbage():
+    with pytest.raises(ValueError):
+        parse_llm("xin lỗi, tôi không thấy quán nào")
+
+
+# --- dừng sớm ở tầng 1 không gọi tầng 2 ---
+def test_stops_at_tier1(monkeypatch, tmp_path):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))
+    from app.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "youtube"})
+    monkeypatch.setattr(pipeline.fetch, "download_video",
+                        lambda *a: (_ for _ in ()).throw(AssertionError("không được tải video")))
+    monkeypatch.setattr(pipeline, "_extract", lambda *a, **k: (LLMExtraction(places=[_p()]), 0.0001))
+    monkeypatch.setattr(pipeline.places, "resolve", lambda p, r: p)
+    out = pipeline.run_tiers("https://youtu.be/x")
+    assert out.extraction.stopped_at_tier == 1 and out.status == "done"

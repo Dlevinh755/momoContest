@@ -1,0 +1,78 @@
+"""Client OpenRouter: chat (text / video) và speech-to-text. Mọi call đều ghi chi phí."""
+import base64
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+
+from . import db
+from .config import get_settings
+
+TIMEOUT = httpx.Timeout(180.0, connect=15.0)
+
+
+@dataclass
+class CallResult:
+    text: str
+    cost_usd: float
+
+
+def _headers() -> dict:
+    key = get_settings().openrouter_api_key
+    if not key:
+        raise RuntimeError("Thiếu OPENROUTER_API_KEY trong .env")
+    return {"Authorization": f"Bearer {key}", "X-Title": "momo"}
+
+
+def _cost(data: dict) -> float:
+    usage = data.get("usage") or {}
+    try:
+        return float(usage.get("cost") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def chat(system: str, user_text: str, *, video_path: Path | None = None, model: str | None = None,
+         job_id: str | None = None, tier: int = 0) -> CallResult:
+    s = get_settings()
+    model = model or s.llm_model
+    content: list[dict] = [{"type": "text", "text": user_text}]
+    if video_path is not None:
+        b64 = base64.b64encode(video_path.read_bytes()).decode()
+        content.append({"type": "video_url", "video_url": {"url": f"data:video/mp4;base64,{b64}"}})
+    body = {
+        "model": model,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
+        "response_format": {"type": "json_object"},
+        "temperature": 0,
+    }
+    t0 = time.monotonic()
+    r = httpx.post(f"{s.openrouter_base_url}/chat/completions", json=body, headers=_headers(), timeout=TIMEOUT)
+    r.raise_for_status()
+    data = r.json()
+    if "error" in data:
+        raise RuntimeError(f"OpenRouter error: {data['error']}")
+    res = CallResult(text=data["choices"][0]["message"]["content"] or "", cost_usd=_cost(data))
+    db.log_call(job_id, "video" if video_path else "text", model, tier, res.cost_usd,
+                int((time.monotonic() - t0) * 1000))
+    return res
+
+
+def transcribe(audio_path: Path, *, model: str | None = None, job_id: str | None = None,
+               tier: int = 2) -> CallResult:
+    s = get_settings()
+    model = model or s.asr_model
+    body = {
+        "model": model,
+        "input_audio": {"data": base64.b64encode(audio_path.read_bytes()).decode(),
+                        "format": audio_path.suffix.lstrip(".")},
+        "language": "vi",
+    }
+    t0 = time.monotonic()
+    r = httpx.post(f"{s.openrouter_base_url}/audio/transcriptions", json=body, headers=_headers(), timeout=TIMEOUT)
+    r.raise_for_status()
+    data = r.json()
+    res = CallResult(text=(data.get("text") or "").strip(), cost_usd=_cost(data))
+    db.log_call(job_id, "asr", model, tier, res.cost_usd, int((time.monotonic() - t0) * 1000))
+    return res
