@@ -4,6 +4,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
+from . import urls
 from .config import get_settings
 from .schema import Extraction, Job
 
@@ -65,9 +66,24 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
+    if "url_hash" not in cols:
+        conn.execute("ALTER TABLE jobs ADD COLUMN url_hash TEXT")
+        for r in conn.execute("SELECT id, url FROM jobs").fetchall():
+            conn.execute("UPDATE jobs SET url_hash=? WHERE id=?", (urls.url_hash(r["url"]), r["id"]))
+    if "video_key" not in cols:
+        conn.execute("ALTER TABLE jobs ADD COLUMN video_key TEXT")
+    if "stage" not in cols:
+        conn.execute("ALTER TABLE jobs ADD COLUMN stage TEXT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_url_hash ON jobs(url_hash)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_video_key ON jobs(video_key)")
+
+
 def init_db() -> None:
     with _lock, connect() as conn:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         # Job đang chạy dở khi server tắt thì đánh dấu lỗi
         conn.execute(
             "UPDATE jobs SET status='error', error='server restarted', updated_at=? "
@@ -81,10 +97,40 @@ def create_job(url: str) -> str:
     now = _now()
     with _lock, connect() as conn:
         conn.execute(
-            "INSERT INTO jobs(id,url,status,created_at,updated_at) VALUES(?,?,?,?,?)",
-            (job_id, url, "queued", now, now),
+            "INSERT INTO jobs(id,url,url_hash,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+            (job_id, url, urls.url_hash(url), "queued", now, now),
         )
     return job_id
+
+
+def set_stage(job_id: str | None, stage: str) -> None:
+    """Bước đang chạy, để giao diện hiển thị tiến trình."""
+    if not job_id:
+        return
+    with _lock, connect() as conn:
+        conn.execute("UPDATE jobs SET stage=?, updated_at=? WHERE id=?", (stage, _now(), job_id))
+
+
+def set_video_key(job_id: str, key: str) -> None:
+    with _lock, connect() as conn:
+        conn.execute("UPDATE jobs SET video_key=? WHERE id=?", (key, job_id))
+
+
+def find_done_by_video_key(key: str, exclude_job: str | None = None) -> Job | None:
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT id FROM jobs WHERE video_key=? AND status='done' AND id IS NOT ? "
+            "ORDER BY created_at DESC LIMIT 1",
+            (key, exclude_job),
+        ).fetchone()
+    return get_job(row["id"]) if row else None
+
+
+def list_jobs(limit: int = 30) -> list[Job]:
+    with connect() as conn:
+        ids = [r["id"] for r in conn.execute(
+            "SELECT id FROM jobs ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()]
+    return [j for j in (get_job(i) for i in ids) if j]
 
 
 def update_job(job_id: str, status: str, result: Extraction | None = None, error: str | None = None) -> None:
@@ -106,12 +152,12 @@ def get_job(job_id: str) -> Job | None:
 
 
 def find_done_job(url: str) -> str | None:
-    """Cache: link đã xử lý xong thì trả job cũ. Không cache lỗi tải (thường chỉ tạm thời)."""
+    """Cache theo hash của URL đã chuẩn hoá. Không cache lỗi tải (thường chỉ tạm thời)."""
     with connect() as conn:
         row = conn.execute(
-            "SELECT id FROM jobs WHERE url=? AND status='done' "
+            "SELECT id FROM jobs WHERE url_hash=? AND status='done' "
             "ORDER BY created_at DESC LIMIT 1",
-            (url,),
+            (urls.url_hash(url),),
         ).fetchone()
     return row["id"] if row else None
 

@@ -40,6 +40,11 @@ class Extraction(LLMExtraction):
     needs_review: bool = False
     cost_usd: float = 0.0
     transcript: str | None = None
+    duration_s: float | None = None          # thời gian xử lý của lần chạy này
+    reused_from: str | None = None           # job_id gốc nếu kết quả được tái sử dụng (cùng video)
+    title: str | None = None
+    platform: str | None = None
+    thumbnail: str | None = None
 
 
 class ExtractRequest(BaseModel):
@@ -50,6 +55,7 @@ class Job(BaseModel):
     id: str
     url: str
     status: JobStatus
+    stage: str | None = None   # metadata | tier1 | download | asr | tier2 | tier3
     result: Extraction | None = None
     error: str | None = None
     created_at: datetime

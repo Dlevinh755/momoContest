@@ -6,9 +6,11 @@ import threading
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Security
 from fastapi.security import APIKeyHeader
+from fastapi.staticfiles import StaticFiles
 
 from . import db, pipeline
 from .config import get_settings
@@ -79,9 +81,21 @@ def extract(req: ExtractRequest, bg: BackgroundTasks) -> dict:
     return {"job_id": job_id, "cached": False}
 
 
+@app.get("/jobs", dependencies=[Depends(require_key)])
+def list_jobs(limit: int = 30) -> list[Job]:
+    return db.list_jobs(min(max(limit, 1), 100))
+
+
 @app.get("/jobs/{job_id}", dependencies=[Depends(require_key)])
 def get_job(job_id: str) -> Job:
     job = db.get_job(job_id)
     if not job:
         raise HTTPException(404, "job not found")
     return job
+
+
+# Giao diện React (frontend/dist) — phục vụ cùng origin với API để ngrok chỉ cần 1 domain.
+# Đặt cuối file để các route API ở trên được ưu tiên.
+_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if _DIST.is_dir():
+    app.mount("/", StaticFiles(directory=_DIST, html=True), name="ui")

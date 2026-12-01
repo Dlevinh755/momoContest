@@ -49,13 +49,14 @@ def fetch_metadata(url: str) -> dict:
         "uploader": info.get("uploader"),
         "duration": info.get("duration"),
         "upload_date": info.get("upload_date"),
+        "thumbnail": info.get("thumbnail"),
     }
 
 
 def download_video(url: str, workdir: Path) -> Path:
     workdir.mkdir(parents=True, exist_ok=True)
     opts = {
-        "quiet": True, "no_warnings": True, "noplaylist": True,
+        "quiet": True, "no_warnings": True, "noplaylist": True, "noprogress": True,
         "format": "bv*[height<=480]+ba/b[height<=480]/b",
         "merge_output_format": "mp4",
         "outtmpl": str(workdir / "source.%(ext)s"),

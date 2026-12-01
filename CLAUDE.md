@@ -9,15 +9,19 @@ momo: FastAPI service that extracts restaurant info from food videos (TikTok / Y
 - Run API: `python -m uv run uvicorn app.api:app --reload` (set `PUBLIC_TUNNEL=1` in `.env` to expose via ngrok)
 - Tests: `python -m uv run pytest` · single test: `python -m uv run pytest tests/test_logic.py::test_stops_at_tier1`
 - Benchmark: `python -m uv run python -m bench.run [--force-all-tiers] [--llm MODEL] [--asr MODEL]` → `reports/`
+- UI (React + Vite + Tailwind v4 in `frontend/`): `npm run build` there → `frontend/dist`, which FastAPI serves at `/` (same origin as the API, so one ngrok domain covers both). Dev with hot reload: `npm run dev` (port 5173, proxies API to :8000). Rebuild after UI changes or the server keeps serving the old bundle.
 
 ## Architecture
 - `app/pipeline.py` is the core: 3 tiers, cheap → expensive, each tier ADDS context (metadata → + Whisper transcript → + shrunk video) and re-runs the LLM; stops early when `is_done()` (every place has name, confidence ≥ 0.8, place_id, match ≥ 0.75, and `may_have_more_places` false).
 - `app/schema.py` is the contract (Place / Extraction / Job). `app/prompts.py` defines the JSON the LLM must return; keep the two in sync.
 - All models go through OpenRouter (`app/openrouter.py`, every call logged with cost in the `calls` table). Model ids come from `.env` (`LLM_MODEL`, `ASR_MODEL`).
-- Place resolution is behind the `Resolver` protocol in `app/places.py` (Nominatim now, Google Places planned via `RESOLVER`).
+- Place resolution is behind the `Resolver` protocol in `app/places.py`. `RESOLVER=none` (current default) skips it, and `is_done()` then drops the place_id/match requirement; `nominatim` exists; Google Places is planned.
+- Reuse: `app/urls.py` canonicalizes URLs (drops tracking params, normalizes youtu.be/shorts) → `jobs.url_hash` cache hit in `POST /extract`; after metadata, `jobs.video_key` (`platform:id`) catches short links. Only `done` jobs are reused.
+- Jobs expose `stage` (metadata → tier1 → download → asr → tier2 → tier3) for the UI progress view.
 - API is async-by-job: `POST /extract` → `job_id`, `GET /jobs/{id}`; jobs run in FastAPI BackgroundTasks and persist in SQLite (`app/db.py`). Auth = `X-API-Key` + in-memory per-key rate limit.
 
 ## Gotchas
+- GLM-5.3-Flash on OpenRouter rejects disabling reasoning (`enabled:false` / `effort:none` → 400). `LLM_REASONING_EFFORT=minimal` gives 0 reasoning tokens (~7x faster, ~14x cheaper); keep it unless a model needs reasoning.
 - Don't name a setting `PUBLIC`: Windows already defines `PUBLIC=C:\Users\Public`, which breaks pydantic-settings parsing.
 - Vietnam's 2025 administrative reform: OSM addresses use new ward names and often no "Quận", so district-based address similarity is weak.
 - Downloads use yt-dlp without cookies by design; failures return `status: download_failed` with the tier-1 result.

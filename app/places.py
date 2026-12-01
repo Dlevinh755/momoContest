@@ -60,7 +60,10 @@ class NominatimResolver:
 _cache: dict[tuple[str, str], list[Candidate]] = {}
 
 
-def get_resolver(name: str) -> Resolver:
+def get_resolver(name: str) -> Resolver | None:
+    """None = tắt chuẩn hoá (RESOLVER=none)."""
+    if name in ("", "none", "off"):
+        return None
     if name == "nominatim":
         return NominatimResolver()
     raise ValueError(f"Resolver chưa hỗ trợ: {name}")

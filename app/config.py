@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     llm_model: str = "z-ai/glm-5.3-flash"
     asr_model: str = "openai/whisper-large-v3-turbo"
+    # GLM-5.3-Flash không cho tắt reasoning; "minimal" cho 0 token reasoning (nhanh ~7x, rẻ ~14x).
+    # Để trống thì dùng mặc định của model.
+    llm_reasoning_effort: str = "minimal"
 
     api_key: str = ""
     rate_limit_per_min: int = 30
@@ -18,7 +21,8 @@ class Settings(BaseSettings):
     ngrok_authtoken: str = ""
     ngrok_domain: str = ""
 
-    resolver: str = "nominatim"
+    # "none" = tắt chuẩn hoá quán (dừng sớm không cần place_id); "nominatim"; sau này "google"
+    resolver: str = "none"
     max_video_seconds: int = 300
     max_video_mb: int = 20
 

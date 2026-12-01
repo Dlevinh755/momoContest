@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #fff4ed;
+  --color-brand-100: #ffe6d4;
+  --color-brand-400: #ff8a4c;
+  --color-brand-500: #ff6a1f;
+  --color-brand-600: #f04f0a;
+  --color-brand-700: #c73a0b;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  @apply bg-stone-50 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100;
+  background-image:
+    radial-gradient(60rem 30rem at 10% -10%, rgb(255 106 31 / 0.12), transparent 60%),
+    radial-gradient(50rem 25rem at 100% 0%, rgb(244 63 94 / 0.08), transparent 60%);
+  background-attachment: fixed;
+}
+
+.card {
+  @apply rounded-3xl border border-stone-200/70 bg-white/80 shadow-sm backdrop-blur-xl dark:border-stone-800 dark:bg-stone-900/70;
+}
+
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, transparent, rgb(255 106 31 / 0.25), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}

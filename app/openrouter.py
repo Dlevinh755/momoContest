@@ -47,6 +47,8 @@ def chat(system: str, user_text: str, *, video_path: Path | None = None, model: 
         "response_format": {"type": "json_object"},
         "temperature": 0,
     }
+    if s.llm_reasoning_effort:
+        body["reasoning"] = {"effort": s.llm_reasoning_effort}
     t0 = time.monotonic()
     r = httpx.post(f"{s.openrouter_base_url}/chat/completions", json=body, headers=_headers(), timeout=TIMEOUT)
     r.raise_for_status()

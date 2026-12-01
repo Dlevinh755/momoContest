@@ -86,3 +86,29 @@ def test_tier2_failure_keeps_tier1_result(monkeypatch, tmp_path):
     assert out.extraction.places[0].name == "Ốc Oanh"
     assert out.extraction.needs_review
     assert "Tầng 2" in out.error and "402" in out.error
+
+
+# --- resolver tắt: dừng sớm chỉ cần tên + confidence ---
+def test_done_without_resolver():
+    ex = LLMExtraction(places=[_p(place_id=None, match=None)])
+    assert not is_done(ex, 0.8, 0.75)
+    assert is_done(ex, 0.8, 0.75, require_place=False)
+
+
+# --- cùng video_key đã xử lý → tái sử dụng, không gọi model ---
+def test_reuses_result_for_same_video(monkeypatch, tmp_path):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))
+    from app.config import get_settings
+    get_settings.cache_clear()
+    from app import db
+    from app.schema import Extraction
+    db.init_db()
+    old = db.create_job("https://vt.tiktok.com/abc")
+    db.set_video_key(old, "tiktok:1")
+    db.update_job(old, "done", result=Extraction(places=[_p()], stopped_at_tier=2, cost_usd=0.001))
+    new = db.create_job("https://www.tiktok.com/@x/video/1")
+    monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
+    monkeypatch.setattr(pipeline, "_extract", lambda *a, **k: (_ for _ in ()).throw(AssertionError("không được gọi model")))
+    out = pipeline.run_tiers("https://www.tiktok.com/@x/video/1", job_id=new)
+    assert out.extraction.reused_from == old
+    assert out.extraction.cost_usd == 0 and out.extraction.places[0].name == "Ốc Oanh"
