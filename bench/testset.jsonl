@@ -1,0 +1,5 @@
+{"url": "", "platform": "tiktok", "kind": "speech", "places": [{"name": "", "district": "", "city": ""}], "note": "video có lời nói nêu tên quán"}
+{"url": "", "platform": "tiktok", "kind": "music_only", "places": [{"name": "", "district": "", "city": ""}], "note": "chỉ nhạc nền, thông tin nằm ở caption hoặc chữ trên màn hình"}
+{"url": "", "platform": "youtube", "kind": "onscreen", "places": [{"name": "", "district": "", "city": ""}], "note": "tên quán chỉ xuất hiện trên biển hiệu / chữ màn hình"}
+{"url": "", "platform": "facebook", "kind": "speech", "places": [{"name": "", "district": "", "city": ""}], "note": "Facebook Reels"}
+{"url": "", "platform": "youtube", "kind": "multi", "places": [{"name": "", "district": "", "city": ""}, {"name": "", "district": "", "city": ""}], "note": "video tổng hợp nhiều quán"}
