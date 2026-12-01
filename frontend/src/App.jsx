@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowUpRight, ChevronDown, Clipboard, LayoutGrid, Loader2, LogOut, MapPin, Plus, Search, Sparkles,
+  ArrowUpRight, ChevronDown, Clipboard, LayoutGrid, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles,
   Trash2, UtensilsCrossed, X, House, UserRound,
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { Icon, Mark } from "./Logo.jsx";
+import { readInput } from "./link.js";
 
 const ACTIVE = new Set(["queued", "running"]);
 const FAILED = new Set(["error", "download_failed"]);
@@ -178,7 +179,8 @@ function LoginForm({ onLogin }) {
 /* ---------- Lưu quán mới ---------- */
 function UrlForm({ onSubmit, busy }) {
   const [url, setUrl] = useState("");
-  const valid = /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}\/\S+/i.test(url.trim());
+  const link = readInput(url); // dán cả đoạn chia sẻ cũng tách được link
+  const valid = link.kind !== "ask" || /^[\w.-]+\.[a-z]{2,}\/\S+/i.test(url.trim());
 
   const paste = async () => {
     try {
@@ -192,7 +194,7 @@ function UrlForm({ onSubmit, busy }) {
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid && !busy) onSubmit(url.trim()).then((ok) => ok && setUrl(""));
+        if (valid && !busy) onSubmit(link.url || url.trim()).then((ok) => ok && setUrl(""));
       }}
       className="space-y-3"
     >
@@ -220,14 +222,22 @@ function UrlForm({ onSubmit, busy }) {
   );
 }
 
-/* ---------- Hỏi MealMeal: nằm trong phần đầu màu cam ---------- */
+/* ---------- Hỏi MealMeal: nằm trong phần đầu màu cam ----------
+   Dán link video vào đây thì ô tự chuyển sang chế độ lưu (không gửi như câu hỏi). */
 const EXAMPLES = ["cafe sân vườn giá rẻ", "quán ăn quận 1 dưới 50k", "món Nhật có máy lạnh"];
 
-function AskForm({ onAsk, busy, chips, inputRef }) {
+function AskForm({ onAsk, onSave, busy, saving, chips, inputRef }) {
   const [q, setQ] = useState("");
+  const link = readInput(q);
+  const isVideo = link.kind === "video";
+  const working = isVideo ? saving : busy;
   const send = (text) => {
     const t = text.trim();
-    if (t.length >= 2 && !busy) onAsk(t).then((ok) => ok && setQ(""));
+    const l = readInput(t);
+    if (l.kind === "other") return;
+    if (l.kind === "video") {
+      if (!saving) onSave(l.url).then((ok) => ok && setQ(""));
+    } else if (t.length >= 2 && !busy) onAsk(t).then((ok) => ok && setQ(""));
   };
   return (
     <div>
@@ -238,21 +248,34 @@ function AskForm({ onAsk, busy, chips, inputRef }) {
         }}
         className="flex items-center gap-2 rounded-full bg-white py-1.5 pl-4 pr-1.5 shadow-lg shadow-orange-900/15 dark:bg-stone-950"
       >
-        <Sparkles className="size-4 shrink-0 text-brand-500" />
+        {isVideo ? <Link2 className="size-4 shrink-0 text-brand-500" /> : <Sparkles className="size-4 shrink-0 text-brand-500" />}
         <input
           ref={inputRef}
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Hỏi MealMeal: quán nào…"
-          aria-label="Hỏi MealMeal"
+          placeholder="Hỏi quán hoặc dán link video…"
+          aria-label="Hỏi MealMeal hoặc dán link video"
           className="min-w-0 flex-1 bg-transparent py-2 text-[0.95rem] text-stone-900 outline-none placeholder:text-stone-400 dark:text-stone-100"
         />
-        <button disabled={q.trim().length < 2 || busy} title="Tìm"
-          className="grid size-10 place-items-center rounded-full bg-brand-500 text-white transition hover:bg-brand-600 disabled:opacity-40">
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+        {link.kind !== "ask" && (
+          <button type="button" onClick={() => setQ("")} title="Xoá link" aria-label="Xoá link"
+            className="shrink-0 rounded-full p-1.5 text-stone-400 hover:text-brand-600">
+            <X className="size-4" />
+          </button>
+        )}
+        <button disabled={q.trim().length < 2 || working || link.kind === "other"} title={isVideo ? "Lưu quán" : "Tìm"}
+          className={cx("flex h-10 shrink-0 items-center justify-center gap-1 rounded-full bg-brand-500 text-sm font-bold text-white transition hover:bg-brand-600 disabled:opacity-40",
+            isVideo ? "px-4" : "w-10")}>
+          {working ? <Loader2 className="size-4 animate-spin" /> : isVideo ? <Plus className="size-4" strokeWidth={3} /> : <Search className="size-4" />}
+          {isVideo && "Lưu"}
         </button>
       </form>
-      {chips && (
+      <p aria-live="polite" className={cx("px-4 text-sm font-semibold text-white [text-shadow:0_1px_6px_rgba(160,60,0,0.55)]", link.kind !== "ask" && "mt-2.5")}>
+        {isVideo && `Đây là link ${link.platform}, bấm Lưu để thêm quán.`}
+        {isVideo && link.count > 1 && ` Có ${link.count} link, MealMeal lưu link đầu tiên.`}
+        {link.kind === "other" && "MealMeal chỉ lưu được link TikTok, YouTube, Facebook."}
+      </p>
+      {chips && link.kind === "ask" && (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {EXAMPLES.map((e) => (
             <button key={e} type="button" onClick={() => send(e)} disabled={busy}
@@ -585,13 +608,40 @@ export default function App() {
     }
   }, [user, loadLibrary]);
 
-  // Còn video đang xử lý thì tải lại danh sách định kỳ
-  const anyActive = items.some((it) => ACTIVE.has(it.job?.status));
+  // Còn video đang xử lý thì hỏi tiến độ (giãn dần 2s → 5s); video nào xong mới tải lại cả danh sách.
+  // Vòng lặp tự hẹn lần sau kể cả khi lỗi mạng, nên không bị đứng giữa chừng.
+  const activeIds = items.filter((it) => ACTIVE.has(it.job?.status)).map((it) => it.job.id).sort().join();
   useEffect(() => {
-    if (!anyActive) return;
-    const t = setTimeout(loadLibrary, 2000);
-    return () => clearTimeout(t);
-  }, [anyActive, items, loadLibrary]);
+    if (!user || !activeIds) return;
+    const ids = activeIds.split(",");
+    let stop = false;
+    let delay = 2000;
+    let timer;
+    const tick = async () => {
+      if (!document.hidden) {
+        try {
+          const now = new Map((await api.progress()).map((j) => [j.id, j]));
+          if (stop) return;
+          if (ids.some((id) => !now.has(id))) await loadLibrary();
+          else
+            setItems((xs) => xs.map((it) => {
+              const j = now.get(it.job?.id);
+              return j && (j.stage !== it.job.stage || j.status !== it.job.status) ? { ...it, job: { ...it.job, ...j } } : it;
+            }));
+        } catch (e) {
+          if (stop) return;
+          if (e instanceof ApiError && e.status === 401) return setUser(null);
+        }
+        delay = Math.min(delay * 1.15, 5000);
+      }
+      if (!stop) timer = setTimeout(tick, delay);
+    };
+    timer = setTimeout(tick, delay);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [user, activeIds, loadLibrary]);
 
   useEffect(() => {
     if (!toast) return;
@@ -631,9 +681,10 @@ export default function App() {
   const submit = async (url) => {
     setBusy(true);
     try {
-      const { cached } = await api.extract(url);
-      setToast(cached ? "Video này đã có trong danh sách." : "Đang xử lý video, quán sẽ hiện ngay khi xong.");
+      const { cached, processing } = await api.extract(url);
+      setToast(cached && !processing ? "Video này đã có trong danh sách." : "Đang xử lý video, quán sẽ hiện ngay khi xong.");
       setSheet(null);
+      setConvo(null); // đóng kết quả tìm kiếm để thấy video đang xử lý
       window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
       await loadLibrary();
       return true;
@@ -728,7 +779,7 @@ export default function App() {
           </h1>
           {items.length > 0 && (
             <div className="mt-5">
-              <AskForm onAsk={ask} busy={convo?.loading} chips={!convo} inputRef={askRef} />
+              <AskForm onAsk={ask} onSave={submit} busy={convo?.loading} saving={busy} chips={!convo} inputRef={askRef} />
             </div>
           )}
         </div>

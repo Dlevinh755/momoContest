@@ -38,6 +38,7 @@ export const api = {
   extract: (url) => request("/extract", { method: "POST", body: body({ url }) }),
   job: (id) => request(`/jobs/${id}`),
   library: (limit = 100) => request(`/me/videos?limit=${limit}`),
+  progress: () => request("/me/progress"),
   search: (q) => request("/me/search", { method: "POST", body: body({ q }) }),
   remove: (itemId) => request(`/me/videos/${itemId}`, { method: "DELETE" }),
   // Ghi hành vi cho gợi ý cá nhân hoá; lỗi ở đây không được ảnh hưởng trải nghiệm

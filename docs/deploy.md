@@ -30,6 +30,9 @@ Dữ liệu SQLite nằm ở `/data` — **phải gắn volume vào đây**, n�
 | `RESOLVER` | `none` (hoặc `google` khi Google Maps hoạt động, kèm `GOOGLE_MAPS_API_KEY`) |
 | `DAILY_BUDGET_USD` | trần chi phí mỗi ngày, ví dụ `1.0` |
 | `USER_DAILY_VIDEOS` | số video mới mỗi người mỗi ngày, ví dụ `30` |
+| `USER_DAILY_SEARCHES` | số lượt tìm mỗi người mỗi ngày (mặc định `100`; admin không giới hạn) |
+| `MAX_VIDEO_SECONDS` | video dài hơn chỉ được nghe đoạn đầu, không chạy tầng 3 (mặc định `600`) |
+| `MAX_CONCURRENT_JOBS` | số video xử lý cùng lúc (mặc định `2`, hợp với server 1 GB RAM) |
 | `PUBLIC_TUNNEL` | **`0`** (không dùng ngrok trên server) |
 
 `DB_PATH=/data/momo.db`, `TMP_DIR` và `PORT` đã được đặt sẵn trong Dockerfile / Railway.
@@ -45,6 +48,8 @@ Các biến tuỳ chọn khác: xem `app/config.py` (`LLM_MODEL`, `ASR_MODEL`, `
    python -m app.cli create-user <tên>
    ```
    (Trong image không có `uv`; dùng `/app/.venv/bin/python -m app.cli …`.)
+
+> **Đã gặp (2026-12-02):** Railway bị YouTube chặn, TikTok và Facebook chạy được. Chi tiết: [youtube-blocked.md](youtube-blocked.md).
 
 ## 4. Sao lưu
 - Admin đăng nhập rồi mở `https://<domain>/admin/backup` để tải file `.db` (bản sao nhất quán, an toàn khi đang chạy).

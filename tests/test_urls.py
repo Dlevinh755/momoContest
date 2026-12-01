@@ -23,3 +23,31 @@ def test_different_videos_different_hash():
 
 def test_canonical_form():
     assert canonicalize("youtu.be/abc") == "https://youtube.com/watch?v=abc"
+
+
+# --- ô hỏi: nhận ra link để không gọi AI ---
+@pytest.mark.parametrize("text,expected", [
+    ("https://vt.tiktok.com/ZS123/", True),
+    ("Xem video này hay lắm! https://www.youtube.com/shorts/abc nhé", True),
+    ("youtu.be/abc", True),
+    ("m.facebook.com/watch?v=1", True),
+    ("https://shopee.vn/x", True),
+    ("cafe sân vườn giá rẻ", False),
+    ("quán ở tp.hcm/hà nội dưới 50k/người", False),
+    ("quán nổi trên tiktok", False),
+    ("nottiktok.com/x", False),
+])
+def test_has_link(text, expected):
+    from app.urls import has_link
+    assert has_link(text) is expected
+
+
+def test_search_rejects_link_without_calling_ai(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import api, search, users
+    api._hits.clear()
+    users.create_user("nguoidung", "matkhau-123456")
+    monkeypatch.setattr(search, "search", lambda *a: pytest.fail("không được tìm"))
+    with TestClient(api.app) as c:
+        c.post("/auth/login", json={"username": "nguoidung", "password": "matkhau-123456"})
+        assert c.post("/me/search", json={"q": "https://vt.tiktok.com/ZS123/"}).status_code == 400

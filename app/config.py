@@ -24,7 +24,9 @@ class Settings(BaseSettings):
     # "google" (Places API New) | "nominatim" | "none" = tắt (dừng sớm không cần place_id)
     resolver: str = "google"
     google_maps_api_key: str = ""
-    max_video_seconds: int = 300
+    # Video dài hơn mức này chỉ được nghe N giây đầu, bỏ tầng 3 và đánh dấu needs_review. 0 = không giới hạn
+    max_video_seconds: int = 600
+    max_concurrent_jobs: int = 2  # số video xử lý cùng lúc (ffmpeg tốn RAM; server nhỏ chỉ có 1 GB)
     max_video_mb: int = 20
     # Tầng 3: chỉ lấy khung hình khi cảnh thay đổi; giới hạn số khung để giữ token thấp
     video_height: int = 360
@@ -58,6 +60,7 @@ class Settings(BaseSettings):
     # Chống spam / trần chi phí. Ngày tính theo giờ Việt Nam (UTC+7). 0 = không giới hạn.
     daily_budget_usd: float = 1.0
     user_daily_videos: int = 30
+    user_daily_searches: int = 100
     tz_offset_hours: int = 7
 
 

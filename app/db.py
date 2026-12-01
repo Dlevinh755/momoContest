@@ -87,6 +87,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE jobs ADD COLUMN stage TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_url_hash ON jobs(url_hash)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_jobs_video_key ON jobs(video_key)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_calls_created ON calls(created_at)")
 
 
 def init_db() -> None:
@@ -169,6 +170,17 @@ def find_done_job(url: str) -> str | None:
     with connect() as conn:
         row = conn.execute(
             "SELECT id FROM jobs WHERE url_hash=? AND status='done' "
+            "ORDER BY created_at DESC LIMIT 1",
+            (urls.url_hash(url),),
+        ).fetchone()
+    return row["id"] if row else None
+
+
+def find_active_job(url: str) -> str | None:
+    """Job cùng link đang chờ / đang chạy, để hai người gửi cùng lúc không bị tính tiền hai lần."""
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT id FROM jobs WHERE url_hash=? AND status IN ('queued','running') "
             "ORDER BY created_at DESC LIMIT 1",
             (urls.url_hash(url),),
         ).fetchone()

@@ -308,19 +308,17 @@ def search(user_id: int, q: str, limit: int = 10) -> dict:
                     extra.append(c)
                     seen.add((c.job.id, c.index))
 
-    def rank(cands: list[Candidate]) -> list[Candidate]:
-        if not cands:
-            return cands
-        if query.semantic_query:
-            qv, *pv = vectors([query.semantic_query] + [place_text(c.place, c.title) for c in cands])
-            for c, v in zip(cands, pv):
-                c.score = cosine(qv, v)
-            cands.sort(key=lambda c: -c.score)
-        else:
-            cands.sort(key=lambda c: c.updated_at, reverse=True)
-        return cands
-
-    strict, extra = rank(strict), rank(extra)
+    strict.sort(key=lambda c: c.updated_at, reverse=True)
+    extra.sort(key=lambda c: c.updated_at, reverse=True)
+    # Mọi ứng viên đều vừa một lượt rerank thì LLM sẽ chấm hết, khỏi cần embedding (đỡ ~1 giây)
+    all_reranked = s.search_rerank and len(strict) + len(extra) <= s.rerank_top
+    if query.semantic_query and (strict or extra) and not all_reranked:
+        cands = strict + extra
+        qv, *pv = vectors([query.semantic_query] + [place_text(c.place, c.title) for c in cands])
+        for c, v in zip(cands, pv):
+            c.score = cosine(qv, v)
+        strict.sort(key=lambda c: -c.score)
+        extra.sort(key=lambda c: -c.score)
     reranked = False
     # Câu hỏi có phần mô tả mơ hồ → LLM chấm lại top N, loại quán không liên quan, kèm lý do.
     # Câu chỉ gồm điều kiện cứng thì không cần (đã lọc chính xác, tiết kiệm 1 lần gọi).

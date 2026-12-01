@@ -16,8 +16,9 @@ def _settings(monkeypatch, **env):
 def test_stops_at_tier2_with_medium_confidence(monkeypatch, tmp_path):
     _settings(monkeypatch, RESOLVER="none")
     monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
-    monkeypatch.setattr(pipeline.fetch, "download_video", lambda url, wd: tmp_path / "v.mp4")
-    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda v: None)
+    monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
+    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda *a: None)
+    monkeypatch.setattr(pipeline.fetch, "has_video", lambda m: True)
     monkeypatch.setattr(pipeline.fetch, "shrink_video",
                         lambda *a: (_ for _ in ()).throw(AssertionError("không được chạy tầng 3")))
     tiers = []
@@ -36,8 +37,9 @@ def test_stops_at_tier2_with_medium_confidence(monkeypatch, tmp_path):
 def test_low_confidence_still_goes_to_tier3(monkeypatch, tmp_path):
     _settings(monkeypatch, RESOLVER="none")
     monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
-    monkeypatch.setattr(pipeline.fetch, "download_video", lambda url, wd: tmp_path / "v.mp4")
-    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda v: None)
+    monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
+    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda *a: None)
+    monkeypatch.setattr(pipeline.fetch, "has_video", lambda m: True)
     monkeypatch.setattr(pipeline.fetch, "shrink_video", lambda *a: tmp_path / "s.mp4")
     monkeypatch.setattr(pipeline, "_extract", lambda *a, tier, **k: (
         LLMExtraction(places=[Place(name="Quán A", confidence=0.9 if tier == 3 else 0.4)]), 0.0001))

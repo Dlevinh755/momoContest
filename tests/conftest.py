@@ -15,5 +15,8 @@ def _isolated_settings(monkeypatch, tmp_path):
     get_settings.cache_clear()
     from app import db
     db.init_db()
+    # Chạy job ngay lập tức thay vì qua hàng đợi nền, để test không phải chờ
+    from app import pipeline
+    monkeypatch.setattr(pipeline, "submit", lambda job_id, url: pipeline.run(job_id, url))
     yield
     get_settings.cache_clear()

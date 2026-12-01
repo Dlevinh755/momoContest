@@ -71,8 +71,8 @@ def test_tier2_failure_keeps_tier1_result(monkeypatch, tmp_path):
     from app.config import get_settings
     get_settings.cache_clear()
     monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
-    monkeypatch.setattr(pipeline.fetch, "download_video", lambda url, wd: tmp_path / "v.mp4")
-    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda v: tmp_path / "a.mp3")
+    monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
+    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda *a: tmp_path / "a.mp3")
 
     def boom(*a, **k):
         raise RuntimeError("402 Payment Required")

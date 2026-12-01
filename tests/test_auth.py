@@ -55,7 +55,7 @@ def test_login_library_and_privacy(client):
     assert client.get(f"/jobs/{job_id}").status_code == 404
     assert client.get("/me/videos").json() == []
     r = client.post("/extract", json={"url": "https://youtu.be/a"}).json()
-    assert r == {"job_id": job_id, "cached": True}
+    assert r == {"job_id": job_id, "cached": True, "processing": False}
     assert client.get(f"/jobs/{job_id}").status_code == 200
 
 

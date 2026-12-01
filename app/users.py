@@ -275,6 +275,20 @@ def log_event(user_id: int, type_: str, job_id: str | None = None, data: dict | 
         )
 
 
+def active_jobs(user_id: int) -> list[dict]:
+    """Video đang chờ / đang xử lý trong thư viện của user (chỉ trạng thái)."""
+    with db.connect() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT j.id, j.status, j.stage FROM user_videos v JOIN jobs j ON j.id=v.job_id "
+            "WHERE v.user_id=? AND v.deleted_at IS NULL AND j.status IN ('queued','running')", (user_id,))]
+
+
+def searches_today(user_id: int) -> int:
+    with db.connect() as conn:
+        return conn.execute("SELECT COUNT(*) FROM user_events WHERE user_id=? AND type='search' AND created_at >= ?",
+                            (user_id, db.day_start_utc())).fetchone()[0]
+
+
 def new_videos_today(user_id: int) -> int:
     """Số video MỚI (không tính video đã có sẵn kết quả) user gửi từ 0h hôm nay."""
     with db.connect() as conn:

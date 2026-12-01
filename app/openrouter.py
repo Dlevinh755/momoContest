@@ -1,5 +1,6 @@
 """Client OpenRouter: chat (text / video) và speech-to-text. Mọi call đều ghi chi phí."""
 import base64
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +11,27 @@ from . import db
 from .config import get_settings
 
 TIMEOUT = httpx.Timeout(180.0, connect=15.0)
+
+
+_client: httpx.Client | None = None
+_client_lock = threading.Lock()
+
+
+def _post(path: str, body: dict) -> dict:
+    """POST qua client dùng chung: giữ kết nối TLS giữa các lần gọi (đỡ ~0.1s bắt tay mỗi lần)."""
+    global _client
+    headers = _headers()
+    with _client_lock:
+        if _client is None:
+            _client = httpx.Client(timeout=TIMEOUT, limits=httpx.Limits(keepalive_expiry=30))
+    url = f"{get_settings().openrouter_base_url}{path}"
+    try:
+        r = _client.post(url, json=body, headers=headers)
+    except httpx.RemoteProtocolError:
+        # Kết nối giữ sẵn vừa bị server đóng trước khi nhận yêu cầu → gửi lại một lần
+        r = _client.post(url, json=body, headers=headers)
+    r.raise_for_status()
+    return r.json()
 
 
 @dataclass
@@ -50,9 +72,7 @@ def chat(system: str, user_text: str, *, video_path: Path | None = None, model: 
     if s.llm_reasoning_effort:
         body["reasoning"] = {"effort": s.llm_reasoning_effort}
     t0 = time.monotonic()
-    r = httpx.post(f"{s.openrouter_base_url}/chat/completions", json=body, headers=_headers(), timeout=TIMEOUT)
-    r.raise_for_status()
-    data = r.json()
+    data = _post("/chat/completions", body)
     if "error" in data:
         raise RuntimeError(f"OpenRouter error: {data['error']}")
     res = CallResult(text=data["choices"][0]["message"]["content"] or "", cost_usd=_cost(data))
@@ -72,9 +92,7 @@ def transcribe(audio_path: Path, *, model: str | None = None, job_id: str | None
         "language": "vi",
     }
     t0 = time.monotonic()
-    r = httpx.post(f"{s.openrouter_base_url}/audio/transcriptions", json=body, headers=_headers(), timeout=TIMEOUT)
-    r.raise_for_status()
-    data = r.json()
+    data = _post("/audio/transcriptions", body)
     res = CallResult(text=(data.get("text") or "").strip(), cost_usd=_cost(data))
     db.log_call(job_id, "asr", model, tier, res.cost_usd, int((time.monotonic() - t0) * 1000))
     return res
@@ -85,10 +103,7 @@ def embed(texts: list[str], *, model: str | None = None, job_id: str | None = No
     s = get_settings()
     model = model or s.embed_model
     t0 = time.monotonic()
-    r = httpx.post(f"{s.openrouter_base_url}/embeddings", json={"model": model, "input": texts},
-                   headers=_headers(), timeout=TIMEOUT)
-    r.raise_for_status()
-    data = r.json()
+    data = _post("/embeddings", {"model": model, "input": texts})
     vecs = [d["embedding"] for d in sorted(data["data"], key=lambda d: d["index"])]
     cost = _cost(data)
     db.log_call(job_id, "embed", model, 0, cost, int((time.monotonic() - t0) * 1000))

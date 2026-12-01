@@ -9,14 +9,14 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, Security
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, Security
 from fastapi.security import APIKeyHeader
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
-from . import db, pipeline, places, search, users
+from . import db, pipeline, places, search, urls, users
 from .config import get_settings
 from .schema import ExtractRequest, Job
 
@@ -56,6 +56,7 @@ async def lifespan(_: FastAPI):
         tunnel = await asyncio.to_thread(ngrok.forward, port, **kw)
         log.info("ngrok public URL: %s", tunnel.url())
     yield
+    pipeline.shutdown_queue()
     if tunnel is not None:
         import ngrok
         await asyncio.to_thread(ngrok.disconnect)
@@ -113,6 +114,15 @@ def logged_in(c: Caller = Depends(caller)) -> users.User:
     return c.user
 
 
+def polling_user(request: Request) -> users.User:
+    """Đăng nhập cho endpoint hỏi tiến độ: hạn mức riêng, không ăn vào hạn mức thao tác của user."""
+    user = users.user_from_session(request.cookies.get(COOKIE))
+    if not user:
+        raise HTTPException(401, "Chưa đăng nhập")
+    _rate_limit(f"poll:{user.id}", 120)
+    return user
+
+
 class LoginRequest(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=256)
@@ -150,9 +160,25 @@ def health() -> dict:
     return {"ok": True}
 
 
+_submit_lock = threading.Lock()
+
+
+def _over_budget() -> bool:
+    b = get_settings().daily_budget_usd
+    return b > 0 and db.spent_today() >= b
+
+
 @app.post("/extract", status_code=202)
-def extract(req: ExtractRequest, bg: BackgroundTasks, c: Caller = Depends(caller)) -> dict:
-    job_id = db.find_done_job(req.url)
+def extract(req: ExtractRequest, c: Caller = Depends(caller)) -> dict:
+    with _submit_lock:  # kiểm tra + tạo job phải liền nhau, nếu không hai request cùng link tạo hai job
+        return _extract(req, c)
+
+
+def _extract(req: ExtractRequest, c: Caller) -> dict:
+    # Link đang được xử lý cũng dùng chung job → không trả tiền lần hai. Phải hỏi job đang chạy TRƯỚC:
+    # nếu hỏi ngược lại, job vừa xong giữa hai câu hỏi sẽ bị bỏ sót.
+    active = db.find_active_job(req.url)
+    job_id = active or db.find_done_job(req.url)
     cached = job_id is not None
     if not cached:
         # Video đã có kết quả thì luôn cho phép (không tốn tiền); chỉ giới hạn video mới
@@ -160,15 +186,15 @@ def extract(req: ExtractRequest, bg: BackgroundTasks, c: Caller = Depends(caller
         if c.user and not c.user.is_admin and s.user_daily_videos > 0 \
                 and users.new_videos_today(c.user.id) >= s.user_daily_videos:
             raise HTTPException(429, f"Bạn đã gửi {s.user_daily_videos} video mới hôm nay, thử lại ngày mai.")
-        if s.daily_budget_usd > 0 and db.spent_today() >= s.daily_budget_usd:
+        if _over_budget():
             log.warning("Đã chạm trần chi phí ngày %.2f USD — tạm dừng nhận video mới", s.daily_budget_usd)
             raise HTTPException(503, "Hệ thống tạm ngưng nhận video mới hôm nay, vui lòng thử lại ngày mai.")
         job_id = db.create_job(req.url)
-        bg.add_task(pipeline.run, job_id, req.url)
+        pipeline.submit(job_id, req.url)
     if c.user:
         users.add_to_library(c.user.id, req.url, job_id)
         users.log_event(c.user.id, "video_submitted", job_id, {"url": req.url, "cached": cached})
-    return {"job_id": job_id, "cached": cached}
+    return {"job_id": job_id, "cached": cached, "processing": active is not None or not cached}
 
 
 @app.get("/jobs")
@@ -191,6 +217,12 @@ def get_job(job_id: str, c: Caller = Depends(caller)) -> Job:
 @app.get("/me/videos")
 def my_videos(limit: int = 50, offset: int = 0, user: users.User = Depends(logged_in)) -> list[users.LibraryItem]:
     return users.list_library(user.id, min(max(limit, 1), 200), max(offset, 0))
+
+
+@app.get("/me/progress")
+def progress(user: users.User = Depends(polling_user)) -> list[dict]:
+    """Video đang xử lý của user (chỉ trạng thái, rất nhẹ) để giao diện hỏi định kỳ."""
+    return users.active_jobs(user.id)
 
 
 @app.delete("/me/videos/{item_id}", status_code=204)
@@ -231,6 +263,15 @@ class SearchRequest(BaseModel):
 @app.post("/me/search")
 def search_places(req: SearchRequest, user: users.User = Depends(logged_in)) -> dict:
     """Tìm quán trong thư viện bằng câu hỏi tự nhiên (lọc cứng + embedding + LLM rerank)."""
+    if urls.has_link(req.q):
+        # Giao diện đã tự chuyển sang lưu link; chặn thêm ở đây để không tốn một lần gọi AI vô nghĩa
+        raise HTTPException(400, "Đây là link, không phải câu hỏi. Dán vào mục lưu quán để thêm video.")
+    s = get_settings()
+    if not user.is_admin and s.user_daily_searches > 0 and users.searches_today(user.id) >= s.user_daily_searches:
+        raise HTTPException(429, f"Bạn đã tìm {s.user_daily_searches} lần hôm nay, thử lại ngày mai.")
+    if _over_budget():
+        log.warning("Đã chạm trần chi phí ngày %.2f USD — tạm dừng tìm kiếm", s.daily_budget_usd)
+        raise HTTPException(503, "Hệ thống tạm ngưng tìm kiếm hôm nay, vui lòng thử lại ngày mai.")
     res = search.search(user.id, req.q.strip())
     users.log_event(user.id, "search", data={"q": req.q.strip(), "query": res["query"],
                                              "n": len(res["results"])})

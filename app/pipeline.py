@@ -8,7 +8,10 @@ Mỗi tầng CỘNG THÊM nguồn vào ngữ cảnh, không thay thế nguồn t
 import json
 import re
 import shutil
+import threading
 import time
+import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -61,12 +64,32 @@ def _extract(meta: dict, transcript: str | None, video: Path | None, *, model: s
         return parse_llm(res2.text), cost + res2.cost_usd
 
 
+def _prepare_audio(url: str, workdir: Path, info: dict | None, cancel: threading.Event,
+                   max_seconds: int | None) -> tuple[Path, Path | None]:
+    """Tải nguồn tiếng và chuyển thành mp3. Chạy song song với tầng 1 để không phải chờ."""
+    media = fetch.download_audio(url, workdir, info, cancel)
+    return media, fetch.extract_audio(media, max_seconds)
+
+
 def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
               llm_model: str | None = None, asr_model: str | None = None) -> RunOutput:
     s = get_settings()
     resolver = places.get_resolver(s.resolver)
-    workdir = Path(s.tmp_dir) / (job_id or "bench")
+    workdir = Path(s.tmp_dir) / (job_id or f"bench-{uuid.uuid4().hex[:8]}")
     total = 0.0
+    cancel = threading.Event()
+    background: list[Future] = []
+
+    def spawn(fn, *args) -> Future:
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="prep")
+        background.append(pool.submit(fn, *args))
+        pool.shutdown(wait=False)
+        return background[-1]
+
+    def cleanup(_=None) -> None:
+        if all(f.done() for f in background):
+            shutil.rmtree(workdir, ignore_errors=True)
+
     out = RunOutput(extraction=Extraction())
 
     def finish(ex: LLMExtraction, tier: int, transcript: str | None) -> Extraction:
@@ -86,6 +109,13 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
             out.status, out.error = "download_failed", str(e)[:500]
             return out
 
+        info = out.meta.pop("_info", None)
+        if out.meta.get("is_live"):
+            out.status, out.error = "download_failed", "Video đang phát trực tiếp, hãy thử lại khi đã phát xong"
+            return out
+        # Video quá dài: chỉ nghe đoạn đầu và không chạy tầng 3 (tránh tốn tiền, đầy đĩa / RAM)
+        too_long = 0 < s.max_video_seconds < (out.meta.get("duration") or 0)
+
         # Cùng video (khác link, vd link rút gọn) đã xử lý xong → dùng lại, không tốn thêm call model
         key = urls.video_key(out.meta)
         if key and job_id:
@@ -96,6 +126,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                 return out
 
         db.set_stage(job_id, "tier1")
+        prep = spawn(_prepare_audio, url, workdir, info, cancel, s.max_video_seconds if too_long else None)
         ex1, c = _extract(out.meta, None, None, model=llm_model, job_id=job_id, tier=1)
         total += c
         out.extraction = finish(ex1, 1, None)
@@ -107,12 +138,11 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
         try:
             db.set_stage(job_id, "download")
             try:
-                video = fetch.download_video(url, workdir)
+                media, audio = prep.result()
             except fetch.DownloadError as e:
                 out.status, out.error = "download_failed", str(e)[:500]
                 out.extraction.needs_review = True
                 return out
-            audio = fetch.extract_audio(video)
             transcript = ""
             if audio:
                 db.set_stage(job_id, "asr")
@@ -120,9 +150,14 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                 total += asr.cost_usd
                 transcript = asr.text
             db.set_stage(job_id, "tier2")
+            # Chưa có hình thì tải sẵn trong lúc tầng 2 phân tích; tầng 2 đủ tốt thì bỏ dở
+            picture = None if too_long or fetch.has_video(media) else spawn(fetch.download_video, url, workdir, info, cancel)
             ex2, c = _extract(out.meta, transcript, None, model=llm_model, job_id=job_id, tier=2)
             total += c
             out.extraction = finish(ex2, 2, transcript)
+            if too_long:
+                out.extraction.needs_review = True
+                return out
             if good(out.extraction):
                 return out
             # Tầng 3 là bước đắt nhất: đã có tên quán đủ tin cậy thì dừng, đánh dấu cần xem lại
@@ -133,6 +168,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
             # Tầng 3
             tier = 3
             db.set_stage(job_id, "tier3")
+            video = media if picture is None else picture.result()
             small = fetch.shrink_video(video, out.meta.get("duration"))
             ex3, c = _extract(out.meta, transcript, small, model=llm_model, job_id=job_id, tier=3)
             total += c
@@ -147,7 +183,35 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
             out.extraction.cost_usd = round(total, 6)
             return out
     finally:
-        shutil.rmtree(workdir, ignore_errors=True)
+        # Bỏ dở việc tải còn chạy; dọn thư mục khi luồng tải dừng hẳn, không bắt người dùng chờ.
+        cancel.set()
+        cleanup()
+        for f in background:
+            f.add_done_callback(cleanup)
+
+
+# ---------- hàng đợi ----------
+# Chạy riêng (không dùng threadpool của FastAPI) để video chờ không chiếm chỗ của các request khác,
+# và giới hạn số video xử lý cùng lúc vì ffmpeg tốn CPU/RAM.
+_queue: ThreadPoolExecutor | None = None
+_queue_lock = threading.Lock()
+
+
+def submit(job_id: str, url: str) -> None:
+    global _queue
+    with _queue_lock:
+        if _queue is None:
+            _queue = ThreadPoolExecutor(max_workers=max(1, get_settings().max_concurrent_jobs),
+                                        thread_name_prefix="job")
+        _queue.submit(run, job_id, url)
+
+
+def shutdown_queue() -> None:
+    global _queue
+    with _queue_lock:
+        if _queue is not None:
+            _queue.shutdown(wait=False, cancel_futures=True)
+            _queue = None
 
 
 def run(job_id: str, url: str) -> None:

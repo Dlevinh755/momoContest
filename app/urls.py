@@ -37,6 +37,15 @@ def canonicalize(url: str) -> str:
     return urlunsplit(("https", host, path, urlencode(kept), ""))
 
 
+_VIDEO_HOSTS = r"tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|fb\.com"
+_LINK = re.compile(rf"https?://\S+|(?<![\w.-])(?:[\w-]+\.)*(?:{_VIDEO_HOSTS})/\S+", re.I)
+
+
+def has_link(text: str) -> bool:
+    """Câu gửi vào ô hỏi có chứa link không (cùng quy tắc với frontend/src/link.js)."""
+    return bool(_LINK.search(text))
+
+
 def url_hash(url: str) -> str:
     return hashlib.sha256(canonicalize(url).encode()).hexdigest()
 
