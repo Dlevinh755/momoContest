@@ -103,6 +103,9 @@ uv run python -m bench.run --force-all-tiers
 - Chưa kiểm chứng GLM-5.3-Flash có hỗ trợ ép output theo JSON schema qua OpenRouter hay không. Nếu không, dùng cách parse + gọi lại 1 lần, như đã ghi ở trên.
 - Giới hạn kích thước video khi gửi base64 qua OpenRouter chưa được kiểm chứng. Video sau khi hạ chất lượng cần giữ dưới khoảng 20MB; nếu lớn hơn thì giảm fps.
 
+## Triển khai
+Xem [docs/deploy.md](docs/deploy.md): Docker + Railway, volume `/data`, sao lưu `/admin/backup`.
+
 ## Giai đoạn sau
 Đăng nhập (JWT thay API key), Google Places, cookie/upload, chatbot + pgvector, Docker.
 

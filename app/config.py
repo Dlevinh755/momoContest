@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     search_rerank: bool = True          # LLM xếp hạng lại top khi câu hỏi có phần mô tả mơ hồ
     rerank_top: int = 10
 
+    # Tạo admin đầu tiên khi DB chưa có tài khoản nào (tiện cho server mới). Đặt trong biến môi trường
+    # của nền tảng deploy, đăng nhập xong nên xoá ADMIN_PASSWORD và đổi mật khẩu bằng app.cli.
+    admin_username: str = ""
+    admin_password: str = ""
+
     db_path: str = "momo.db"
     tmp_dir: str = "tmp"
 

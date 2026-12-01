@@ -1,0 +1,22 @@
+# Bí mật và dữ liệu cục bộ — không bao giờ đưa vào image
+.env
+.env.*
+!.env.example
+*.db
+*.db-journal
+*.db-wal
+cookies.txt
+
+# Môi trường / build cục bộ
+.venv/
+__pycache__/
+**/__pycache__/
+frontend/node_modules/
+frontend/dist/
+tmp/
+reports/
+.git/
+.claude/
+.pytest_cache/
+tests/
+bench/

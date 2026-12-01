@@ -29,6 +29,7 @@ def main() -> None:
     sub.add_parser("set-password").add_argument("username")
     sub.add_parser("list-users")
     sub.add_parser("claim-jobs").add_argument("username")
+    sub.add_parser("backup", help="sao lưu SQLite ra file").add_argument("path", nargs="?")
     sub.add_parser("enrich", help="bổ sung loại quán / phong cách / giá số cho video cũ (phục vụ tìm kiếm)")
     a = ap.parse_args()
 
@@ -49,6 +50,9 @@ def main() -> None:
             if not match:
                 sys.exit(f"Không có user '{a.username}'")
             print(f"Đã gắn {users.claim_unowned_jobs(match[0]['id'])} video vào thư viện của {a.username}.")
+        elif a.cmd == "backup":
+            from datetime import datetime
+            print("Đã sao lưu:", db.backup_to(a.path or f"backups/momo-{datetime.now():%Y%m%d-%H%M%S}.db"))
         elif a.cmd == "enrich":
             from . import search
             done = 0

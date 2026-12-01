@@ -11,7 +11,7 @@ dependencies = [
     "rapidfuzz>=3.14.6",
     "unidecode>=1.4.0",
     "uvicorn[standard]>=0.55.0",
-    "yt-dlp>=2026.11.23",
+    "yt-dlp[curl-cffi,default]>=2026.11.23",
 ]
 
 [dependency-groups]

@@ -66,7 +66,11 @@ def _now() -> str:
 
 
 def connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(get_settings().db_path, check_same_thread=False)
+    path = get_settings().db_path
+    if path != ":memory:":
+        from pathlib import Path
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -227,3 +231,18 @@ def spent_today() -> float:
         row = conn.execute("SELECT COALESCE(SUM(cost_usd),0) AS s FROM calls WHERE created_at >= ?",
                            (day_start_utc(),)).fetchone()
     return float(row["s"])
+
+
+def backup_to(path: str) -> str:
+    """Sao lưu nhất quán (SQLite online backup API), an toàn khi server đang chạy."""
+    from pathlib import Path
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    src = connect()
+    dst = sqlite3.connect(path)
+    try:
+        with dst:
+            src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    return path

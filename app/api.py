@@ -11,7 +11,9 @@ from pathlib import Path
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, Security
 from fastapi.security import APIKeyHeader
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 from . import db, pipeline, places, search, users
@@ -33,7 +35,15 @@ async def lifespan(_: FastAPI):
     except (RuntimeError, ValueError) as e:
         log.warning("Cấu hình resolver lỗi — job sẽ báo lỗi cho đến khi sửa .env: %s", e)
     if not users.list_users():
-        log.warning("Chưa có tài khoản nào. Tạo bằng: python -m uv run python -m app.cli create-user <tên> --admin")
+        if s.admin_username and s.admin_password:
+            try:
+                users.create_user(s.admin_username, s.admin_password, is_admin=True)
+                log.info("Đã tạo admin đầu tiên '%s' từ ADMIN_USERNAME/ADMIN_PASSWORD", s.admin_username)
+            except ValueError as e:
+                log.error("Không tạo được admin từ biến môi trường: %s", e)
+        else:
+            log.warning("Chưa có tài khoản nào. Đặt ADMIN_USERNAME + ADMIN_PASSWORD, hoặc chạy: "
+                        "python -m app.cli create-user <tên> --admin")
     tunnel = None
     if s.public_tunnel:
         import ngrok
@@ -200,6 +210,18 @@ def update_note(item_id: int, req: NoteRequest, user: users.User = Depends(logge
     if not users.set_note(user.id, item_id, req.note):
         raise HTTPException(404, "không tìm thấy")
     users.log_event(user.id, "note_updated", data={"item_id": item_id})
+
+
+@app.get("/admin/backup")
+def backup(user: users.User = Depends(logged_in)) -> FileResponse:
+    """Admin tải bản sao lưu SQLite (nhất quán, chụp lúc gọi)."""
+    if not user.is_admin:
+        raise HTTPException(403, "Chỉ admin")
+    from datetime import datetime
+    name = f"momo-{datetime.now():%Y%m%d-%H%M%S}.db"
+    path = db.backup_to(str(Path(get_settings().tmp_dir) / "backup" / name))
+    return FileResponse(path, filename=name, media_type="application/x-sqlite3",
+                        background=BackgroundTask(os.remove, path))
 
 
 class SearchRequest(BaseModel):
