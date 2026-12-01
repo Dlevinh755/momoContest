@@ -61,3 +61,28 @@ def test_stops_at_tier1(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline.places, "resolve", lambda p, r: p)
     out = pipeline.run_tiers("https://youtu.be/x")
     assert out.extraction.stopped_at_tier == 1 and out.status == "done"
+
+
+# --- tầng 2 lỗi (vd OpenRouter 402) vẫn giữ kết quả tầng 1 ---
+def test_tier2_failure_keeps_tier1_result(monkeypatch, tmp_path):
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))
+    monkeypatch.setenv("TMP_DIR", str(tmp_path / "tmp"))
+    from app.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
+    monkeypatch.setattr(pipeline.fetch, "download_video", lambda url, wd: tmp_path / "v.mp4")
+    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda v: tmp_path / "a.mp3")
+
+    def boom(*a, **k):
+        raise RuntimeError("402 Payment Required")
+    monkeypatch.setattr(pipeline.openrouter, "transcribe", boom)
+    weak = LLMExtraction(places=[_p(confidence=0.5)])
+    monkeypatch.setattr(pipeline, "_extract", lambda *a, **k: (weak, 0.0001))
+    monkeypatch.setattr(pipeline.places, "resolve", lambda p, r: p)
+
+    out = pipeline.run_tiers("https://tiktok.com/x")
+    assert out.status == "partial"
+    assert out.extraction.stopped_at_tier == 1
+    assert out.extraction.places[0].name == "Ốc Oanh"
+    assert out.extraction.needs_review
+    assert "Tầng 2" in out.error and "402" in out.error

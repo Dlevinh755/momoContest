@@ -87,32 +87,41 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
         if good(out.extraction):
             return out
 
-        # Tầng 2
+        # Tầng 2 và 3: lỗi ở đây không được làm mất kết quả các tầng trước đã trả tiền.
+        tier = 2
         try:
-            video = fetch.download_video(url, workdir)
-        except fetch.DownloadError as e:
-            out.status, out.error = "download_failed", str(e)[:500]
-            out.extraction.needs_review = True
-            return out
-        audio = fetch.extract_audio(video)
-        transcript = ""
-        if audio:
-            asr = openrouter.transcribe(audio, model=asr_model, job_id=job_id)
-            total += asr.cost_usd
-            transcript = asr.text
-        ex2, c = _extract(out.meta, transcript, None, model=llm_model, job_id=job_id, tier=2)
-        total += c
-        out.extraction = finish(ex2, 2, transcript)
-        if good(out.extraction):
-            return out
+            try:
+                video = fetch.download_video(url, workdir)
+            except fetch.DownloadError as e:
+                out.status, out.error = "download_failed", str(e)[:500]
+                out.extraction.needs_review = True
+                return out
+            audio = fetch.extract_audio(video)
+            transcript = ""
+            if audio:
+                asr = openrouter.transcribe(audio, model=asr_model, job_id=job_id)
+                total += asr.cost_usd
+                transcript = asr.text
+            ex2, c = _extract(out.meta, transcript, None, model=llm_model, job_id=job_id, tier=2)
+            total += c
+            out.extraction = finish(ex2, 2, transcript)
+            if good(out.extraction):
+                return out
 
-        # Tầng 3
-        small = fetch.shrink_video(video, out.meta.get("duration"))
-        ex3, c = _extract(out.meta, transcript, small, model=llm_model, job_id=job_id, tier=3)
-        total += c
-        out.extraction = finish(ex3, 3, transcript)
-        out.extraction.needs_review = not is_done(out.extraction, s.min_confidence, s.min_match)
-        return out
+            # Tầng 3
+            tier = 3
+            small = fetch.shrink_video(video, out.meta.get("duration"))
+            ex3, c = _extract(out.meta, transcript, small, model=llm_model, job_id=job_id, tier=3)
+            total += c
+            out.extraction = finish(ex3, 3, transcript)
+            out.extraction.needs_review = not is_done(out.extraction, s.min_confidence, s.min_match)
+            return out
+        except Exception as e:  # noqa: BLE001 — giữ kết quả tốt nhất đã có
+            out.status = "partial"
+            out.error = f"Tầng {tier} lỗi: {type(e).__name__}: {e}"[:1000]
+            out.extraction.needs_review = True
+            out.extraction.cost_usd = round(total, 6)
+            return out
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 

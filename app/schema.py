@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Evidence = Literal["caption", "speech", "onscreen"]
-JobStatus = Literal["queued", "running", "done", "download_failed", "error"]
+JobStatus = Literal["queued", "running", "done", "partial", "download_failed", "error"]
 
 
 class Place(BaseModel):
