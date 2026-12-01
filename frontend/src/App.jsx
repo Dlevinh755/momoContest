@@ -26,6 +26,31 @@ const FALLBACKS = [
   ["🧋", "from-stone-300 to-amber-600"],
 ];
 
+// Mỗi loại quán có biểu tượng và màu riêng: nhìn lướt là phân biệt được, và ảnh mặc định không còn "ngẫu nhiên"
+const CATEGORY = {
+  "cafe": { emoji: "☕", label: "Cafe", tint: "from-amber-200 to-orange-400", bar: "bg-amber-400", chip: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
+  "trà sữa": { emoji: "🧋", label: "Trà sữa", tint: "from-orange-100 to-amber-300", bar: "bg-orange-300", chip: "bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300" },
+  "quán ăn": { emoji: "🍜", label: "Quán ăn", tint: "from-orange-300 to-rose-400", bar: "bg-brand-500", chip: "bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-400" },
+  "nhà hàng": { emoji: "🍽️", label: "Nhà hàng", tint: "from-rose-300 to-pink-500", bar: "bg-rose-500", chip: "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300" },
+  "ăn vặt": { emoji: "🍡", label: "Ăn vặt", tint: "from-pink-200 to-fuchsia-400", bar: "bg-pink-400", chip: "bg-pink-100 text-pink-800 dark:bg-pink-500/15 dark:text-pink-300" },
+  "lẩu nướng": { emoji: "🔥", label: "Lẩu nướng", tint: "from-red-300 to-orange-600", bar: "bg-red-500", chip: "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300" },
+  "bar": { emoji: "🍸", label: "Bar", tint: "from-violet-300 to-indigo-500", bar: "bg-violet-500", chip: "bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300" },
+  "tiệm bánh": { emoji: "🥐", label: "Tiệm bánh", tint: "from-yellow-200 to-amber-400", bar: "bg-yellow-400", chip: "bg-yellow-100 text-yellow-800 dark:bg-yellow-500/15 dark:text-yellow-300" },
+};
+
+const catOf = (p) => CATEGORY[(p?.category || "").trim().toLowerCase()] || null;
+
+// Giá viết gọn: "55k–67k", "từ 35k". Không có số thì dùng chữ nếu đủ ngắn.
+function formatPrice(p) {
+  const k = (v) => (v >= 1_000_000 ? `${+(v / 1_000_000).toFixed(1)}tr` : `${Math.round(v / 1000)}k`);
+  if (p.price_min && p.price_max && p.price_min !== p.price_max) return `${k(p.price_min)}–${k(p.price_max)}`;
+  if (p.price_min && !p.price_max) return `từ ${k(p.price_min)}`;
+  if (p.price_max && !p.price_min) return `dưới ${k(p.price_max)}`;
+  if (p.price_min) return k(p.price_min);
+  const t = (p.price_range || "").trim();
+  return t && t.length <= 14 ? t : null;
+}
+
 function cx(...a) {
   return a.filter(Boolean).join(" ");
 }
@@ -135,7 +160,7 @@ function UrlForm({ onSubmit, busy }) {
 /* ---------- Hỏi momo ---------- */
 const EXAMPLES = ["cafe sân vườn giá rẻ", "quán ăn quận 1 dưới 50k", "món Nhật có máy lạnh"];
 
-function AskForm({ onAsk, busy }) {
+function AskForm({ onAsk, busy, chips }) {
   const [q, setQ] = useState("");
   const send = (text) => {
     const t = text.trim();
@@ -161,6 +186,16 @@ function AskForm({ onAsk, busy }) {
           {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
         </button>
       </form>
+      {chips && (
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {EXAMPLES.map((e) => (
+            <button key={e} type="button" onClick={() => send(e)} disabled={busy}
+              className="rounded-full border border-brand-200/70 bg-brand-50/70 px-3 py-1 text-xs font-medium text-brand-700 transition hover:border-brand-400 hover:bg-brand-100 dark:border-brand-500/20 dark:bg-brand-500/10 dark:text-brand-400">
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -209,15 +244,15 @@ function Answer({ convo, onClose, onExample, renderPlace }) {
 }
 
 /* ---------- Ảnh nhỏ ---------- */
-function Thumb({ src, seed, className }) {
+function Thumb({ src, seed, cat, className }) {
   const [broken, setBroken] = useState(false);
-  const [emoji, grad] = FALLBACKS[hash(seed) % FALLBACKS.length];
+  const [emoji, grad] = cat ? [cat.emoji, cat.tint] : FALLBACKS[hash(seed) % FALLBACKS.length];
   if (src && !broken)
     return (
       <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)}
         className={cx("object-cover", className)} />
     );
-  return <div className={cx("grid place-items-center bg-gradient-to-br text-2xl", grad, className)}>{emoji}</div>;
+  return <div className={cx("grid place-items-center bg-gradient-to-br text-3xl", grad, className)}>{emoji}</div>;
 }
 
 /* ---------- Video đang xử lý / lỗi ---------- */
@@ -262,6 +297,8 @@ function PlaceCard({ entry, onRemove, reason, approx }) {
   const [open, setOpen] = useState(false);
   const r = job.result || {};
   const where = p.resolved_address || [p.address, p.district, p.city].filter(Boolean).join(", ");
+  const cat = catOf(p);
+  const price = formatPrice(p);
   const hasDetails = p.review || p.opening_hours || r.title;
   const track = (type, data) => api.track(type, job.id, { name: p.name, place_id: p.place_id, ...data });
 
@@ -271,11 +308,12 @@ function PlaceCard({ entry, onRemove, reason, approx }) {
   };
 
   return (
-    <article className="card overflow-hidden">
-      <div className="flex gap-3 p-3">
+    <article className="card relative overflow-hidden transition hover:shadow-md">
+      {cat && <span aria-hidden="true" className={cx("absolute inset-y-0 left-0 w-1", cat.bar)} />}
+      <div className="flex gap-3 p-3 pl-4">
         <a href={item.url} target="_blank" rel="noreferrer" title="Xem video" onClick={() => track("source_opened")}
           className="shrink-0 overflow-hidden rounded-xl">
-          <Thumb src={r.thumbnail} seed={p.name || item.url} className="size-20 sm:size-24" />
+          <Thumb src={r.thumbnail} seed={p.name || item.url} cat={cat} className="size-20 sm:size-24" />
         </a>
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
@@ -292,7 +330,20 @@ function PlaceCard({ entry, onRemove, reason, approx }) {
             </p>
           )}
           {where && <p className="mt-0.5 line-clamp-2 text-sm text-stone-500 dark:text-stone-400">{where}</p>}
-          {p.price_range && <p className="mt-1 line-clamp-1 text-sm font-medium text-brand-600 dark:text-brand-400">{p.price_range}</p>}
+          {(cat || price) && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {cat && (
+                <span className={cx("rounded-full px-2 py-0.5 text-xs font-semibold", cat.chip)}>
+                  {cat.emoji} {cat.label}
+                </span>
+              )}
+              {price && (
+                <span className="rounded-full bg-stone-900 px-2.5 py-0.5 text-xs font-bold tabular-nums text-white dark:bg-white dark:text-stone-900">
+                  {price}
+                </span>
+              )}
+            </div>
+          )}
           {p.dishes?.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1">
               {p.dishes.slice(0, 5).map((d) => (
@@ -301,6 +352,9 @@ function PlaceCard({ entry, onRemove, reason, approx }) {
                 </span>
               ))}
             </div>
+          )}
+          {p.vibe_tags?.length > 0 && (
+            <p className="mt-1.5 line-clamp-1 text-xs text-stone-400">{p.vibe_tags.slice(0, 4).map((t) => `#${t.replace(/\s+/g, "")}`).join(" ")}</p>
           )}
         </div>
       </div>
@@ -342,6 +396,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
   const [convo, setConvo] = useState(null); // {q, loading, results, relaxed, error}
+  const [filter, setFilter] = useState(null); // nhãn loại quán đang lọc, null = tất cả
 
   const handleErr = useCallback((e) => {
     if (e instanceof ApiError && e.status === 401) setUser(null);
@@ -384,6 +439,17 @@ export default function App() {
     }
     return { pending, places };
   }, [items]);
+
+  // Đếm theo loại quán để làm thanh lọc
+  const cats = useMemo(() => {
+    const m = new Map();
+    for (const e of places) {
+      const c = catOf(e.place);
+      if (c) m.set(c.label, { ...c, n: (m.get(c.label)?.n || 0) + 1 });
+    }
+    return [...m.values()].sort((a, b) => b.n - a.n);
+  }, [places]);
+  const shown = filter ? places.filter((e) => catOf(e.place)?.label === filter) : places;
 
   const submit = async (url) => {
     setBusy(true);
@@ -459,8 +525,14 @@ export default function App() {
       }
     >
       <div className="space-y-4">
+        <div className="pb-1 pt-2">
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
+            Hôm nay <span className="bg-gradient-to-r from-brand-500 to-rose-500 bg-clip-text text-transparent">ăn gì?</span>
+          </h1>
+          <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">Chào {user.display_name || user.username}, mình đã giữ sẵn các quán bạn lưu.</p>
+        </div>
         <UrlForm onSubmit={submit} busy={busy} />
-        {items.length > 0 && <AskForm onAsk={ask} busy={convo?.loading} />}
+        {items.length > 0 && <AskForm onAsk={ask} busy={convo?.loading} chips={!convo} />}
 
         {convo && (
           <Answer
@@ -476,11 +548,34 @@ export default function App() {
 
         {pending.map((it) => <PendingCard key={it.id} item={it} onRemove={remove} />)}
 
-        {!convo && places.length > 0 && <p className="px-1 pt-2 text-xs font-medium text-stone-400">{places.length} quán</p>}
-        {!convo && places.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} />)}
+        {!convo && places.length > 0 && (
+          <div className="flex items-center gap-2 pt-2">
+            <p className="shrink-0 px-1 text-xs font-medium text-stone-400">{shown.length} quán</p>
+            {cats.length > 1 && (
+              <div className="-mr-4 flex gap-1.5 overflow-x-auto pb-1 pr-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {[{ label: null, text: "Tất cả" }, ...cats.map((c) => ({ label: c.label, text: `${c.emoji} ${c.label} ${c.n}` }))].map((c) => (
+                  <button key={c.text} onClick={() => setFilter(c.label)}
+                    className={cx(
+                      "shrink-0 rounded-full border px-3 py-1 text-xs font-semibold transition",
+                      filter === c.label
+                        ? "border-brand-500 bg-brand-500 text-white"
+                        : "border-stone-200 bg-white/70 text-stone-600 hover:border-brand-400 dark:border-stone-700 dark:bg-stone-900/60 dark:text-stone-300",
+                    )}>
+                    {c.text}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {!convo && shown.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} />)}
 
         {items.length === 0 && (
-          <p className="py-16 text-center text-sm text-stone-400">Dán link video review đồ ăn để lưu quán đầu tiên.</p>
+          <div className="py-14 text-center">
+            <div className="mx-auto grid size-16 place-items-center rounded-3xl bg-gradient-to-br from-orange-300 to-rose-400 text-3xl shadow-lg shadow-brand-500/20">🍜</div>
+            <p className="mt-4 font-bold">Chưa có quán nào</p>
+            <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">Dán link video review đồ ăn ở trên, momo sẽ ghi lại quán cho bạn.</p>
+          </div>
         )}
       </div>
 

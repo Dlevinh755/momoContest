@@ -24,8 +24,10 @@ body {
   background-attachment: fixed;
 }
 
-.card {
-  @apply rounded-3xl border border-stone-200/70 bg-white/80 shadow-sm backdrop-blur-xl dark:border-stone-800 dark:bg-stone-900/70;
+@layer components {
+  .card {
+    @apply rounded-3xl border border-stone-200/70 bg-white/80 shadow-sm backdrop-blur-xl dark:border-stone-800 dark:bg-stone-900/70;
+  }
 }
 
 @keyframes shimmer {
