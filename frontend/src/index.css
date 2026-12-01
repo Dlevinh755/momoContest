@@ -1,26 +1,13 @@
 @import "tailwindcss";
 
-/* Sứ trắng, chàm và ớt: màu của tô chén quán ăn Việt.
-   su = nền sứ · su2 = sứ đậm (nền phần mô tả) · muc = chữ · cham = chàm (chữ đậm, viền chén) · ot = ớt · vien = viền chén */
 @theme {
-  --font-sans: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --color-su: #f2f6fc;
-  --color-su2: #e4ecf8;
-  --color-muc: #0f1b3f;
-  --color-cham: #17348a;
-  --color-ot: #dc2f1b;
-  --color-vien: #c3d0ea;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-su: #0a1230;
-    --color-su2: #111c45;
-    --color-muc: #e6ecff;
-    --color-cham: #8fb0ff;
-    --color-ot: #ff6b57;
-    --color-vien: #2a396f;
-  }
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
+  --color-brand-50: #fff4ed;
+  --color-brand-100: #ffe6d4;
+  --color-brand-400: #ff8a4c;
+  --color-brand-500: #ff6a1f;
+  --color-brand-600: #f04f0a;
+  --color-brand-700: #c73a0b;
 }
 
 html,
@@ -30,49 +17,23 @@ body,
 }
 
 body {
-  background: var(--color-su);
-  color: var(--color-muc);
-  font-optical-sizing: auto;
-  overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
+  @apply bg-stone-50 text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100;
+  background-image:
+    radial-gradient(60rem 30rem at 10% -10%, rgb(255 106 31 / 0.12), transparent 60%),
+    radial-gradient(50rem 25rem at 100% 0%, rgb(244 63 94 / 0.08), transparent 60%);
+  background-attachment: fixed;
 }
 
-/* Chữ bảng hiệu: bản hẹp, đậm — dùng cho tên quán và tiêu đề */
-.sign {
-  font-stretch: 75%;
-  font-weight: 800;
-  letter-spacing: -0.015em;
-  line-height: 1;
+.card {
+  @apply rounded-3xl border border-stone-200/70 bg-white/80 shadow-sm backdrop-blur-xl dark:border-stone-800 dark:bg-stone-900/70;
 }
 
-/* Đường chấm nối tên với giá, như tấm thực đơn */
-.leader {
-  flex: 1 1 1.5rem;
-  min-width: 1rem;
-  align-self: end;
-  margin-bottom: 0.32em;
-  border-bottom: 3px dotted var(--color-vien);
+@keyframes shimmer {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
 }
-
-.rule-dotted {
-  border-bottom: 3px dotted var(--color-vien);
-}
-
-:focus-visible {
-  outline: 3px solid var(--color-ot);
-  outline-offset: 3px;
-  border-radius: 4px;
-}
-
-@keyframes slow-spin {
-  to { transform: rotate(360deg); }
-}
-.bowl-spin {
-  animation: slow-spin 6s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bowl-spin {
-    animation: none;
-  }
+.shimmer {
+  background: linear-gradient(90deg, transparent, rgb(255 106 31 / 0.25), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
 }

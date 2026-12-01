@@ -1,31 +1,44 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, MapPin, Minus, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, ChevronDown, Clipboard, Loader2, LogOut, MapPin, Search, Sparkles, Trash2, X } from "lucide-react";
 import { api, ApiError } from "./api.js";
-import Bowl from "./Bowl.jsx";
 
 const ACTIVE = new Set(["queued", "running"]);
 const FAILED = new Set(["error", "download_failed"]);
 
 const STAGE_LABEL = {
-  metadata: "Đang đọc link",
-  tier1: "Đang đọc caption",
-  download: "Đang tải video",
-  asr: "Đang nghe lời nói",
-  tier2: "Đang phân tích",
-  tier3: "Đang xem hình ảnh",
+  metadata: "Đọc link",
+  tier1: "Đọc caption",
+  download: "Tải video",
+  asr: "Nghe lời nói",
+  tier2: "Phân tích",
+  tier3: "Xem hình ảnh",
 };
 
-const EXAMPLES = ["cafe sân vườn giá rẻ", "quán ăn quận 1 dưới 50k", "món Nhật có máy lạnh", "ăn vặt vỉa hè"];
+// Ảnh mặc định khi video không có thumbnail: chọn theo tên quán để ổn định giữa các lần tải
+const FALLBACKS = [
+  ["🍜", "from-orange-300 to-rose-400"],
+  ["🍲", "from-amber-300 to-orange-500"],
+  ["🍣", "from-rose-300 to-pink-500"],
+  ["🥘", "from-yellow-300 to-amber-500"],
+  ["🍛", "from-lime-300 to-emerald-500"],
+  ["🥟", "from-sky-300 to-indigo-400"],
+  ["🍢", "from-fuchsia-300 to-purple-500"],
+  ["🧋", "from-stone-300 to-amber-600"],
+];
 
 function cx(...a) {
   return a.filter(Boolean).join(" ");
 }
 
+function hash(s) {
+  let h = 0;
+  for (const c of s || "") h = (h * 31 + c.charCodeAt(0)) | 0;
+  return Math.abs(h);
+}
+
 function since(iso) {
   return Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
 }
-
-const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function mapsUrl(p) {
   if (p.maps_url) return p.maps_url;
@@ -34,26 +47,14 @@ function mapsUrl(p) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}${id}`;
 }
 
-// Giá viết gọn như trên thực đơn: "55k–67k", "từ 35k". Không có số thì dùng chữ nếu đủ ngắn.
-function formatPrice(p) {
-  const k = (v) => (v >= 1_000_000 ? `${+(v / 1_000_000).toFixed(1)}tr` : `${Math.round(v / 1000)}k`);
-  if (p.price_min && p.price_max && p.price_min !== p.price_max) return `${k(p.price_min)}–${k(p.price_max)}`;
-  if (p.price_min && !p.price_max) return `từ ${k(p.price_min)}`;
-  if (p.price_max && !p.price_min) return `dưới ${k(p.price_max)}`;
-  if (p.price_min) return k(p.price_min);
-  const t = (p.price_range || "").trim();
-  return t && t.length <= 14 ? t : null;
-}
-
-const field =
-  "w-full border-b-[3px] border-vien bg-transparent py-3 text-lg outline-none transition-colors placeholder:text-muc/40 focus:border-cham";
-
 /* ---------- Đăng nhập ---------- */
 function LoginForm({ onLogin }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const input =
+    "w-full rounded-xl border border-stone-200 bg-white px-4 py-3 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 dark:border-stone-700 dark:bg-stone-950";
 
   const submit = async (e) => {
     e.preventDefault();
@@ -62,104 +63,31 @@ function LoginForm({ onLogin }) {
     try {
       onLogin(await api.login(username.trim(), password));
     } catch (err) {
-      setError(err.status === 429 ? "Thử quá nhiều lần, đợi 1 phút rồi thử lại." : err.status === 401 ? "Sai tên đăng nhập hoặc mật khẩu." : err.message);
+      setError(err.status === 429 ? "Thử quá nhiều lần, đợi 1 phút." : err.status === 401 ? "Sai tên đăng nhập hoặc mật khẩu." : err.message);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="relative pt-4">
-      <Bowl variant={0} bare className="pointer-events-none absolute -right-24 -top-10 size-72 opacity-30 sm:-right-16 sm:size-96" />
-      <h1 className="sign relative text-cham" style={{ fontSize: "clamp(3rem, 13vw, 5.5rem)" }}>
-        Hôm nay
-        <br />
-        ăn gì?
-      </h1>
-      <form onSubmit={submit} className="relative mt-10 max-w-sm space-y-6">
-        <label className="block">
-          <span className="text-sm font-medium text-muc/70">Tên đăng nhập</span>
-          <input className={field} autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} />
-        </label>
-        <label className="block">
-          <span className="text-sm font-medium text-muc/70">Mật khẩu</span>
-          <input className={field} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </label>
-        {error && <p role="alert" className="font-medium text-ot">{error}</p>}
-        <button
-          disabled={!username.trim() || !password || busy}
-          className="flex items-center gap-2 bg-cham px-7 py-3 text-lg font-semibold text-su transition hover:opacity-90 disabled:opacity-40"
-        >
-          {busy && <Loader2 className="size-5 animate-spin" />} Đăng nhập
-        </button>
-        <p className="text-sm text-muc/60">Chưa có tài khoản? Nhờ quản trị viên cấp cho bạn.</p>
-      </form>
-    </div>
-  );
-}
-
-/* ---------- Hỏi momo: câu hỏi chính của cả trang ---------- */
-function AskForm({ onAsk, busy }) {
-  const [q, setQ] = useState("");
-  const [i, setI] = useState(0);
-  const [focused, setFocused] = useState(false);
-
-  // Gợi ý đổi chậm trong ô trống, như người ta nghĩ xem hôm nay thèm gì
-  useEffect(() => {
-    if (q || focused || reducedMotion()) return;
-    const t = setInterval(() => setI((x) => (x + 1) % EXAMPLES.length), 3200);
-    return () => clearInterval(t);
-  }, [q, focused]);
-
-  const send = (text) => {
-    const t = text.trim();
-    if (t.length >= 2 && !busy) onAsk(t).then((ok) => ok && setQ(""));
-  };
-
-  return (
-    <div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(q);
-        }}
-        className="flex items-end gap-3"
+    <form onSubmit={submit} className="mx-auto mt-20 max-w-xs space-y-3">
+      <input className={input} placeholder="Tên đăng nhập" autoFocus autoComplete="username"
+        value={username} onChange={(e) => setUsername(e.target.value)} />
+      <input className={input} placeholder="Mật khẩu" type="password" autoComplete="current-password"
+        value={password} onChange={(e) => setPassword(e.target.value)} />
+      {error && <p className="text-sm text-rose-600">{error}</p>}
+      <button
+        disabled={!username.trim() || !password || busy}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-500 py-3 font-semibold text-white transition hover:bg-brand-600 disabled:opacity-40"
       >
-        <label className="min-w-0 flex-1">
-          <span className="sr-only">Bạn muốn ăn gì?</span>
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            placeholder={EXAMPLES[i]}
-            className="w-full border-b-[4px] border-cham bg-transparent pb-2 pt-3 text-2xl font-medium outline-none placeholder:text-muc/35 sm:text-3xl"
-          />
-        </label>
-        <button
-          disabled={q.trim().length < 2 || busy}
-          className="mb-1.5 flex shrink-0 items-center gap-2 bg-cham px-5 py-2.5 text-lg font-semibold text-su transition hover:opacity-90 disabled:opacity-35"
-        >
-          {busy && <Loader2 className="size-5 animate-spin" />} Tìm quán
-        </button>
-      </form>
-      <p className="mt-3 text-sm text-muc/60">
-        Thử hỏi:{" "}
-        {EXAMPLES.slice(0, 3).map((e, k) => (
-          <span key={e}>
-            {k > 0 && ", "}
-            <button type="button" onClick={() => send(e)} className="text-cham underline decoration-dotted decoration-2 underline-offset-4 hover:decoration-solid">
-              {e}
-            </button>
-          </span>
-        ))}
-      </p>
-    </div>
+        {busy && <Loader2 className="size-4 animate-spin" />} Đăng nhập
+      </button>
+    </form>
   );
 }
 
-/* ---------- Lưu quán mới: tờ phiếu viền đứt ---------- */
-function UrlForm({ onSubmit, busy, first }) {
+/* ---------- Ô nhập link ---------- */
+function UrlForm({ onSubmit, busy }) {
   const [url, setUrl] = useState("");
   const valid = /^(https?:\/\/)?[\w.-]+\.[a-z]{2,}\/\S+/i.test(url.trim());
 
@@ -177,55 +105,123 @@ function UrlForm({ onSubmit, busy, first }) {
         e.preventDefault();
         if (valid && !busy) onSubmit(url.trim()).then((ok) => ok && setUrl(""));
       }}
-      className={cx("border-2 border-dashed border-vien p-4 sm:p-5", first && "border-cham")}
+      className="card flex items-center gap-1 p-1.5 pl-4 transition focus-within:border-brand-400 focus-within:ring-4 focus-within:ring-brand-500/10"
     >
-      <label className="block">
-        <span className="font-semibold">{first ? "Dán link video review quán đầu tiên" : "Lưu quán mới"}</span>
-        <span className="mt-0.5 block text-sm text-muc/60">TikTok, YouTube hoặc Facebook</span>
-      </label>
-      <div className="mt-2 flex items-center gap-2">
-        <input
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://…"
-          aria-label="Link video"
-          className="min-w-0 flex-1 border-b-2 border-vien bg-transparent py-2 outline-none placeholder:text-muc/35 focus:border-cham"
-        />
-        {!url && (
-          <button type="button" onClick={paste} className="shrink-0 px-2 py-2 text-sm font-medium text-cham underline decoration-dotted underline-offset-4">
-            Dán
-          </button>
-        )}
-        <button
-          disabled={!valid || busy}
-          className="flex shrink-0 items-center gap-2 bg-ot px-5 py-2 font-semibold text-su transition hover:opacity-90 disabled:opacity-35"
-        >
-          {busy && <Loader2 className="size-4 animate-spin" />} Lưu
-        </button>
-      </div>
+      <input
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        placeholder="Dán link video review quán…"
+        className="min-w-0 flex-1 bg-transparent py-2.5 outline-none placeholder:text-stone-400"
+      />
+      <button
+        type="button"
+        onClick={url ? () => setUrl("") : paste}
+        title={url ? "Xoá" : "Dán"}
+        className="rounded-xl p-2.5 text-stone-400 hover:text-stone-700 dark:hover:text-stone-200"
+      >
+        {url ? <X className="size-5" /> : <Clipboard className="size-5" />}
+      </button>
+      <button
+        disabled={!valid || busy}
+        className="grid size-11 place-items-center rounded-xl bg-brand-500 text-white transition hover:bg-brand-600 disabled:opacity-30"
+        title="Thêm"
+      >
+        {busy ? <Loader2 className="size-5 animate-spin" /> : <ArrowUpRight className="size-5" />}
+      </button>
     </form>
   );
 }
 
-/* ---------- Ảnh tròn như đáy chén ---------- */
-function Plate({ src, seed, className = "size-[4.5rem] sm:size-20" }) {
+/* ---------- Hỏi momo ---------- */
+const EXAMPLES = ["cafe sân vườn giá rẻ", "quán ăn quận 1 dưới 50k", "món Nhật có máy lạnh"];
+
+function AskForm({ onAsk, busy }) {
+  const [q, setQ] = useState("");
+  const send = (text) => {
+    const t = text.trim();
+    if (t.length >= 2 && !busy) onAsk(t).then((ok) => ok && setQ(""));
+  };
+  return (
+    <div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(q);
+        }}
+        className="flex items-center gap-2 rounded-2xl border border-stone-200/70 bg-white/60 px-4 py-1.5 transition focus-within:border-brand-400 focus-within:bg-white dark:border-stone-800 dark:bg-stone-900/50"
+      >
+        <Sparkles className="size-4 shrink-0 text-brand-500" />
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Hỏi momo: quán nào…"
+          className="min-w-0 flex-1 bg-transparent py-2 text-sm outline-none placeholder:text-stone-400"
+        />
+        <button disabled={q.trim().length < 2 || busy} title="Tìm" className="p-1.5 text-stone-400 hover:text-brand-600 disabled:opacity-30">
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function Answer({ convo, onClose, onExample, renderPlace }) {
+  return (
+    <section className="space-y-3">
+      <div className="flex justify-end">
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-500 px-4 py-2 text-sm text-white">{convo.q}</div>
+      </div>
+      {convo.loading ? (
+        <div className="flex items-center gap-2 px-1 text-sm text-stone-500">
+          <Loader2 className="size-4 animate-spin text-brand-500" /> Đang tìm trong các quán bạn đã lưu…
+        </div>
+      ) : (
+        <>
+          <div className="flex items-start justify-between gap-3 px-1">
+            <p className="text-sm text-stone-600 dark:text-stone-300">
+              {convo.error
+                ? convo.error
+                : convo.results.length === 0
+                  ? "Chưa có quán nào trong danh sách khớp yêu cầu này."
+                  : convo.relaxed.length && convo.results.every((r) => r.relaxed.length)
+                    ? `Không có quán khớp hết, đây là ${convo.results.length} quán gần giống nhất:`
+                    : `Mình tìm được ${convo.results.length} quán:`}
+            </p>
+            <button onClick={onClose} title="Đóng" className="shrink-0 rounded-lg p-1 text-stone-400 hover:text-stone-900 dark:hover:text-white">
+              <X className="size-4" />
+            </button>
+          </div>
+          {convo.results.length === 0 && !convo.error && (
+            <div className="flex flex-wrap gap-1.5 px-1">
+              {EXAMPLES.map((e) => (
+                <button key={e} onClick={() => onExample(e)}
+                  className="rounded-full border border-stone-200 px-3 py-1 text-xs text-stone-500 hover:border-brand-400 hover:text-brand-600 dark:border-stone-700">
+                  {e}
+                </button>
+              ))}
+            </div>
+          )}
+          {convo.results.map(renderPlace)}
+        </>
+      )}
+    </section>
+  );
+}
+
+/* ---------- Ảnh nhỏ ---------- */
+function Thumb({ src, seed, className }) {
   const [broken, setBroken] = useState(false);
+  const [emoji, grad] = FALLBACKS[hash(seed) % FALLBACKS.length];
   if (src && !broken)
     return (
-      <img
-        src={src}
-        alt=""
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setBroken(true)}
-        className={cx("rounded-full object-cover ring-[3px] ring-cham ring-offset-[3px] ring-offset-su", className)}
-      />
+      <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)}
+        className={cx("object-cover", className)} />
     );
-  return <Bowl seed={seed} className={className} />;
+  return <div className={cx("grid place-items-center bg-gradient-to-br text-2xl", grad, className)}>{emoji}</div>;
 }
 
 /* ---------- Video đang xử lý / lỗi ---------- */
-function Pending({ item, onRemove }) {
+function PendingCard({ item, onRemove }) {
   const j = item.job;
   const active = ACTIVE.has(j?.status);
   const [, tick] = useState(0);
@@ -236,35 +232,35 @@ function Pending({ item, onRemove }) {
   }, [active]);
 
   return (
-    <div className="flex items-center gap-4 border-2 border-dashed border-vien p-3">
-      <Bowl seed={item.url} spin={active} className="size-12 shrink-0" />
+    <div className="card relative flex items-center gap-3 overflow-hidden p-3 text-sm">
+      {active && <div className="absolute inset-x-0 top-0 h-0.5 shimmer" />}
+      <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-stone-100 dark:bg-stone-800">
+        {active ? <Loader2 className="size-4 animate-spin text-brand-500" /> : <X className="size-4 text-stone-400" />}
+      </div>
       <div className="min-w-0 flex-1">
-        <p className="font-medium">
+        <p className={cx("truncate", active ? "text-stone-600 dark:text-stone-300" : "text-stone-500")}>
           {active
             ? `${STAGE_LABEL[j?.stage] || "Đang xử lý"}… ${since(j.created_at).toFixed(0)}s`
-            : FAILED.has(j?.status)
-              ? "Không xử lý được video này"
-              : "Không tìm thấy quán trong video này"}
+            : FAILED.has(j?.status) ? "Không xử lý được video này" : "Không tìm thấy quán trong video"}
         </p>
-        <a href={item.url} target="_blank" rel="noreferrer" className="block truncate text-sm text-muc/55 hover:text-cham">
+        <a href={item.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-stone-400 hover:text-brand-600">
           {item.url}
         </a>
       </div>
       {!active && (
-        <button onClick={() => onRemove(item)} className="shrink-0 text-sm font-medium text-muc/60 underline decoration-dotted underline-offset-4 hover:text-ot">
-          Xoá
+        <button onClick={() => onRemove(item)} title="Xoá" className="rounded-lg p-1.5 text-stone-400 hover:text-rose-600">
+          <Trash2 className="size-4" />
         </button>
       )}
     </div>
   );
 }
 
-/* ---------- Một quán trên tờ thực đơn ---------- */
-function MenuRow({ entry, onRemove, reason, approx }) {
+/* ---------- Thẻ quán ---------- */
+function PlaceCard({ entry, onRemove, reason, approx }) {
   const { place: p, item, job } = entry;
   const [open, setOpen] = useState(false);
   const r = job.result || {};
-  const price = formatPrice(p);
   const where = p.resolved_address || [p.address, p.district, p.city].filter(Boolean).join(", ");
   const hasDetails = p.review || p.opening_hours || r.title;
   const track = (type, data) => api.track(type, job.id, { name: p.name, place_id: p.place_id, ...data });
@@ -275,117 +271,67 @@ function MenuRow({ entry, onRemove, reason, approx }) {
   };
 
   return (
-    <article className="rule-dotted py-5">
-      <div className="flex gap-4">
-        <a href={item.url} target="_blank" rel="noreferrer" title="Xem video gốc" onClick={() => track("source_opened")} className="mt-1 shrink-0 self-start">
-          <Plate src={r.thumbnail} seed={p.name || item.url} />
+    <article className="card overflow-hidden">
+      <div className="flex gap-3 p-3">
+        <a href={item.url} target="_blank" rel="noreferrer" title="Xem video" onClick={() => track("source_opened")}
+          className="shrink-0 overflow-hidden rounded-xl">
+          <Thumb src={r.thumbnail} seed={p.name || item.url} className="size-20 sm:size-24" />
         </a>
-
         <div className="min-w-0 flex-1">
-          <h3 className="flex items-baseline gap-2">
-            <span className="sign min-w-0 text-[1.65rem] text-cham sm:text-[1.9rem]" style={{ lineHeight: 1.1 }}>
-              {p.name || "Chưa rõ tên quán"}
-            </span>
-            {price && (
-              <>
-                <span className="leader" aria-hidden="true" />
-                <span className="shrink-0 text-lg font-bold tabular-nums text-ot">{price}</span>
-              </>
-            )}
-          </h3>
-
-          {where && <p className="mt-1 line-clamp-2 text-[0.95rem] text-muc/70">{where}</p>}
-
+          <div className="flex items-start gap-2">
+            <h3 className="min-w-0 flex-1 font-bold leading-snug">{p.name || "Chưa rõ tên quán"}</h3>
+            <a href={mapsUrl(p)} target="_blank" rel="noreferrer" title="Mở Google Maps" onClick={() => track("maps_opened")}
+              className="-mr-1 -mt-1 rounded-lg p-1.5 text-brand-500 hover:bg-brand-50 dark:hover:bg-brand-500/10">
+              <MapPin className="size-5" />
+            </a>
+          </div>
           {reason && (
-            <p className="mt-1.5 text-[0.95rem] font-medium text-cham">
-              {approx && (
-                <span className="mr-2 inline-block -rotate-2 border-2 border-dashed border-ot px-1.5 text-sm text-ot">gần giống</span>
-              )}
+            <p className="mt-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              {approx && <span className="mr-1 rounded bg-amber-100 px-1 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">gần giống</span>}
               {reason}
             </p>
           )}
-
-          {p.dishes?.length > 0 && <p className="mt-1.5 text-[0.95rem]">{p.dishes.slice(0, 5).join(", ")}</p>}
-
-          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
-            {hasDetails && (
-              <button onClick={toggle} aria-expanded={open} className="flex items-center gap-1.5 text-[0.95rem] font-semibold text-cham">
-                <span className="grid size-5 place-items-center rounded-full border-2 border-cham">
-                  {open ? <Minus className="size-3" strokeWidth={3} /> : <Plus className="size-3" strokeWidth={3} />}
+          {where && <p className="mt-0.5 line-clamp-2 text-sm text-stone-500 dark:text-stone-400">{where}</p>}
+          {p.price_range && <p className="mt-1 line-clamp-1 text-sm font-medium text-brand-600 dark:text-brand-400">{p.price_range}</p>}
+          {p.dishes?.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {p.dishes.slice(0, 5).map((d) => (
+                <span key={d} className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                  {d}
                 </span>
-                {open ? "Ẩn mô tả" : "Xem mô tả"}
-              </button>
-            )}
-            <a
-              href={mapsUrl(p)}
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => track("maps_opened")}
-              className="flex items-center gap-1.5 text-[0.95rem] font-semibold text-ot"
-            >
-              <MapPin className="size-4" strokeWidth={2.5} /> Mở bản đồ
-            </a>
-          </div>
-
-          {open && (
-            <div className="mt-4 space-y-2 border-l-[3px] border-cham pl-4 text-[0.95rem] leading-relaxed">
-              {p.review && <p className="max-w-[60ch]">{p.review}</p>}
-              {p.opening_hours && (
-                <p className="text-muc/70">
-                  <span className="font-semibold text-muc">Giờ mở cửa:</span> {p.opening_hours}
-                </p>
-              )}
-              <p>
-                <a href={item.url} target="_blank" rel="noreferrer" onClick={() => track("source_opened")}
-                  className="text-cham underline decoration-dotted decoration-2 underline-offset-4 hover:decoration-solid">
-                  {r.title ? `Xem video: ${r.title}` : "Xem video gốc"}
-                </a>
-              </p>
-              <button onClick={() => onRemove(item)} title="Xoá video này và các quán trong video khỏi danh sách"
-                className="text-sm font-medium text-muc/55 underline decoration-dotted underline-offset-4 hover:text-ot">
-                Xoá khỏi danh sách
-              </button>
+              ))}
             </div>
           )}
         </div>
       </div>
-    </article>
-  );
-}
 
-/* ---------- Câu trả lời cho một câu hỏi ---------- */
-function Answer({ convo, onClose, renderPlace }) {
-  const n = convo.results.length;
-  return (
-    <section aria-live="polite">
-      <div className="flex items-start justify-between gap-4">
-        <h2 className="sign text-3xl text-cham sm:text-4xl" style={{ lineHeight: 1.05 }}>
-          “{convo.q}”
-        </h2>
-        <button onClick={onClose} className="mt-1 shrink-0 text-sm font-medium text-muc/60 underline decoration-dotted underline-offset-4 hover:text-ot">
-          Xoá tìm kiếm
-        </button>
-      </div>
-
-      {convo.loading ? (
-        <p className="mt-4 flex items-center gap-3 text-muc/70">
-          <Bowl variant={1} spin className="size-8" /> Đang lục lại các quán bạn đã lưu…
-        </p>
-      ) : (
+      {hasDetails && (
         <>
-          <p className="mt-3 text-muc/75">
-            {convo.error
-              ? convo.error
-              : n === 0
-                ? "Chưa có quán nào khớp. Thử bỏ bớt điều kiện (khu vực, mức giá) hoặc mô tả theo cách khác."
-                : convo.relaxed.length && convo.results.every((r) => r.relaxed.length)
-                  ? `Không quán nào khớp hết yêu cầu. Đây là ${n} quán gần giống nhất.`
-                  : `Tìm được ${n} quán.`}
-          </p>
-          <div className="mt-2">{convo.results.map(renderPlace)}</div>
+          <button onClick={toggle}
+            className="flex w-full items-center justify-center gap-1 border-t border-stone-100 py-2 text-xs font-medium text-stone-500 hover:text-stone-900 dark:border-stone-800 dark:hover:text-white">
+            {open ? "Ẩn mô tả" : "Xem mô tả"}
+            <ChevronDown className={cx("size-3.5 transition", open && "rotate-180")} />
+          </button>
+          {open && (
+            <div className="space-y-2 border-t border-stone-100 bg-stone-50/60 p-4 text-sm dark:border-stone-800 dark:bg-stone-900/40">
+              {p.review && <p className="leading-relaxed text-stone-700 dark:text-stone-300">{p.review}</p>}
+              {p.opening_hours && <p className="text-stone-500"><span className="font-medium">Giờ mở cửa:</span> {p.opening_hours}</p>}
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <a href={item.url} target="_blank" rel="noreferrer" onClick={() => track("source_opened")}
+                  className="flex min-w-0 items-center gap-1 text-stone-500 hover:text-brand-600">
+                  <span className="truncate">{r.title || "Xem video gốc"}</span>
+                  <ArrowUpRight className="size-4 shrink-0" />
+                </a>
+                <button onClick={() => onRemove(item)} title="Xoá video này (và các quán của nó) khỏi danh sách"
+                  className="flex shrink-0 items-center gap-1 text-xs text-stone-400 hover:text-rose-600">
+                  <Trash2 className="size-3.5" /> Xoá
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
-    </section>
+    </article>
   );
 }
 
@@ -393,32 +339,24 @@ function Answer({ convo, onClose, renderPlace }) {
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = đang kiểm tra phiên, null = chưa đăng nhập
   const [items, setItems] = useState([]);
-  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
   const [convo, setConvo] = useState(null); // {q, loading, results, relaxed, error}
-  const resultsRef = useRef(null);
 
   const handleErr = useCallback((e) => {
     if (e instanceof ApiError && e.status === 401) setUser(null);
-    else setToast(e instanceof ApiError && e.status === 429 ? e.message || "Gửi quá nhanh, thử lại sau 1 phút." : e.message || "Có lỗi xảy ra");
+    else setToast(e instanceof ApiError && e.status === 429 ? "Gửi quá nhanh, thử lại sau 1 phút." : e.message || "Có lỗi xảy ra");
   }, []);
 
   useEffect(() => {
     api.me().then(setUser).catch(() => setUser(null));
   }, []);
 
-  const loadLibrary = useCallback(
-    () => api.library(200).then((xs) => { setItems(xs); setLoaded(true); }).catch(handleErr),
-    [handleErr],
-  );
+  const loadLibrary = useCallback(() => api.library(200).then(setItems).catch(handleErr), [handleErr]);
 
   useEffect(() => {
     if (user) loadLibrary();
-    else {
-      setItems([]);
-      setLoaded(false);
-    }
+    else setItems([]);
   }, [user, loadLibrary]);
 
   // Còn video đang xử lý thì tải lại danh sách định kỳ
@@ -431,7 +369,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(""), 4000);
+    const t = setTimeout(() => setToast(""), 3500);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -464,11 +402,6 @@ export default function App() {
 
   const ask = async (q) => {
     setConvo({ q, loading: true, results: [], relaxed: [] });
-    // Chỉ cuộn khi kết quả nằm quá thấp (điện thoại); nếu đã thấy được thì giữ nguyên để ô hỏi còn trên màn hình
-    const top = resultsRef.current?.getBoundingClientRect().top ?? 0;
-    if (top > window.innerHeight * 0.55) {
-      resultsRef.current.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
-    }
     try {
       const res = await api.search(q);
       setConvo({ q, loading: false, results: res.results, relaxed: res.relaxed });
@@ -504,7 +437,7 @@ export default function App() {
     return (
       <Shell>
         <div className="grid place-items-center py-32">
-          <Bowl variant={2} spin className="size-14" />
+          <Loader2 className="size-5 animate-spin text-brand-500" />
         </div>
       </Shell>
     );
@@ -516,67 +449,43 @@ export default function App() {
       </Shell>
     );
 
-  const empty = loaded && items.length === 0;
-
   return (
     <Shell
       right={
-        <button onClick={logout} className="bg-su pl-2 text-sm font-medium text-muc/65 underline decoration-dotted underline-offset-4 hover:text-ot">
-          Đăng xuất {user.display_name || user.username}
+        <button onClick={logout} title={`Đăng xuất (${user.display_name || user.username})`}
+          className="rounded-xl p-2 text-stone-400 hover:text-stone-900 dark:hover:text-white">
+          <LogOut className="size-5" />
         </button>
       }
     >
-      <div className="relative">
-        <Bowl variant={0} bare className="pointer-events-none absolute -right-14 -top-8 size-44 opacity-30 sm:-right-12 sm:-top-14 sm:size-60" />
-        <h1 className="sign relative text-cham" style={{ fontSize: "clamp(3rem, 13vw, 5.5rem)" }}>
-          Hôm nay
-          <br />
-          ăn gì?
-        </h1>
+      <div className="space-y-4">
+        <UrlForm onSubmit={submit} busy={busy} />
+        {items.length > 0 && <AskForm onAsk={ask} busy={convo?.loading} />}
 
-        <div className="relative mt-8 space-y-8">
-          {empty ? <UrlForm onSubmit={submit} busy={busy} first /> : <AskForm onAsk={ask} busy={convo?.loading} />}
-        </div>
-      </div>
-
-      <div ref={resultsRef} className="mt-12 scroll-mt-6">
         {convo && (
-          <div className="mb-10">
-            <Answer
-              convo={convo}
-              onClose={() => setConvo(null)}
-              renderPlace={(r) => {
-                const e = entryFor(r);
-                return e && <MenuRow key={e.key} entry={e} onRemove={remove} reason={r.reason} approx={r.relaxed.length > 0} />;
-              }}
-            />
-          </div>
+          <Answer
+            convo={convo}
+            onClose={() => setConvo(null)}
+            onExample={ask}
+            renderPlace={(r) => {
+              const e = entryFor(r);
+              return e && <PlaceCard key={e.key} entry={e} onRemove={remove} reason={r.reason} approx={r.relaxed.length > 0} />;
+            }}
+          />
         )}
 
-        {!empty && (
-          <div className="mb-8">
-            <UrlForm onSubmit={submit} busy={busy} />
-          </div>
-        )}
+        {pending.map((it) => <PendingCard key={it.id} item={it} onRemove={remove} />)}
 
-        {pending.length > 0 && (
-          <div className="mb-6 space-y-3">
-            {pending.map((it) => <Pending key={it.id} item={it} onRemove={remove} />)}
-          </div>
-        )}
+        {!convo && places.length > 0 && <p className="px-1 pt-2 text-xs font-medium text-stone-400">{places.length} quán</p>}
+        {!convo && places.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} />)}
 
-        {!convo && places.length > 0 && (
-          <section>
-            <h2 className="sign text-2xl text-muc">Đã lưu {places.length} quán</h2>
-            <div className="mt-1 border-t-[3px] border-cham">
-              {places.map((e) => <MenuRow key={e.key} entry={e} onRemove={remove} />)}
-            </div>
-          </section>
+        {items.length === 0 && (
+          <p className="py-16 text-center text-sm text-stone-400">Dán link video review đồ ăn để lưu quán đầu tiên.</p>
         )}
       </div>
 
       {toast && (
-        <div role="status" className="fixed inset-x-4 bottom-6 z-50 mx-auto w-fit max-w-md bg-muc px-5 py-3 font-medium text-su shadow-lg">
+        <div className="fixed inset-x-4 bottom-6 z-50 mx-auto w-fit max-w-md rounded-xl bg-stone-900 px-4 py-2.5 text-sm text-white shadow-xl dark:bg-white dark:text-stone-900">
           {toast}
         </div>
       )}
@@ -586,17 +495,15 @@ export default function App() {
 
 function Shell({ children, right }) {
   return (
-    <div className="overflow-x-clip">
-      <div className="mx-auto max-w-[46rem] px-5 pb-24 sm:px-8">
-        <header className="relative z-10 flex items-center justify-between py-6">
-          <div className="flex items-center gap-2.5">
-            <Bowl variant={3} className="size-8" />
-            <span className="sign text-[1.7rem] text-cham">momo</span>
-          </div>
-          {right}
-        </header>
-        <main>{children}</main>
-      </div>
+    <div className="mx-auto max-w-2xl px-4 pb-16 sm:px-6">
+      <header className="flex items-center justify-between py-5">
+        <div className="flex items-center gap-2">
+          <div className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-brand-400 to-rose-500 text-base">🍜</div>
+          <span className="text-lg font-extrabold tracking-tight">momo</span>
+        </div>
+        {right}
+      </header>
+      {children}
     </div>
   );
 }
