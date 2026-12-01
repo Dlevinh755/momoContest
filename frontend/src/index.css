@@ -4,9 +4,9 @@
   --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
   --color-brand-50: #fff4ed;
   --color-brand-100: #ffe6d4;
-  --color-brand-400: #ff8a4c;
-  --color-brand-500: #ff6a1f;
-  --color-brand-600: #f04f0a;
+  --color-brand-400: #ff9d5e;
+  --color-brand-500: #ff7f36;
+  --color-brand-600: #f26d1f;
   --color-brand-700: #c73a0b;
 }
 
@@ -19,8 +19,8 @@ body,
 body {
   @apply bg-[#fff1dc] text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100;
   background-image:
-    radial-gradient(48rem 26rem at 0% 0%, rgb(255 201 60 / 0.55), transparent 62%),
-    radial-gradient(44rem 26rem at 100% 100%, rgb(255 138 31 / 0.4), transparent 62%);
+    radial-gradient(48rem 26rem at 0% 0%, rgb(255 214 120 / 0.38), transparent 62%),
+    radial-gradient(44rem 26rem at 100% 100%, rgb(255 160 80 / 0.26), transparent 62%);
   background-attachment: fixed;
 }
 

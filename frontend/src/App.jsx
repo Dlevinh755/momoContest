@@ -86,9 +86,9 @@ function HeaderArt({ bowlAt = "bottom", dots = true }) {
             <circle cx="3" cy="3" r="2" fill="#fff" opacity=".55" />
           </pattern>
         </defs>
-        <path d="M250 0 C 270 50, 330 40, 360 80 C 385 112, 400 100, 400 100 L400 0Z" fill="#FFC93C" opacity=".55" />
-        <path d="M0 150 C 40 120, 90 150, 120 190 C 140 220, 60 270, 0 240Z" fill="#FFD27A" opacity=".35" />
-        <circle cx="318" cy="150" r="64" fill="#FF9A3C" opacity=".6" />
+        <path d="M250 0 C 270 50, 330 40, 360 80 C 385 112, 400 100, 400 100 L400 0Z" fill="#FFD36B" opacity=".45" />
+        <path d="M0 150 C 40 120, 90 150, 120 190 C 140 220, 60 270, 0 240Z" fill="#FFE0A3" opacity=".3" />
+        <circle cx="318" cy="150" r="64" fill="#FFA95E" opacity=".45" />
         {dots && <rect x="168" y="14" width="56" height="28" fill="url(#dots)" />}
       </svg>
       {/* Bát phở bốc khói */}
@@ -141,7 +141,7 @@ function LoginForm({ onLogin }) {
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-[#ff8a1f] via-brand-500 to-[#ffa63c]">
+    <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-[#ff9440] via-[#ff8a3d] to-[#ffb066]">
       <HeaderArt />
       <div className="relative mx-auto flex min-h-screen max-w-sm flex-col justify-center px-5 py-10">
         <div className="mb-8 flex flex-col items-center text-center text-white">
@@ -245,7 +245,7 @@ function AskForm({ onAsk, busy, chips, inputRef }) {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Hỏi MealMeal: quán nào…"
           aria-label="Hỏi MealMeal"
-          className="min-w-0 flex-1 bg-transparent py-2 text-[0.95rem] outline-none placeholder:text-stone-400"
+          className="min-w-0 flex-1 bg-transparent py-2 text-[0.95rem] text-stone-900 outline-none placeholder:text-stone-400 dark:text-stone-100"
         />
         <button disabled={q.trim().length < 2 || busy} title="Tìm"
           className="grid size-10 place-items-center rounded-full bg-brand-500 text-white transition hover:bg-brand-600 disabled:opacity-40">
@@ -256,7 +256,7 @@ function AskForm({ onAsk, busy, chips, inputRef }) {
         <div className="mt-3 flex flex-wrap gap-1.5">
           {EXAMPLES.map((e) => (
             <button key={e} type="button" onClick={() => send(e)} disabled={busy}
-              className="rounded-full bg-white/25 px-3 py-1 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/40">
+              className="rounded-full bg-white/75 px-3 py-1 text-xs font-semibold text-brand-700 transition hover:bg-white/95">
               {e}
             </button>
           ))}
@@ -694,7 +694,7 @@ export default function App() {
 
   if (user === undefined)
     return (
-      <div className="grid min-h-screen place-items-center bg-gradient-to-br from-[#ff8a1f] via-brand-500 to-[#ffa63c]">
+      <div className="grid min-h-screen place-items-center bg-gradient-to-br from-[#ff9440] via-[#ff8a3d] to-[#ffb066]">
         <Loader2 className="size-7 animate-spin text-white" />
       </div>
     );
@@ -707,7 +707,7 @@ export default function App() {
   return (
     <div className="mx-auto min-h-screen max-w-xl bg-white md:my-6 md:min-h-[calc(100vh-3rem)] md:overflow-hidden md:rounded-[2.5rem] md:shadow-2xl md:shadow-orange-900/20 dark:bg-stone-950">
       {/* Phần đầu màu cam */}
-      <header className="relative overflow-hidden bg-gradient-to-br from-[#ff8a1f] via-brand-500 to-[#ffa63c] px-5 pb-16 pt-5 text-white">
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#ff9440] via-[#ff8a3d] to-[#ffb066] px-5 pb-16 pt-5 text-white">
         <HeaderArt bowlAt="top" dots={false} />
         <div className="relative flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -721,7 +721,7 @@ export default function App() {
         </div>
         <div className="relative mt-6">
           <p className="text-sm font-medium text-white/90">Chào {name},</p>
-          <h1 className="mt-1 text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
+          <h1 className="mt-1 text-4xl font-extrabold leading-[1.05] tracking-tight [text-shadow:0_2px_14px_rgba(190,80,0,0.3)] sm:text-5xl">
             Hôm nay
             <br />
             ăn gì?
