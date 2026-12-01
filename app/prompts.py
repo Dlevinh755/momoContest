@@ -10,9 +10,9 @@ Chỉ trả về MỘT object JSON đúng schema sau, không thêm chữ nào kh
       "district": string|null,        // quận/huyện, ví dụ "Quận 4", "Thủ Đức"
       "city": string|null,            // ví dụ "TP.HCM", "Hà Nội"
       "dishes": [string],             // món được nhắc tới
-      "price_range": string|null,     // ví dụ "30k-60k"
-      "opening_hours": string|null,
-      "review": string|null,          // nhận xét ngắn của người review
+      "price_range": string|null,     // CHỈ khoảng giá ngắn gọn, ví dụ "30k-60k" hoặc "từ 35k"; không viết câu
+      "opening_hours": string|null,   // ngắn gọn, ví dụ "6h-22h"
+      "review": string|null,          // 1-2 câu tóm tắt nhận xét của người review
       "timestamps": [string],         // mốc mm:ss trong video nếu biết
       "evidence": ["caption"|"speech"|"onscreen"],  // thông tin lấy từ nguồn nào
       "confidence": number            // 0..1, độ chắc chắn tên + vị trí quán là đúng

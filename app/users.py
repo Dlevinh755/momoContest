@@ -63,7 +63,7 @@ CREATE INDEX IF NOT EXISTS idx_user_events_user ON user_events(user_id, created_
 """
 
 # Event client được phép gửi lên qua POST /me/events (event phía server ghi trực tiếp)
-CLIENT_EVENTS = {"result_viewed", "maps_opened", "place_copied", "transcript_opened", "source_opened"}
+CLIENT_EVENTS = {"result_viewed", "maps_opened", "place_copied", "transcript_opened", "source_opened", "details_opened"}
 
 
 class User(BaseModel):

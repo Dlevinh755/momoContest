@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Clipboard, Loader2, LogOut, MapPin, Trash2, Utensils, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowUpRight, ChevronDown, Clipboard, Loader2, LogOut, MapPin, Trash2, X } from "lucide-react";
 import { api, ApiError } from "./api.js";
 
 const ACTIVE = new Set(["queued", "running"]);
 const FAILED = new Set(["error", "download_failed"]);
 
-// Nhãn ngắn cho bước đang chạy (chỉ hiện khi đang xử lý)
 const STAGE_LABEL = {
   metadata: "Đọc link",
   tier1: "Đọc caption",
@@ -15,20 +14,30 @@ const STAGE_LABEL = {
   tier3: "Xem hình ảnh",
 };
 
+// Ảnh mặc định khi video không có thumbnail: chọn theo tên quán để ổn định giữa các lần tải
+const FALLBACKS = [
+  ["🍜", "from-orange-300 to-rose-400"],
+  ["🍲", "from-amber-300 to-orange-500"],
+  ["🍣", "from-rose-300 to-pink-500"],
+  ["🥘", "from-yellow-300 to-amber-500"],
+  ["🍛", "from-lime-300 to-emerald-500"],
+  ["🥟", "from-sky-300 to-indigo-400"],
+  ["🍢", "from-fuchsia-300 to-purple-500"],
+  ["🧋", "from-stone-300 to-amber-600"],
+];
+
 function cx(...a) {
   return a.filter(Boolean).join(" ");
 }
 
-function since(iso) {
-  return Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+function hash(s) {
+  let h = 0;
+  for (const c of s || "") h = (h * 31 + c.charCodeAt(0)) | 0;
+  return Math.abs(h);
 }
 
-function fmtAgo(iso) {
-  const s = since(iso);
-  if (s < 60) return "vừa xong";
-  if (s < 3600) return `${Math.floor(s / 60)} phút`;
-  if (s < 86400) return `${Math.floor(s / 3600)} giờ`;
-  return new Date(iso).toLocaleDateString("vi-VN");
+function since(iso) {
+  return Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
 }
 
 function mapsUrl(p) {
@@ -101,7 +110,7 @@ function UrlForm({ onSubmit, busy }) {
       <input
         value={url}
         onChange={(e) => setUrl(e.target.value)}
-        placeholder="Dán link video…"
+        placeholder="Dán link video review quán…"
         className="min-w-0 flex-1 bg-transparent py-2.5 outline-none placeholder:text-stone-400"
       />
       <button
@@ -115,7 +124,7 @@ function UrlForm({ onSubmit, busy }) {
       <button
         disabled={!valid || busy}
         className="grid size-11 place-items-center rounded-xl bg-brand-500 text-white transition hover:bg-brand-600 disabled:opacity-30"
-        title="Lưu quán"
+        title="Thêm"
       >
         {busy ? <Loader2 className="size-5 animate-spin" /> : <ArrowUpRight className="size-5" />}
       </button>
@@ -123,146 +132,124 @@ function UrlForm({ onSubmit, busy }) {
   );
 }
 
-/* ---------- Đang xử lý ---------- */
-function Progress({ job }) {
+/* ---------- Ảnh nhỏ ---------- */
+function Thumb({ src, seed, className }) {
+  const [broken, setBroken] = useState(false);
+  const [emoji, grad] = FALLBACKS[hash(seed) % FALLBACKS.length];
+  if (src && !broken)
+    return (
+      <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)}
+        className={cx("object-cover", className)} />
+    );
+  return <div className={cx("grid place-items-center bg-gradient-to-br text-2xl", grad, className)}>{emoji}</div>;
+}
+
+/* ---------- Video đang xử lý / lỗi ---------- */
+function PendingCard({ item, onRemove }) {
+  const j = item.job;
+  const active = ACTIVE.has(j?.status);
   const [, tick] = useState(0);
   useEffect(() => {
+    if (!active) return;
     const t = setInterval(() => tick((x) => x + 1), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [active]);
+
   return (
-    <div className="card overflow-hidden">
-      <div className="h-1 shimmer" />
-      <div className="flex items-center gap-3 p-5 text-sm text-stone-500">
-        <Loader2 className="size-4 animate-spin text-brand-500" />
-        <span>{STAGE_LABEL[job.stage] || "Đang xử lý"}…</span>
-        <span className="ml-auto tabular-nums">{since(job.created_at).toFixed(0)}s</span>
+    <div className="card relative flex items-center gap-3 overflow-hidden p-3 text-sm">
+      {active && <div className="absolute inset-x-0 top-0 h-0.5 shimmer" />}
+      <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-stone-100 dark:bg-stone-800">
+        {active ? <Loader2 className="size-4 animate-spin text-brand-500" /> : <X className="size-4 text-stone-400" />}
       </div>
+      <div className="min-w-0 flex-1">
+        <p className={cx("truncate", active ? "text-stone-600 dark:text-stone-300" : "text-stone-500")}>
+          {active
+            ? `${STAGE_LABEL[j?.stage] || "Đang xử lý"}… ${since(j.created_at).toFixed(0)}s`
+            : FAILED.has(j?.status) ? "Không xử lý được video này" : "Không tìm thấy quán trong video"}
+        </p>
+        <a href={item.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-stone-400 hover:text-brand-600">
+          {item.url}
+        </a>
+      </div>
+      {!active && (
+        <button onClick={() => onRemove(item)} title="Xoá" className="rounded-lg p-1.5 text-stone-400 hover:text-rose-600">
+          <Trash2 className="size-4" />
+        </button>
+      )}
     </div>
   );
 }
 
 /* ---------- Thẻ quán ---------- */
-function PlaceCard({ p, onMaps }) {
+function PlaceCard({ entry, onRemove }) {
+  const { place: p, item, job } = entry;
+  const [open, setOpen] = useState(false);
+  const r = job.result || {};
   const where = p.resolved_address || [p.address, p.district, p.city].filter(Boolean).join(", ");
-  const meta = [p.price_range, p.opening_hours].filter(Boolean).join(" · ");
+  const hasDetails = p.review || p.opening_hours || r.title;
+  const track = (type, data) => api.track(type, job.id, { name: p.name, place_id: p.place_id, ...data });
+
+  const toggle = () => {
+    if (!open) track("details_opened");
+    setOpen((v) => !v);
+  };
 
   return (
-    <article className="card p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-lg font-bold leading-tight">{p.name || "Chưa rõ tên quán"}</h3>
-          {where && <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">{where}</p>}
-        </div>
-        <a
-          href={mapsUrl(p)}
-          target="_blank"
-          rel="noreferrer"
-          title="Mở Google Maps"
-          onClick={() => onMaps?.(p)}
-          className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600 transition hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-400"
-        >
-          <MapPin className="size-5" />
+    <article className="card overflow-hidden">
+      <div className="flex gap-3 p-3">
+        <a href={item.url} target="_blank" rel="noreferrer" title="Xem video" onClick={() => track("source_opened")}
+          className="shrink-0 overflow-hidden rounded-xl">
+          <Thumb src={r.thumbnail} seed={p.name || item.url} className="size-20 sm:size-24" />
         </a>
-      </div>
-      {(p.dishes?.length > 0 || meta) && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-          {p.dishes?.slice(0, 4).map((d) => (
-            <span key={d} className="rounded-full bg-stone-100 px-2.5 py-1 text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-              {d}
-            </span>
-          ))}
-          {meta && <span className="max-w-full truncate px-1 text-stone-400" title={meta}>{meta}</span>}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start gap-2">
+            <h3 className="min-w-0 flex-1 font-bold leading-snug">{p.name || "Chưa rõ tên quán"}</h3>
+            <a href={mapsUrl(p)} target="_blank" rel="noreferrer" title="Mở Google Maps" onClick={() => track("maps_opened")}
+              className="-mr-1 -mt-1 rounded-lg p-1.5 text-brand-500 hover:bg-brand-50 dark:hover:bg-brand-500/10">
+              <MapPin className="size-5" />
+            </a>
+          </div>
+          {where && <p className="mt-0.5 line-clamp-2 text-sm text-stone-500 dark:text-stone-400">{where}</p>}
+          {p.price_range && <p className="mt-1 line-clamp-1 text-sm font-medium text-brand-600 dark:text-brand-400">{p.price_range}</p>}
+          {p.dishes?.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {p.dishes.slice(0, 5).map((d) => (
+                <span key={d} className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                  {d}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
+      </div>
+
+      {hasDetails && (
+        <>
+          <button onClick={toggle}
+            className="flex w-full items-center justify-center gap-1 border-t border-stone-100 py-2 text-xs font-medium text-stone-500 hover:text-stone-900 dark:border-stone-800 dark:hover:text-white">
+            {open ? "Ẩn mô tả" : "Xem mô tả"}
+            <ChevronDown className={cx("size-3.5 transition", open && "rotate-180")} />
+          </button>
+          {open && (
+            <div className="space-y-2 border-t border-stone-100 bg-stone-50/60 p-4 text-sm dark:border-stone-800 dark:bg-stone-900/40">
+              {p.review && <p className="leading-relaxed text-stone-700 dark:text-stone-300">{p.review}</p>}
+              {p.opening_hours && <p className="text-stone-500"><span className="font-medium">Giờ mở cửa:</span> {p.opening_hours}</p>}
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <a href={item.url} target="_blank" rel="noreferrer" onClick={() => track("source_opened")}
+                  className="flex min-w-0 items-center gap-1 text-stone-500 hover:text-brand-600">
+                  <span className="truncate">{r.title || "Xem video gốc"}</span>
+                  <ArrowUpRight className="size-4 shrink-0" />
+                </a>
+                <button onClick={() => onRemove(item)} title="Xoá video này (và các quán của nó) khỏi danh sách"
+                  className="flex shrink-0 items-center gap-1 text-xs text-stone-400 hover:text-rose-600">
+                  <Trash2 className="size-3.5" /> Xoá
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </article>
-  );
-}
-
-/* ---------- Kết quả ---------- */
-function Result({ job }) {
-  const r = job.result;
-  const track = (type, data) => api.track(type, job.id, data);
-  const places = r?.places || [];
-
-  return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3 px-1">
-        <p className="min-w-0 truncate text-sm text-stone-500">{r?.title}</p>
-        <a
-          href={job.url}
-          target="_blank"
-          rel="noreferrer"
-          onClick={() => track("source_opened")}
-          title="Mở video gốc"
-          className="flex shrink-0 items-center gap-1 text-sm text-stone-400 hover:text-brand-600"
-        >
-          Video <ArrowUpRight className="size-4" />
-        </a>
-      </div>
-
-      {FAILED.has(job.status) && places.length === 0 ? (
-        <div className="card p-6 text-center text-sm text-rose-600">
-          {job.status === "download_failed" ? "Không tải được video này." : "Xử lý thất bại, thử lại sau."}
-        </div>
-      ) : places.length > 0 ? (
-        places.map((p, i) => (
-          <PlaceCard key={i} p={p} onMaps={(pl) => track("maps_opened", { name: pl.name, place_id: pl.place_id, dishes: pl.dishes })} />
-        ))
-      ) : (
-        <div className="card p-6 text-center text-sm text-stone-500">Không tìm thấy quán trong video này.</div>
-      )}
-    </section>
-  );
-}
-
-/* ---------- Thư viện ---------- */
-function Library({ items, selectedId, onSelect, onRemove }) {
-  if (!items.length) return <p className="px-2 py-6 text-center text-sm text-stone-400">Chưa lưu video nào.</p>;
-  return (
-    <ul className="space-y-1">
-      {items.map((it) => {
-        const j = it.job;
-        const name = j?.result?.places?.[0]?.name || j?.result?.title || it.url;
-        const more = (j?.result?.places?.length || 0) - 1;
-        return (
-          <li key={it.id} className="group relative">
-            <button
-              onClick={() => j && onSelect(j.id)}
-              className={cx(
-                "flex w-full items-center gap-3 rounded-xl p-2 pr-9 text-left transition",
-                j?.id === selectedId ? "bg-white shadow-sm dark:bg-stone-800" : "hover:bg-white/60 dark:hover:bg-stone-800/50",
-              )}
-            >
-              <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-stone-200 dark:bg-stone-800">
-                {j?.result?.thumbnail ? (
-                  <img src={j.result.thumbnail} alt="" referrerPolicy="no-referrer" className="size-full object-cover"
-                    onError={(e) => (e.currentTarget.style.display = "none")} />
-                ) : ACTIVE.has(j?.status) ? (
-                  <Loader2 className="size-4 animate-spin text-brand-500" />
-                ) : (
-                  <Utensils className="size-4 text-stone-400" />
-                )}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className={cx("truncate text-sm font-medium", FAILED.has(j?.status) && "text-rose-600")}>{name}</p>
-                <p className="text-xs text-stone-400">
-                  {fmtAgo(it.updated_at)}
-                  {more > 0 && ` · +${more} quán`}
-                </p>
-              </div>
-            </button>
-            <button
-              onClick={() => onRemove(it)}
-              title="Xoá"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-stone-400 transition hover:text-rose-600 sm:opacity-0 sm:group-hover:opacity-100"
-            >
-              <Trash2 className="size-4" />
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 
@@ -270,56 +257,32 @@ function Library({ items, selectedId, onSelect, onRemove }) {
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = đang kiểm tra phiên, null = chưa đăng nhập
   const [items, setItems] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
-  const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
-  const pollRef = useRef(null);
 
   const handleErr = useCallback((e) => {
-    if (e instanceof ApiError && e.status === 401) {
-      setUser(null);
-    } else {
-      setToast(e instanceof ApiError && e.status === 429 ? "Gửi quá nhanh, thử lại sau 1 phút." : e.message || "Có lỗi xảy ra");
-    }
+    if (e instanceof ApiError && e.status === 401) setUser(null);
+    else setToast(e instanceof ApiError && e.status === 429 ? "Gửi quá nhanh, thử lại sau 1 phút." : e.message || "Có lỗi xảy ra");
   }, []);
 
   useEffect(() => {
     api.me().then(setUser).catch(() => setUser(null));
   }, []);
 
-  const loadLibrary = useCallback(() => api.library().then(setItems).catch(handleErr), [handleErr]);
+  const loadLibrary = useCallback(() => api.library(200).then(setItems).catch(handleErr), [handleErr]);
 
   useEffect(() => {
     if (user) loadLibrary();
-    else {
-      setItems([]);
-      setSelectedId(null);
-    }
+    else setItems([]);
   }, [user, loadLibrary]);
 
-  // Theo dõi job đang chọn; poll khi còn đang chạy
+  // Còn video đang xử lý thì tải lại danh sách định kỳ
+  const anyActive = items.some((it) => ACTIVE.has(it.job?.status));
   useEffect(() => {
-    clearTimeout(pollRef.current);
-    if (!selectedId) return setSelected(null);
-    let stop = false;
-    const tick = async () => {
-      try {
-        const j = await api.job(selectedId);
-        if (stop) return;
-        setSelected(j);
-        setItems((xs) => xs.map((it) => (it.job?.id === j.id ? { ...it, job: j } : it)));
-        if (ACTIVE.has(j.status)) pollRef.current = setTimeout(tick, 1500);
-      } catch (e) {
-        handleErr(e);
-      }
-    };
-    tick();
-    return () => {
-      stop = true;
-      clearTimeout(pollRef.current);
-    };
-  }, [selectedId, handleErr]);
+    if (!anyActive) return;
+    const t = setTimeout(loadLibrary, 2000);
+    return () => clearTimeout(t);
+  }, [anyActive, items, loadLibrary]);
 
   useEffect(() => {
     if (!toast) return;
@@ -327,11 +290,23 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  // Gom tất cả quán từ mọi video thành một danh sách
+  const { pending, places } = useMemo(() => {
+    const pending = [];
+    const places = [];
+    for (const it of items) {
+      const ps = it.job?.result?.places || [];
+      if (ACTIVE.has(it.job?.status) || ps.length === 0) pending.push(it);
+      else ps.forEach((place, i) => places.push({ key: `${it.id}-${i}`, place, item: it, job: it.job }));
+    }
+    return { pending, places };
+  }, [items]);
+
   const submit = async (url) => {
     setBusy(true);
     try {
-      const { job_id } = await api.extract(url);
-      setSelectedId(job_id);
+      const { cached } = await api.extract(url);
+      if (cached) setToast("Video này đã có trong danh sách.");
       await loadLibrary();
       return true;
     } catch (e) {
@@ -342,16 +317,10 @@ export default function App() {
     }
   };
 
-  const select = (jobId) => {
-    setSelectedId(jobId);
-    api.track("result_viewed", jobId);
-  };
-
   const remove = async (it) => {
     try {
       await api.remove(it.id);
       setItems((xs) => xs.filter((x) => x.id !== it.id));
-      if (it.job?.id === selectedId) setSelectedId(null);
     } catch (e) {
       handleErr(e);
     }
@@ -381,26 +350,23 @@ export default function App() {
   return (
     <Shell
       right={
-        <button
-          onClick={logout}
-          title={`Đăng xuất (${user.display_name || user.username})`}
-          className="rounded-xl p-2 text-stone-400 hover:text-stone-900 dark:hover:text-white"
-        >
+        <button onClick={logout} title={`Đăng xuất (${user.display_name || user.username})`}
+          className="rounded-xl p-2 text-stone-400 hover:text-stone-900 dark:hover:text-white">
           <LogOut className="size-5" />
         </button>
       }
     >
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <main className="min-w-0 space-y-5">
-          <UrlForm onSubmit={submit} busy={busy} />
-          {selected && (ACTIVE.has(selected.status) ? <Progress job={selected} /> : <Result job={selected} />)}
-        </main>
+      <div className="space-y-4">
+        <UrlForm onSubmit={submit} busy={busy} />
 
-        <aside className="lg:sticky lg:top-6 lg:self-start">
-          <div className="max-h-[75vh] overflow-y-auto rounded-2xl bg-stone-100/60 p-1.5 dark:bg-stone-900/50">
-            <Library items={items} selectedId={selectedId} onSelect={select} onRemove={remove} />
-          </div>
-        </aside>
+        {pending.map((it) => <PendingCard key={it.id} item={it} onRemove={remove} />)}
+
+        {places.length > 0 && <p className="px-1 pt-2 text-xs font-medium text-stone-400">{places.length} quán</p>}
+        {places.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} />)}
+
+        {items.length === 0 && (
+          <p className="py-16 text-center text-sm text-stone-400">Dán link video review đồ ăn để lưu quán đầu tiên.</p>
+        )}
       </div>
 
       {toast && (
@@ -414,7 +380,7 @@ export default function App() {
 
 function Shell({ children, right }) {
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-16 sm:px-6">
+    <div className="mx-auto max-w-2xl px-4 pb-16 sm:px-6">
       <header className="flex items-center justify-between py-5">
         <div className="flex items-center gap-2">
           <div className="grid size-8 place-items-center rounded-lg bg-gradient-to-br from-brand-400 to-rose-500 text-base">🍜</div>
