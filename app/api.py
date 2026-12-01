@@ -61,7 +61,7 @@ async def lifespan(_: FastAPI):
         await asyncio.to_thread(ngrok.disconnect)
 
 
-app = FastAPI(title="momo", lifespan=lifespan)
+app = FastAPI(title="MealMeal", lifespan=lifespan)
 
 
 # ---------- xác thực ----------
@@ -218,7 +218,7 @@ def backup(user: users.User = Depends(logged_in)) -> FileResponse:
     if not user.is_admin:
         raise HTTPException(403, "Chỉ admin")
     from datetime import datetime
-    name = f"momo-{datetime.now():%Y%m%d-%H%M%S}.db"
+    name = f"mealmeal-{datetime.now():%Y%m%d-%H%M%S}.db"
     path = db.backup_to(str(Path(get_settings().tmp_dir) / "backup" / name))
     return FileResponse(path, filename=name, media_type="application/x-sqlite3",
                         background=BackgroundTask(os.remove, path))

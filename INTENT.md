@@ -1,4 +1,4 @@
-# INTENT — momo
+# INTENT — MealMeal
 
 ## Vấn đề
 Người dùng lướt TikTok, YouTube hay Facebook thấy video review quán ăn hay thì lưu lại. Lâu dần số video lưu nhiều đến mức không thể tìm lại đúng quán lúc cần chọn chỗ ăn.
@@ -10,7 +10,7 @@ Từ một link video, tự trích xuất thông tin quán ăn có cấu trúc v
 Người Việt hay lưu video ẩm thực trên mạng xã hội.
 
 ## Điểm khác biệt
-Đã có nhiều app tương tự ở nước ngoài (GeoTok, TokSpot, NextBite…). momo tập trung vào thị trường Việt Nam: video nói tiếng Việt, Facebook Reels, địa chỉ kiểu VN và chatbot tiếng Việt.
+Đã có nhiều app tương tự ở nước ngoài (GeoTok, TokSpot, NextBite…). MealMeal tập trung vào thị trường Việt Nam: video nói tiếng Việt, Facebook Reels, địa chỉ kiểu VN và chatbot tiếng Việt.
 
 ## Phạm vi bước 1 (MVP trích xuất)
 - **Đầu vào:** link TikTok, YouTube/Shorts hoặc Facebook Reels.

@@ -22,7 +22,7 @@ def _headers() -> dict:
     key = get_settings().openrouter_api_key
     if not key:
         raise RuntimeError("Thiếu OPENROUTER_API_KEY trong .env")
-    return {"Authorization": f"Bearer {key}", "X-Title": "momo"}
+    return {"Authorization": f"Bearer {key}", "X-Title": "MealMeal"}
 
 
 def _cost(data: dict) -> float:

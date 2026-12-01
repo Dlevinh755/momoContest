@@ -215,7 +215,7 @@ function UrlForm({ onSubmit, busy }) {
   );
 }
 
-/* ---------- Hỏi momo: nằm trong phần đầu màu cam ---------- */
+/* ---------- Hỏi MealMeal: nằm trong phần đầu màu cam ---------- */
 const EXAMPLES = ["cafe sân vườn giá rẻ", "quán ăn quận 1 dưới 50k", "món Nhật có máy lạnh"];
 
 function AskForm({ onAsk, busy, chips, inputRef }) {
@@ -238,8 +238,8 @@ function AskForm({ onAsk, busy, chips, inputRef }) {
           ref={inputRef}
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Hỏi momo: quán nào…"
-          aria-label="Hỏi momo"
+          placeholder="Hỏi MealMeal: quán nào…"
+          aria-label="Hỏi MealMeal"
           className="min-w-0 flex-1 bg-transparent py-2 text-[0.95rem] outline-none placeholder:text-stone-400"
         />
         <button disabled={q.trim().length < 2 || busy} title="Tìm"
@@ -529,7 +529,7 @@ function BottomNav({ onHome, onAsk, onAdd, onCats, onAccount, canAsk }) {
     <nav aria-label="Điều hướng" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-3">
       <div className="pointer-events-auto relative mx-auto grid max-w-xl grid-cols-5 items-center rounded-[1.75rem] bg-white px-2 pb-1.5 pt-1 shadow-[0_10px_40px_-8px_rgba(120,53,15,0.35)] dark:bg-stone-900">
         <button onClick={onHome} className={cx(item, "text-brand-600")}><House className="size-5" />Trang chủ</button>
-        <button onClick={onAsk} disabled={!canAsk} className={item}><Sparkles className="size-5" />Hỏi momo</button>
+        <button onClick={onAsk} disabled={!canAsk} className={item}><Sparkles className="size-5" />Tìm quán</button>
         <div className="relative h-9">
           <button onClick={onAdd} aria-label="Lưu quán mới"
             className="absolute -top-8 left-1/2 grid size-14 -translate-x-1/2 place-items-center rounded-full bg-brand-500 text-white shadow-lg shadow-brand-500/45 ring-4 ring-white transition hover:bg-brand-600 active:scale-95 dark:ring-stone-900">
@@ -707,7 +707,7 @@ export default function App() {
         <div className="relative flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="grid size-9 place-items-center rounded-xl bg-white/95 text-lg shadow">🍜</div>
-            <span className="text-xl font-extrabold tracking-tight">momo</span>
+            <span className="text-xl font-extrabold tracking-tight">MealMeal</span>
           </div>
           <button onClick={() => setSheet("account")} aria-label="Tài khoản"
             className="grid size-9 place-items-center rounded-full bg-white/25 text-sm font-bold uppercase backdrop-blur">
@@ -778,7 +778,7 @@ export default function App() {
             <div className="py-10 text-center">
               <div className="mx-auto grid size-20 place-items-center rounded-[1.75rem] bg-gradient-to-br from-orange-300 to-rose-400 text-4xl shadow-lg shadow-brand-500/25">🍜</div>
               <p className="mt-5 text-lg font-extrabold">Chưa có quán nào</p>
-              <p className="mx-auto mt-1 max-w-xs text-sm text-stone-500 dark:text-stone-400">Bấm nút + ở giữa, dán link video review đồ ăn và momo sẽ ghi lại quán cho bạn.</p>
+              <p className="mx-auto mt-1 max-w-xs text-sm text-stone-500 dark:text-stone-400">Bấm nút + ở giữa, dán link video review đồ ăn và MealMeal sẽ ghi lại quán cho bạn.</p>
               <button onClick={() => setSheet("add")}
                 className="mt-5 inline-flex items-center gap-2 rounded-full bg-brand-500 px-6 py-3 font-bold text-white shadow-lg shadow-brand-500/30 hover:bg-brand-600">
                 <Plus className="size-5" strokeWidth={3} /> Lưu quán đầu tiên

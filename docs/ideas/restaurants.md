@@ -4,7 +4,7 @@
 > **Ghi lại:** 2026-12-02. Khi bật lại Google (`RESOLVER=google`), triển khai theo tài liệu này.
 
 ## Context
-Hiện momo lưu theo video: mỗi job có danh sách `places` trong JSON, giao diện "gom" quán bằng cách trải phẳng các video. Hai video về cùng một quán đang hiện thành hai thẻ.
+Hiện MealMeal lưu theo video: mỗi job có danh sách `places` trong JSON, giao diện "gom" quán bằng cách trải phẳng các video. Hai video về cùng một quán đang hiện thành hai thẻ.
 
 Người dùng muốn:
 - **Quán là đối tượng chính**, một quán có nhiều link.
@@ -65,7 +65,7 @@ Hệ quả cần chấp nhận: khi Google Maps chưa hoạt động (đang kẹ
   - Danh sách review: ảnh nhỏ, tiêu đề video, nhận xét, link, nút xoá video, nút "Tách ra quán riêng".
   - Nút "Gộp với quán…": mở ô tìm theo tên trong danh sách quán của user, chọn một quán để gộp.
 - **Video đang xử lý / lỗi:** giữ nguyên như hiện tại.
-- **Kết quả "Hỏi momo":** hiển thị bằng chính thẻ quán mới.
+- **Kết quả "Hỏi MealMeal":** hiển thị bằng chính thẻ quán mới.
 
 ## CLI (`app/cli.py`)
 - `restaurants backfill`: tạo quán và review cho các job `done`/`partial` đã có.
@@ -93,5 +93,5 @@ Kho `restaurants` dùng chung, cùng với `user_events` (search, maps_opened, d
   - Backfill chạy hai lần không tạo trùng.
 - **Cập nhật test có sẵn:** sửa `tests/test_search.py` theo đơn vị quán. `python -m uv run pytest` phải pass hết.
 - **Dữ liệu thật:** chạy `python -m uv run python -m app.cli restaurants backfill` trên `momo.db`. Kiểm tra 3 quán hiện có ra 3 restaurant.
-- **Trình duyệt** (server thử nghiệm port 8001 với bản sao DB và user test tạm, như các lần trước): gộp 2 quán bằng tay → thấy "2 video"; tách lại → về 2 thẻ; "Hỏi momo" vẫn trả về quán.
+- **Trình duyệt** (server thử nghiệm port 8001 với bản sao DB và user test tạm, như các lần trước): gộp 2 quán bằng tay → thấy "2 video"; tách lại → về 2 thẻ; "Hỏi MealMeal" vẫn trả về quán.
 - **Cập nhật tài liệu:** sửa `CLAUDE.md` phần Architecture.

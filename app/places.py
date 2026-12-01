@@ -90,7 +90,7 @@ class NominatimResolver:
             r = httpx.get(
                 self.URL,
                 params={"q": query, "format": "jsonv2", "limit": 5, "countrycodes": "vn", "addressdetails": 0},
-                headers={"User-Agent": "momo-food-extractor/0.1"},
+                headers={"User-Agent": "mealmeal-food-extractor/0.1"},
                 timeout=20,
             )
             NominatimResolver._last = time.monotonic()

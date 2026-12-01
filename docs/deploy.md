@@ -1,6 +1,6 @@
-# Deploy momo (Railway + Docker)
+# Deploy MealMeal (Railway + Docker)
 
-momo chạy trong **một container**: API FastAPI + giao diện React đã build + `ffmpeg` + `deno` (yt-dlp cần để tải YouTube).
+MealMeal chạy trong **một container**: API FastAPI + giao diện React đã build + `ffmpeg` + `deno` (yt-dlp cần để tải YouTube).
 Dữ liệu SQLite nằm ở `/data` — **phải gắn volume vào đây**, nếu không mất hết khi deploy lại.
 
 ## 1. Đưa code lên GitHub (private)
@@ -49,13 +49,13 @@ Các biến tuỳ chọn khác: xem `app/config.py` (`LLM_MODEL`, `ASR_MODEL`, `
 ## 4. Sao lưu
 - Admin đăng nhập rồi mở `https://<domain>/admin/backup` để tải file `.db` (bản sao nhất quán, an toàn khi đang chạy).
 - Nên tải về **ít nhất mỗi vài ngày**. Khôi phục: tạo volume mới, chép file vào `/data/momo.db`.
-- Hoặc trong shell của server: `/app/.venv/bin/python -m app.cli backup /data/backups/momo.db`.
+- Hoặc trong shell của server: `/app/.venv/bin/python -m app.cli backup /data/backups/mealmeal.db`.
 
 ## 5. Chạy thử image trên máy
 ```powershell
-docker build -t momo:local .
-docker run --rm -p 8080:8000 -v momo-data:/data --env-file .env `
-  -e PUBLIC_TUNNEL=0 -e ADMIN_USERNAME=admin -e ADMIN_PASSWORD=<mật-khẩu> momo:local
+docker build -t mealmeal:local .
+docker run --rm -p 8080:8000 -v mealmeal-data:/data --env-file .env `
+  -e PUBLIC_TUNNEL=0 -e ADMIN_USERNAME=admin -e ADMIN_PASSWORD=<mật-khẩu> mealmeal:local
 ```
 Mở http://127.0.0.1:8080. Image nặng khoảng 1 GB (ffmpeg, deno, thư viện Python).
 

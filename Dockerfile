@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# momo: một image gồm API FastAPI + giao diện React đã build + ffmpeg + deno (yt-dlp cần để tải YouTube).
+# MealMeal: một image gồm API FastAPI + giao diện React đã build + ffmpeg + deno (yt-dlp cần để tải YouTube).
 # Dữ liệu (SQLite) nằm ở /data — gắn volume vào đây để không mất khi deploy lại.
 
 # ---------- 1. Build giao diện ----------
@@ -20,7 +20,7 @@ ENV PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     DB_PATH=/data/momo.db \
-    TMP_DIR=/tmp/momo \
+    TMP_DIR=/tmp/mealmeal \
     PORT=8000
 
 RUN apt-get update \

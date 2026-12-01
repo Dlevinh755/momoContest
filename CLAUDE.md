@@ -2,14 +2,14 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-momo: FastAPI service that extracts restaurant info from food videos (TikTok / YouTube / Facebook). Goals and decisions: `INTENT.md`; implementation plan: `PLAN.md`. Docs and prompts are in Vietnamese.
+MealMeal (internal name `momo` is kept for the DB file `momo.db`, cookie `momo_session` and package names): FastAPI service that extracts restaurant info from food videos (TikTok / YouTube / Facebook). Goals and decisions: `INTENT.md`; implementation plan: `PLAN.md`. Docs and prompts are in Vietnamese.
 
 ## Commands
 - Install: `python -m uv sync` (uv is installed via pip on this machine, so prefix with `python -m`)
 - Run API: `python -m uv run uvicorn app.api:app --reload` (set `PUBLIC_TUNNEL=1` in `.env` to expose via ngrok)
 - Backfill search fields (category / vibe_tags / numeric price) for old videos: `python -m uv run python -m app.cli enrich`
 - Accounts (no public signup): `python -m uv run python -m app.cli create-user <name> [--admin]` · `set-password` · `list-users` · `claim-jobs <name>` (attach pre-login jobs to a library)
-- Deploy: `Dockerfile` (UI build + Python + ffmpeg + deno) → Railway with a volume at `/data`; steps in `docs/deploy.md`. Local image test: `docker build -t momo:local .`. Admin can download a consistent SQLite backup at `GET /admin/backup`; `python -m app.cli backup [path]`. First admin on an empty DB comes from `ADMIN_USERNAME`/`ADMIN_PASSWORD`.
+- Deploy: `Dockerfile` (UI build + Python + ffmpeg + deno) → Railway with a volume at `/data`; steps in `docs/deploy.md`. Local image test: `docker build -t mealmeal:local .`. Admin can download a consistent SQLite backup at `GET /admin/backup`; `python -m app.cli backup [path]`. First admin on an empty DB comes from `ADMIN_USERNAME`/`ADMIN_PASSWORD`.
 - Tests: `python -m uv run pytest` · single test: `python -m uv run pytest tests/test_logic.py::test_stops_at_tier1`
 - Benchmark: `python -m uv run python -m bench.run [--force-all-tiers] [--llm MODEL] [--asr MODEL]` → `reports/`
 - UI (React + Vite + Tailwind v4 in `frontend/`): `npm run build` there → `frontend/dist`, which FastAPI serves at `/` (same origin as the API, so one ngrok domain covers both). Dev with hot reload: `npm run dev` (port 5173, proxies API to :8000). Rebuild after UI changes or the server keeps serving the old bundle.

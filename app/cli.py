@@ -52,7 +52,7 @@ def main() -> None:
             print(f"Đã gắn {users.claim_unowned_jobs(match[0]['id'])} video vào thư viện của {a.username}.")
         elif a.cmd == "backup":
             from datetime import datetime
-            print("Đã sao lưu:", db.backup_to(a.path or f"backups/momo-{datetime.now():%Y%m%d-%H%M%S}.db"))
+            print("Đã sao lưu:", db.backup_to(a.path or f"backups/mealmeal-{datetime.now():%Y%m%d-%H%M%S}.db"))
         elif a.cmd == "enrich":
             from . import search
             done = 0

@@ -1,4 +1,4 @@
-# PLAN — momo bước 1 (API trích xuất quán ăn từ video)
+# PLAN — MealMeal bước 1 (API trích xuất quán ăn từ video)
 
 Tài liệu gốc: [INTENT.md](INTENT.md). Plan này chỉ ghi phần **cách làm**. Các quyết định đã chốt khi thảo luận:
 - Chạy bất đồng bộ, làm theo lát dọc (xong từng tầng end-to-end rồi mới sang tầng sau).
