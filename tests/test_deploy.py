@@ -1,9 +1,10 @@
 import sqlite3
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import api, db, users
-from app.config import get_settings
+from app.config import Settings, get_settings
 
 
 def test_bootstrap_admin_from_env(monkeypatch):
@@ -43,3 +44,32 @@ def test_backup_cli_helper(tmp_path):
     db.create_job("https://youtu.be/y")
     p = db.backup_to(str(tmp_path / "sub" / "x.db"))
     assert sqlite3.connect(p).execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+# ---------- dữ liệu phải nằm trong volume của Railway ----------
+@pytest.mark.parametrize("db_path,mount,expected", [
+    ("/data/momo.db", "/data", "/data/momo.db"),
+    ("/data/momo.db", "/app/data", "/app/data/momo.db"),  # mount path đặt lệch
+    ("momo.db", "/data", "/data/momo.db"),                # DB_PATH bị ghi đè
+    ("/database/x.db", "/data", "/data/momo.db"),         # tên giống đầu nhưng khác thư mục
+    ("/data/momo.db", "", "/data/momo.db"),
+])
+def test_db_is_always_inside_volume(db_path, mount, expected):
+    assert Settings(db_path=db_path, railway_volume_mount_path=mount).db_path == expected
+
+
+@pytest.mark.parametrize("project,mount,mounted,expected", [
+    ("", "", False, "local"),
+    ("p1", "", False, "ephemeral"),
+    ("p1", "/data", True, "persistent"),
+    ("p1", "/data", False, "ephemeral"),
+])
+def test_storage_status(monkeypatch, project, mount, mounted, expected):
+    monkeypatch.setattr(db, "get_settings", lambda: Settings(railway_project_id=project, railway_volume_mount_path=mount))
+    monkeypatch.setattr("os.path.ismount", lambda p: mounted)
+    assert db.storage() == expected
+
+
+def test_health_reports_storage():
+    with TestClient(api.app) as c:
+        assert c.get("/health").json() == {"ok": True, "storage": "local"}

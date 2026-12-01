@@ -29,6 +29,11 @@ COOKIE = "momo_session"
 async def lifespan(_: FastAPI):
     s = get_settings()
     db.init_db()
+    storage = db.storage()
+    log.info("Dữ liệu: %s (%s) — %d user, %d video", s.db_path, storage, *db.counts())
+    if storage == "ephemeral":
+        log.error("!!! CHƯA GẮN VOLUME: dữ liệu ở %s SẼ MẤT ở lần deploy sau. Railway → canvas → chuột phải service "
+                  "→ Attach Volume, mount path /data", s.db_path)
     try:
         r = places.get_resolver(s.resolver)
         log.info("Resolver: %s", r.name if r else "none")
@@ -157,7 +162,7 @@ def me(user: users.User = Depends(logged_in)) -> users.User:
 # ---------- trích xuất ----------
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True}
+    return {"ok": True, "storage": db.storage()}
 
 
 _submit_lock = threading.Lock()

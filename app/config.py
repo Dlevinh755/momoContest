@@ -1,5 +1,7 @@
 from functools import lru_cache
+from pathlib import PurePosixPath
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -48,6 +50,9 @@ class Settings(BaseSettings):
     admin_password: str = ""
 
     db_path: str = "momo.db"
+    # Railway tự đặt hai biến này khi chạy trên Railway / khi service có gắn volume
+    railway_volume_mount_path: str = ""
+    railway_project_id: str = ""
     tmp_dir: str = "tmp"
 
     # Ngưỡng dừng sớm
@@ -62,6 +67,14 @@ class Settings(BaseSettings):
     user_daily_videos: int = 30
     user_daily_searches: int = 100
     tz_offset_hours: int = 7
+
+    @model_validator(mode="after")
+    def _db_inside_volume(self):
+        """Có volume Railway thì DB luôn nằm trong đó, dù mount path hay DB_PATH đặt lệch nhau."""
+        mount = self.railway_volume_mount_path
+        if mount and not PurePosixPath(self.db_path).is_relative_to(mount):
+            self.db_path = str(PurePosixPath(mount) / "momo.db")
+        return self
 
 
 @lru_cache

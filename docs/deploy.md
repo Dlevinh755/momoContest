@@ -17,7 +17,9 @@ Dữ liệu SQLite nằm ở `/data` — **phải gắn volume vào đây**, n�
 ## 2. Tạo dịch vụ trên Railway
 1. railway.com → **New Project → Deploy from GitHub repo** → chọn repo. Railway tự nhận `Dockerfile`.
 2. Service → **Variables**, thêm (xem bảng dưới). Không dán key vào chỗ nào khác.
-3. Service → **Volumes → New Volume**, mount path **`/data`**.
+3. Ở **canvas của project** (không phải tab Settings): chuột phải vào service → **Attach Volume**, mount path **`/data`**.
+   Kiểm tra: mở `https://<domain>/health`, phải thấy `"storage":"persistent"`. Nếu là `"ephemeral"` thì volume chưa gắn và
+   **dữ liệu sẽ mất ở lần deploy sau**. (Mount path khác `/data` cũng được: ứng dụng tự dùng `RAILWAY_VOLUME_MOUNT_PATH`.)
 4. Service → **Settings → Networking → Generate Domain** để có URL `https://….up.railway.app` (có HTTPS).
 5. Service → **Settings → Deploy**: đặt Healthcheck path `/health`.
 6. Mỗi lần `git push` lên `main`, Railway tự build và deploy lại.

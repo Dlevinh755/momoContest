@@ -228,6 +228,21 @@ def geo_cache_put(key: str, result: str) -> None:
         conn.execute("INSERT OR REPLACE INTO geo_cache(key,result,created_at) VALUES(?,?,?)", (key, result, _now()))
 
 
+def counts() -> tuple[int, int]:
+    with connect() as conn:
+        return (conn.execute("SELECT COUNT(*) FROM users").fetchone()[0],
+                conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0])
+
+
+def storage() -> str:
+    """Dữ liệu có sống qua lần deploy sau không: persistent | ephemeral | local (không phải Railway)."""
+    import os
+    s = get_settings()
+    if s.railway_volume_mount_path:
+        return "persistent" if os.path.ismount(s.railway_volume_mount_path) else "ephemeral"
+    return "ephemeral" if s.railway_project_id else "local"
+
+
 def day_start_utc() -> str:
     """Mốc 0h hôm nay theo giờ địa phương (TZ_OFFSET_HOURS), đổi ra UTC ISO để so với created_at."""
     from datetime import timedelta

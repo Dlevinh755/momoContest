@@ -11,6 +11,8 @@ def _isolated_settings(monkeypatch, tmp_path):
     monkeypatch.setenv("PUBLIC_TUNNEL", "0")  # không mở ngrok khi test
     monkeypatch.setenv("ADMIN_USERNAME", "")
     monkeypatch.setenv("ADMIN_PASSWORD", "")
+    monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", "")
+    monkeypatch.setenv("RAILWAY_PROJECT_ID", "")
     from app.config import get_settings
     get_settings.cache_clear()
     from app import db
