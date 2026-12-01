@@ -36,8 +36,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY app/ ./app/
 COPY --from=ui /ui/dist ./frontend/dist
 
+# /data: gắn volume ở nền tảng deploy (Railway cấm lệnh VOLUME trong Dockerfile; local dùng `docker run -v`)
 RUN mkdir -p /data
-VOLUME ["/data"]
 EXPOSE 8000
 
 # Railway/Render/Fly đặt biến PORT; chạy 1 worker vì job nền chạy trong tiến trình và SQLite một máy
