@@ -153,9 +153,7 @@ function LoginForm({ onLogin }) {
               <Mark className="size-[4.75rem]" />
             </div>
           </div>
-          <h1 className="mt-2 text-5xl font-extrabold leading-none tracking-tight drop-shadow-sm" aria-label="MealMeal">
-            mealmeal
-          </h1>
+          <h1 className="mt-2 text-5xl font-extrabold leading-none tracking-tight drop-shadow-sm">MealMeal</h1>
           <p className="mt-2 text-lg font-semibold text-white/90">Hôm nay ăn gì?</p>
         </div>
         <form onSubmit={submit} className="space-y-3 rounded-[2rem] bg-white p-6 shadow-2xl shadow-orange-900/20 dark:bg-stone-950">
@@ -714,7 +712,7 @@ export default function App() {
         <div className="relative flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="grid size-10 place-items-center rounded-xl bg-white/95 shadow"><Mark className="size-7" /></div>
-            <span className="text-[1.4rem] font-extrabold tracking-tight" aria-label="MealMeal">mealmeal</span>
+            <span className="text-[1.4rem] font-extrabold tracking-tight" >MealMeal</span>
           </div>
           <button onClick={() => setSheet("account")} aria-label="Tài khoản"
             className="grid size-9 place-items-center rounded-full bg-white/25 text-sm font-bold uppercase backdrop-blur">
