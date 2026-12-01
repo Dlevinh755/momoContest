@@ -1,0 +1,35 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    llm_model: str = "z-ai/glm-5.3-flash"
+    asr_model: str = "openai/whisper-large-v3-turbo"
+
+    api_key: str = ""
+    rate_limit_per_min: int = 30
+
+    public_tunnel: bool = False  # env PUBLIC_TUNNEL (PUBLIC trùng biến hệ thống Windows)
+    ngrok_authtoken: str = ""
+    ngrok_domain: str = ""
+
+    resolver: str = "nominatim"
+    max_video_seconds: int = 300
+    max_video_mb: int = 20
+
+    db_path: str = "momo.db"
+    tmp_dir: str = "tmp"
+
+    # Ngưỡng dừng sớm
+    min_confidence: float = 0.8
+    min_match: float = 0.75
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
