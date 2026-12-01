@@ -4,6 +4,7 @@ import {
   Trash2, UtensilsCrossed, X, House, UserRound,
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
+import { Icon, Mark } from "./Logo.jsx";
 
 const ACTIVE = new Set(["queued", "running"]);
 const FAILED = new Set(["error", "download_failed"]);
@@ -144,7 +145,7 @@ function LoginForm({ onLogin }) {
       <HeaderArt />
       <div className="relative mx-auto flex min-h-screen max-w-sm flex-col justify-center px-5 py-10">
         <div className="mb-6 text-white">
-          <div className="mb-3 grid size-12 place-items-center rounded-2xl bg-white/95 text-2xl shadow-lg">🍜</div>
+          <div className="mb-3 grid size-14 place-items-center rounded-2xl bg-white/95 shadow-lg"><Mark className="size-9" /></div>
           <h1 className="text-4xl font-extrabold leading-tight tracking-tight">
             Hôm nay
             <br />
@@ -706,8 +707,8 @@ export default function App() {
         <HeaderArt bowlAt="top" dots={false} />
         <div className="relative flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="grid size-9 place-items-center rounded-xl bg-white/95 text-lg shadow">🍜</div>
-            <span className="text-xl font-extrabold tracking-tight">MealMeal</span>
+            <div className="grid size-10 place-items-center rounded-xl bg-white/95 shadow"><Mark className="size-7" /></div>
+            <span className="text-[1.4rem] font-extrabold tracking-tight" aria-label="MealMeal">mealmeal</span>
           </div>
           <button onClick={() => setSheet("account")} aria-label="Tài khoản"
             className="grid size-9 place-items-center rounded-full bg-white/25 text-sm font-bold uppercase backdrop-blur">
@@ -776,7 +777,7 @@ export default function App() {
 
           {empty && (
             <div className="py-10 text-center">
-              <div className="mx-auto grid size-20 place-items-center rounded-[1.75rem] bg-gradient-to-br from-orange-300 to-rose-400 text-4xl shadow-lg shadow-brand-500/25">🍜</div>
+              <Icon className="mx-auto size-24 drop-shadow-[0_12px_20px_rgba(255,106,31,0.35)]" />
               <p className="mt-5 text-lg font-extrabold">Chưa có quán nào</p>
               <p className="mx-auto mt-1 max-w-xs text-sm text-stone-500 dark:text-stone-400">Bấm nút + ở giữa, dán link video review đồ ăn và MealMeal sẽ ghi lại quán cho bạn.</p>
               <button onClick={() => setSheet("add")}
