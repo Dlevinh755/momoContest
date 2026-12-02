@@ -3,9 +3,16 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from app import api, db, openrouter, search, users
-from app.openrouter import CallResult
-from app.schema import Extraction, Place
+from app import api
+from app.extraction import jobs
+from app.places import library
+from app.core import ratelimit
+from app.core import db
+from app.core import openrouter
+from app.assistant import search
+from app.accounts import users
+from app.core.openrouter import CallResult
+from app.extraction.schema import Extraction, Place
 
 
 # ---------- tiện ích ----------
@@ -49,9 +56,9 @@ PLACES = [
 
 def _setup_library(user_id):
     for vid, p in PLACES:
-        jid = db.create_job(f"https://youtu.be/{vid}")
-        db.update_job(jid, "done", result=Extraction(places=[p], title=f"video {vid}"))
-        users.add_to_library(user_id, f"https://youtu.be/{vid}", jid)
+        jid = jobs.create_job(f"https://youtu.be/{vid}")
+        jobs.update_job(jid, "done", result=Extraction(places=[p], title=f"video {vid}"))
+        library.add_to_library(user_id, f"https://youtu.be/{vid}", jid)
 
 
 def _fake_embed(texts, model=None, job_id=None):
@@ -88,12 +95,12 @@ def _fake_chat(parse: dict, rerank_scores: dict | None = None):
 
 
 def _names(res):
-    return [db.get_job(r["job_id"]).result.places[r["index"]].name for r in res["results"]]
+    return [jobs.get_job(r["job_id"]).result.places[r["index"]].name for r in res["results"]]
 
 
 def test_hard_filters_and_semantic_rank(uid, monkeypatch):
     monkeypatch.setenv("SEARCH_RERANK", "0")
-    from app.config import get_settings
+    from app.core.config import get_settings
     get_settings.cache_clear()
     monkeypatch.setattr(openrouter, "chat", _fake_chat(
         {"category": "cafe", "district": "Quận 10", "max_price": 50000, "semantic_query": "thiên nhiên cây xanh"}))
@@ -150,7 +157,7 @@ def test_embeddings_are_cached(uid, monkeypatch):
 
 
 def test_search_api_logs_event(uid, monkeypatch):
-    api._hits.clear()
+    ratelimit._hits.clear()
     monkeypatch.setattr(openrouter, "chat", _fake_chat({"district": "Quận 4"}))
     with TestClient(api.app) as c:
         c.post("/auth/login", json={"username": "timkiem", "password": "matkhau-123456"})

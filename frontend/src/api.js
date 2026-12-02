@@ -39,6 +39,11 @@ export const api = {
   job: (id) => request(`/jobs/${id}`),
   library: (limit = 100) => request(`/me/videos?limit=${limit}`),
   progress: () => request("/me/progress"),
+  places: () => request("/me/places"),
+  ratePlace: (id, stars, comment) =>
+    request(`/me/places/${id}/rating`, { method: "PUT", body: body({ stars, comment: comment || null }) }),
+  clearRating: (id) => request(`/me/places/${id}/rating`, { method: "DELETE" }),
+  unsavePlace: (id) => request(`/me/places/${id}`, { method: "DELETE" }),
   search: (q) => request("/me/search", { method: "POST", body: body({ q }) }),
   remove: (itemId) => request(`/me/videos/${itemId}`, { method: "DELETE" }),
   // Ghi hành vi cho gợi ý cá nhân hoá; lỗi ở đây không được ảnh hưởng trải nghiệm

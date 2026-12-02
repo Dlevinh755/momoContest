@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from . import db
+from . import budget
 from .config import get_settings
 
 TIMEOUT = httpx.Timeout(180.0, connect=15.0)
@@ -76,7 +76,7 @@ def chat(system: str, user_text: str, *, video_path: Path | None = None, model: 
     if "error" in data:
         raise RuntimeError(f"OpenRouter error: {data['error']}")
     res = CallResult(text=data["choices"][0]["message"]["content"] or "", cost_usd=_cost(data))
-    db.log_call(job_id, "video" if video_path else "text", model, tier, res.cost_usd,
+    budget.log_call(job_id, "video" if video_path else "text", model, tier, res.cost_usd,
                 int((time.monotonic() - t0) * 1000))
     return res
 
@@ -94,7 +94,7 @@ def transcribe(audio_path: Path, *, model: str | None = None, job_id: str | None
     t0 = time.monotonic()
     data = _post("/audio/transcriptions", body)
     res = CallResult(text=(data.get("text") or "").strip(), cost_usd=_cost(data))
-    db.log_call(job_id, "asr", model, tier, res.cost_usd, int((time.monotonic() - t0) * 1000))
+    budget.log_call(job_id, "asr", model, tier, res.cost_usd, int((time.monotonic() - t0) * 1000))
     return res
 
 
@@ -106,5 +106,5 @@ def embed(texts: list[str], *, model: str | None = None, job_id: str | None = No
     data = _post("/embeddings", {"model": model, "input": texts})
     vecs = [d["embedding"] for d in sorted(data["data"], key=lambda d: d["index"])]
     cost = _cost(data)
-    db.log_call(job_id, "embed", model, 0, cost, int((time.monotonic() - t0) * 1000))
+    budget.log_call(job_id, "embed", model, 0, cost, int((time.monotonic() - t0) * 1000))
     return vecs, cost

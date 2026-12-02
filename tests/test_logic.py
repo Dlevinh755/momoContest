@@ -1,8 +1,10 @@
 import pytest
 
-from app import pipeline, places
-from app.pipeline import is_done, parse_llm
-from app.schema import LLMExtraction, Place
+from app.extraction import pipeline
+from app.extraction import jobs
+from app.places import resolver as places
+from app.extraction.pipeline import is_done, parse_llm
+from app.extraction.schema import LLMExtraction, Place
 
 
 def _p(**kw) -> Place:
@@ -53,7 +55,7 @@ def test_parse_rejects_garbage():
 # --- dừng sớm ở tầng 1 không gọi tầng 2 ---
 def test_stops_at_tier1(monkeypatch, tmp_path):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))
-    from app.config import get_settings
+    from app.core.config import get_settings
     get_settings.cache_clear()
     monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "youtube"})
     monkeypatch.setattr(pipeline.fetch, "download_video",
@@ -68,7 +70,7 @@ def test_stops_at_tier1(monkeypatch, tmp_path):
 def test_tier2_failure_keeps_tier1_result(monkeypatch, tmp_path):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))
     monkeypatch.setenv("TMP_DIR", str(tmp_path / "tmp"))
-    from app.config import get_settings
+    from app.core.config import get_settings
     get_settings.cache_clear()
     monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
     monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
@@ -99,15 +101,15 @@ def test_done_without_resolver():
 # --- cùng video_key đã xử lý → tái sử dụng, không gọi model ---
 def test_reuses_result_for_same_video(monkeypatch, tmp_path):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))
-    from app.config import get_settings
+    from app.core.config import get_settings
     get_settings.cache_clear()
-    from app import db
-    from app.schema import Extraction
+    from app.core import db
+    from app.extraction.schema import Extraction
     db.init_db()
-    old = db.create_job("https://vt.tiktok.com/abc")
-    db.set_video_key(old, "tiktok:1")
-    db.update_job(old, "done", result=Extraction(places=[_p()], stopped_at_tier=2, cost_usd=0.001))
-    new = db.create_job("https://www.tiktok.com/@x/video/1")
+    old = jobs.create_job("https://vt.tiktok.com/abc")
+    jobs.set_video_key(old, "tiktok:1")
+    jobs.update_job(old, "done", result=Extraction(places=[_p()], stopped_at_tier=2, cost_usd=0.001))
+    new = jobs.create_job("https://www.tiktok.com/@x/video/1")
     monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
     monkeypatch.setattr(pipeline, "_extract", lambda *a, **k: (_ for _ in ()).throw(AssertionError("không được gọi model")))
     out = pipeline.run_tiers("https://www.tiktok.com/@x/video/1", job_id=new)

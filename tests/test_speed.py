@@ -8,10 +8,20 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import api, db, fetch, openrouter, pipeline, search, users
-from app.config import get_settings
-from app.openrouter import CallResult
-from app.schema import Extraction, LLMExtraction, Place
+from app import api
+from app.extraction import jobs
+from app.core import budget
+from app.places import library
+from app.core import ratelimit
+from app.core import db
+from app.extraction import fetch
+from app.core import openrouter
+from app.extraction import pipeline
+from app.assistant import search
+from app.accounts import users
+from app.core.config import get_settings
+from app.core.openrouter import CallResult
+from app.extraction.schema import Extraction, LLMExtraction, Place
 
 REAL_SUBMIT = pipeline.submit  # conftest thay submit bằng bản chạy ngay
 
@@ -72,7 +82,7 @@ def test_tier1_success_does_not_wait_for_download(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline.fetch, "download_audio", slow)
     monkeypatch.setattr(pipeline, "_extract", lambda *a, **k: (LLMExtraction(places=[Place(name="A", confidence=0.95)]), 0.0))
     t0 = time.monotonic()
-    out = pipeline.run_tiers("https://youtu.be/x", job_id=db.create_job("https://youtu.be/x"))
+    out = pipeline.run_tiers("https://youtu.be/x", job_id=jobs.create_job("https://youtu.be/x"))
     assert time.monotonic() - t0 < 2 and out.extraction.stopped_at_tier == 1
     assert cancelled.wait(2)
     assert _wait(lambda: not any((tmp_path / "tmp").glob("*")))  # thư mục tạm được dọn
@@ -221,7 +231,7 @@ def test_queue_limits_concurrency(monkeypatch):
 
 @pytest.fixture
 def client(monkeypatch):
-    api._hits.clear()
+    ratelimit._hits.clear()
     for n in ("nguoidung", "nguoikhac"):
         users.create_user(n, "matkhau-123456")
     monkeypatch.setattr(pipeline, "submit", lambda *a: None)  # job nằm chờ mãi
@@ -240,7 +250,7 @@ def test_same_link_in_flight_shares_job(client):
     b = client.post("/extract", json={"url": "https://youtu.be/a?si=khac"}).json()
     assert a["job_id"] == b["job_id"]
     assert a["processing"] and b["processing"] and b["cached"]
-    db.update_job(a["job_id"], "error", error="x")  # lỗi thì gửi lại được, tạo job mới
+    jobs.update_job(a["job_id"], "error", error="x")  # lỗi thì gửi lại được, tạo job mới
     assert client.post("/extract", json={"url": "https://youtu.be/a"}).json()["job_id"] != a["job_id"]
 
 
@@ -249,10 +259,10 @@ def test_progress_lists_only_own_active_jobs(client):
     client.post("/extract", json={"url": "https://youtu.be/b"})
     _login(client, "nguoidung")
     jid = client.post("/extract", json={"url": "https://youtu.be/a"}).json()["job_id"]
-    db.update_job(jid, "running")
-    db.set_stage(jid, "asr")
+    jobs.update_job(jid, "running")
+    jobs.set_stage(jid, "asr")
     assert client.get("/me/progress").json() == [{"id": jid, "status": "running", "stage": "asr"}]
-    db.update_job(jid, "done", result=Extraction())
+    jobs.update_job(jid, "done", result=Extraction())
     assert client.get("/me/progress").json() == []
 
 
@@ -272,15 +282,15 @@ def test_search_limits(client, monkeypatch):
     q = {"q": "cafe"}
     assert [client.post("/me/search", json=q).status_code for _ in range(3)] == [200, 200, 429]
     _login(client, "nguoikhac")
-    db.log_call(None, "text", "m", 0, 0.02, 1)
+    budget.log_call(None, "text", "m", 0, 0.02, 1)
     assert client.post("/me/search", json=q).status_code == 503
 
 
 def test_small_library_skips_embedding(monkeypatch):
     u = users.create_user("timkiem", "matkhau-123456")
-    jid = db.create_job("https://youtu.be/a")
-    db.update_job(jid, "done", result=Extraction(places=[Place(name="Cafe Rừng")]))
-    users.add_to_library(u.id, "https://youtu.be/a", jid)
+    jid = jobs.create_job("https://youtu.be/a")
+    jobs.update_job(jid, "done", result=Extraction(places=[Place(name="Cafe Rừng")]))
+    library.add_to_library(u.id, "https://youtu.be/a", jid)
     search._parse_cache.clear()
     monkeypatch.setattr(openrouter, "embed", lambda *a, **k: pytest.fail("không cần embedding"))
     monkeypatch.setattr(openrouter, "chat", lambda system, *a, **k: CallResult(

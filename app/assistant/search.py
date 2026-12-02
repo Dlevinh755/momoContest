@@ -17,23 +17,16 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ValidationError
 
-from . import db, openrouter, users
-from .config import get_settings
-from .places import norm
-from .schema import Job, Place
+from ..core import db, openrouter
+from ..core.config import get_settings
+from ..extraction import jobs
+from ..extraction.schema import Job, Place
+from ..places import library
+from ..places.resolver import norm
 
 log = logging.getLogger("uvicorn.error")
 
 CATEGORIES = ["cafe", "trà sữa", "quán ăn", "nhà hàng", "ăn vặt", "lẩu nướng", "bar", "tiệm bánh"]
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS place_vectors (
-    key TEXT PRIMARY KEY,
-    vec BLOB NOT NULL,
-    created_at TEXT NOT NULL
-);
-"""
-
 
 # ---------- tiện ích ----------
 def parse_price(text: str | None) -> tuple[int | None, int | None]:
@@ -226,7 +219,7 @@ def _matches(c: Candidate, q: Query, use: set[str]) -> bool:
 
 def _library(user_id: int) -> list[Candidate]:
     out = []
-    for it in users.list_library(user_id, limit=2000):
+    for it in library.list_library(user_id, limit=2000):
         if not it.job or not it.job.result or it.job.status not in ("done", "partial"):
             continue
         for i, p in enumerate(it.job.result.places):
@@ -353,9 +346,7 @@ def enrich_job(job: Job) -> bool:
     r = job.result
     if not r or not r.places:
         return False
-    with db.connect() as conn:
-        row = conn.execute("SELECT metadata FROM videos WHERE job_id=?", (job.id,)).fetchone()
-    meta = json.loads(row["metadata"]) if row and row["metadata"] else {}
+    meta = jobs.video_metadata(job.id)
     ctx = {"title": meta.get("title") or r.title, "description": (meta.get("description") or "")[:1500],
            "tags": meta.get("tags"), "transcript": (r.transcript or "")[:3000]}
     places_in = [{"i": i, "name": p.name, "dishes": p.dishes, "price_range": p.price_range, "review": p.review,
@@ -377,5 +368,5 @@ def enrich_job(job: Job) -> bool:
             p.price_min, p.price_max = parse_price(p.price_range)
         changed = True
     if changed:
-        db.update_job(job.id, job.status, result=r, error=job.error)
+        jobs.update_job(job.id, job.status, result=r, error=job.error)
     return changed

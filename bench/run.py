@@ -14,9 +14,10 @@ from pathlib import Path
 
 from rapidfuzz import fuzz
 
-from app import db, pipeline
-from app.config import get_settings
-from app.places import norm
+from app.core import db
+from app.extraction import pipeline
+from app.core.config import get_settings
+from app.places.resolver import norm
 
 NAME_OK = 85  # ngưỡng fuzzy (0-100) để coi là đúng tên quán
 

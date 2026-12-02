@@ -9,7 +9,10 @@ import argparse
 import getpass
 import sys
 
-from . import db, users
+from .accounts import users
+from .core import db
+from .extraction import jobs
+from .places import library
 
 
 def _ask_password() -> str:
@@ -44,19 +47,19 @@ def main() -> None:
         elif a.cmd == "list-users":
             for u in users.list_users():
                 print(f"{u['id']:>3}  {u['username']:<20} {'admin' if u['is_admin'] else '     '}  "
-                      f"{u['videos']:>4} video  đăng nhập lần cuối: {u['last_login_at'] or '—'}")
+                      f"{library.count_videos(u['id']):>4} video  đăng nhập lần cuối: {u['last_login_at'] or '—'}")
         elif a.cmd == "claim-jobs":
             match = [u for u in users.list_users() if u["username"].lower() == a.username.lower()]
             if not match:
                 sys.exit(f"Không có user '{a.username}'")
-            print(f"Đã gắn {users.claim_unowned_jobs(match[0]['id'])} video vào thư viện của {a.username}.")
+            print(f"Đã gắn {library.claim_unowned_jobs(match[0]['id'])} video vào thư viện của {a.username}.")
         elif a.cmd == "backup":
             from datetime import datetime
             print("Đã sao lưu:", db.backup_to(a.path or f"backups/mealmeal-{datetime.now():%Y%m%d-%H%M%S}.db"))
         elif a.cmd == "enrich":
-            from . import search
+            from .assistant import search
             done = 0
-            for job in db.list_jobs(100000):
+            for job in jobs.list_jobs(100000):
                 r = job.result
                 if job.status in ("done", "partial") and r and r.places and any(p.category is None for p in r.places):
                     try:

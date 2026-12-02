@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yt_dlp
 
-from .config import get_settings
+from ..core.config import get_settings
 
 
 log = logging.getLogger("uvicorn.error")

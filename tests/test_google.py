@@ -1,7 +1,7 @@
 import httpx
 
-from app import places
-from app.schema import Place
+from app.places import resolver as places
+from app.extraction.schema import Place
 
 RESP = {"places": [
     {"id": "ChIJabc", "displayName": {"text": "Tama Ramen"}, "formattedAddress": "385E3 Nguyễn Trãi, Phường Cầu Ông Lãnh, Hồ Chí Minh",
@@ -42,7 +42,7 @@ def test_google_error_leaves_place_unresolved(monkeypatch):
 
 def test_google_requires_key(monkeypatch):
     import pytest
-    from app.config import get_settings
+    from app.core.config import get_settings
     monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "")
     get_settings.cache_clear()
     with pytest.raises(RuntimeError, match="GOOGLE_MAPS_API_KEY"):

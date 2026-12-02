@@ -1,52 +1,137 @@
 # INTENT — MealMeal
 
 ## Vấn đề
-Người dùng lướt TikTok, YouTube hay Facebook thấy video review quán ăn hay thì lưu lại. Lâu dần số video lưu nhiều đến mức không thể tìm lại đúng quán lúc cần chọn chỗ ăn.
+Người dùng lướt TikTok, YouTube hay Facebook thấy video review quán ăn hay thì lưu lại. Lâu dần số video lưu nhiều đến mức không thể tìm lại đúng quán lúc cần chọn chỗ ăn. Và khi đi ăn cùng bạn bè, mỗi người giữ một đống video riêng nên rất khó cùng nhau chọn một quán.
 
 ## Mục tiêu
-Từ một link video, tự trích xuất thông tin quán ăn có cấu trúc và lưu lại. Giai đoạn sau sẽ dùng dữ liệu này cho chatbot tìm quán, ví dụ hỏi "quán ốc nào ở Q.4 dưới 100k?".
+1. **Lõi (đã làm):** từ một link video, tự trích xuất thông tin quán ăn có cấu trúc và lưu vào thư viện cá nhân; hỏi lại bằng ngôn ngữ tự nhiên ("quán ốc nào ở Q.4 dưới 100k?").
+2. **Lớp xã hội (đang làm):** người dùng chấm sao cho quán mình đã lưu, chia sẻ quán và list quán yêu thích cho bạn bè, nhận gợi ý từ quán của bạn bè, và cùng nhau chọn quán trong chat nhóm có MealMeal AI và bình chọn.
+
+MealMeal vẫn là **công cụ lưu và tìm quán cá nhân, có thêm lớp chia sẻ và gợi ý**, chưa phải mạng xã hội ăn uống. Mọi tính năng xã hội phải làm cho công cụ cá nhân tốt hơn chứ không thay nó. Thị trường đầu tiên là **TP.HCM**, sau đó mở rộng cả nước.
 
 ## Người dùng
-Người Việt hay lưu video ẩm thực trên mạng xã hội.
+Người Việt hay lưu video ẩm thực trên mạng xã hội. **Đăng ký mở**: ai cũng tự tạo được tài khoản, nên các biện pháp chống lạm dụng chi phí AI và an toàn người dùng là điều kiện bắt buộc (xem "Tài khoản, an toàn và quyền riêng tư").
 
 ## Điểm khác biệt
-Đã có nhiều app tương tự ở nước ngoài (GeoTok, TokSpot, NextBite…). MealMeal tập trung vào thị trường Việt Nam: video nói tiếng Việt, Facebook Reels, địa chỉ kiểu VN và chatbot tiếng Việt.
+Đã có nhiều app tương tự ở nước ngoài (GeoTok, TokSpot, NextBite…). MealMeal tập trung vào thị trường Việt Nam: video nói tiếng Việt, Facebook Reels, địa chỉ kiểu VN, chatbot và chat nhóm tiếng Việt.
 
-## Phạm vi bước 1 (MVP trích xuất)
-- **Đầu vào:** link TikTok, YouTube/Shorts hoặc Facebook Reels.
-- **Giao diện:** API FastAPI (Python): `POST /extract {url}` trả JSON.
-- **Kiến trúc 3 tầng:** pipeline chạy từ nguồn rẻ đến nguồn đắt. Mỗi tầng **cộng thêm** nguồn vào ngữ cảnh chứ không thay thế nguồn trước. Sau mỗi tầng, model `z-ai/glm-5.3-flash` trích xuất lại JSON từ toàn bộ ngữ cảnh đang có, rồi từng quán được chuẩn hoá bằng **Google Places API** (Text Search) để lấy `place_id`.
-  - **Tầng 1 — Metadata:** `yt-dlp` lấy tiêu đề, mô tả, hashtag và tag vị trí, chưa tải video. Có cookie và curl-cffi cho TikTok và Facebook. GLM xử lý phần text.
-  - **Tầng 2 — + Lời nói:** tải video, `ffmpeg` tách audio (mono 16 kHz), gửi `openai/whisper-large-v3-turbo` lấy transcript, rồi GLM xử lý metadata + transcript.
-  - **Tầng 3 — + Hình ảnh:** video hạ xuống khoảng 480p, lấy mẫu 1 khung hình/giây và bỏ khung trùng, rồi GLM xử lý metadata + transcript + video (đọc chữ trên màn hình, biển hiệu, món ăn).
-- **Điều kiện dừng sớm:** dừng ngay sau tầng hiện tại khi **mọi quán** đều có tên, `confidence ≥ 0.8` và khớp được `place_id` với `match ≥ 0.75`. Nếu chưa đạt thì lên tầng tiếp theo. Hết tầng 3 thì lưu kết quả tốt nhất và đánh dấu `needs_review`.
-  - `match` là điểm khớp giữa quán trích ra và kết quả Places. Điểm này gộp độ giống tên (đã bỏ dấu, so mờ) với mức trùng địa chỉ hoặc quận. Trọng số sẽ tinh chỉnh trên bộ test.
-  - Để video nhiều quán không dừng quá sớm khi mới thấy 1 quán, model trả thêm cờ `may_have_more_places` (ví dụ caption ghi "top 5"). Khi cờ này bật thì không dừng.
-- **Lưu trữ:** **SQLite** gồm các bảng videos, places, video_places, kèm transcript, metadata thô, tầng đã dừng và chi phí từng lần gọi.
-- **Schema:** một video ứng với **nhiều quán**. Mỗi quán có: tên, địa chỉ, quận/thành phố, món nổi bật, khoảng giá, giờ mở cửa, nhận xét, mốc thời gian trong video, nguồn bằng chứng (lời nói / chữ trên màn hình / caption) và độ tin cậy.
-- **Mọi model AI đều gọi qua OpenRouter** (một API key, một hoá đơn), không chạy model nào trên máy. Ngoài OpenRouter chỉ có yt-dlp, ffmpeg và Google Places API.
-- **Chọn model (mặc định):** GLM-5.3-Flash cho hình và chữ (khoảng 0,036 / 0,08 USD trên 1 triệu token) + Whisper-large-v3-turbo cho lời nói (khoảng 0,0002 USD mỗi phút audio). Tổng chi phí dưới 0,001 USD cho mỗi video 60 giây. GLM-5.3-Flash **không nhận audio**, nên phải có Whisper đi kèm.
-- **Benchmark trên bộ test để xác nhận:**
-  - Phần lời nói: so turbo với `openai/whisper-large-v3` (khoảng 0,00045 USD/phút) và `openai/gpt-4o-mini-transcribe`.
-  - Cả pipeline: so pipeline 3 tầng với baseline một lần gọi `google/gemini-2.5-flash-lite` (nhận được cả video lẫn audio).
-  - Thống kê tỉ lệ video dừng ở từng tầng. Kiểm tra xem dừng sớm có làm giảm độ chính xác so với chạy đủ 3 tầng không.
+---
 
-## Nguyên tắc: rẻ nhưng hiệu quả
-- Luôn chọn model rẻ nhất đạt tiêu chí thành công trên bộ test. Chỉ nâng cấp model ở bước nào benchmark cho thấy đang yếu, ví dụ đổi turbo sang large-v3 nếu nhận tiếng Việt kém.
-- Cache theo ID video: một link đã xử lý thì không xử lý lại.
-- Google Places: chỉ gọi khi model đã trích ra tên quán, và cache kết quả theo tên + quận để không gọi lại ở tầng sau. Dùng gói trường dữ liệu tối thiểu (ID, toạ độ, địa chỉ) để nằm trong hạn mức miễn phí hàng tháng.
-- Khi xử lý hàng loạt video cũ thì dùng bản `:batch` của OpenRouter (rẻ hơn khoảng 35–50%).
-- Ghi lại chi phí từng lần gọi vào SQLite để theo dõi chi phí trung bình mỗi video.
+## Nền đã có: trích xuất từ video (giai đoạn 1)
+- **Đầu vào:** link TikTok, YouTube/Shorts hoặc Facebook Reels. **Giao diện:** API FastAPI (`POST /extract` → job → JSON).
+- **Pipeline 3 tầng**, từ rẻ đến đắt; mỗi tầng **cộng thêm** nguồn vào ngữ cảnh rồi chạy lại LLM: metadata (yt-dlp) → + lời nói (Whisper) → + hình ảnh (video thu nhỏ, chỉ khung hình đổi cảnh). Dừng sớm khi mọi quán đều có tên, `confidence ≥ 0.8` và (nếu có resolver) khớp `place_id` với `match ≥ 0.75`; hết tầng 3 thì lưu kết quả tốt nhất và đánh dấu `needs_review`.
+- **Một video ứng với nhiều quán.** Mỗi quán có: tên, địa chỉ, quận/thành phố, món nổi bật, khoảng giá, giờ mở cửa, nhận xét, mốc thời gian trong video, nguồn bằng chứng và độ tin cậy.
+- **Mọi model AI gọi qua OpenRouter** (một key, một hoá đơn); chi phí từng lần gọi ghi vào bảng `calls`. Mặc định: GLM-5.3-Flash cho hình và chữ, Whisper-large-v3-turbo cho lời nói.
+- **Nguyên tắc rẻ nhưng hiệu quả:** luôn chọn model rẻ nhất đạt tiêu chí trên bộ test; cache theo video (một video không bao giờ bị trả tiền hai lần, kể cả khi nhiều người dùng cùng lưu); resolver chỉ gọi khi đã có tên quán và cache theo truy vấn; xử lý hàng loạt dùng `:batch` của OpenRouter.
+- **Chỉ lưu metadata và kết quả trích xuất**, không phát tán lại video gốc (người xem chỉ thấy link video nguồn).
+- Chi tiết cài đặt hiện tại nằm ở `CLAUDE.md`; đề cương cũ của phần này giữ ở lịch sử git.
 
-## Ngoài phạm vi (giai đoạn sau)
-Chatbot, tìm kiếm ngữ nghĩa (Postgres + pgvector), app di động hoặc share sheet, Instagram, nhiều người dùng và đăng nhập.
+---
+
+## Mô hình dữ liệu và nhận diện quán
+Mọi tính năng xã hội cần "một quán là một thứ duy nhất": rating phải cộng được, list phải trỏ về cùng một quán, gợi ý không được lặp.
+
+- **Quán dùng chung** có id riêng của MealMeal. Các cột `lat`, `lon` và `external_ids` (id Google/OSM nếu có) là tuỳ chọn, **để trống ở bản đầu**: chưa có bản đồ và chưa phụ thuộc vào Google Places (đang hạn chế ở VN; môi trường hiện tại chạy `RESOLVER=none`). Khi nào dùng được resolver nào thì điền vào mà không phải đổi cấu trúc.
+- **Dedupe chỉ dựa trên tên + địa chỉ đã chuẩn hoá** (bỏ dấu, bỏ từ thừa như "quán", "nhà hàng", lấy quận từ địa chỉ; tái dùng `match_score` trong `app/places.py`). Quy tắc an toàn, vì gộp nhầm nghiêm trọng hơn tách đôi (rating của quán này đổ sang quán khác):
+  1. Chỉ tự gộp khi cùng quận và tên rất giống.
+  2. Địa chỉ thiếu số nhà hoặc tên quá chung ("Phở", "Cà phê") thì không tự gộp.
+  3. Nghi ngờ thì để riêng.
+  Bảng **alias** ghi lại mọi lần gộp để rating, list và `user_places` luôn theo sang quán đích.
+- **`user_places`:** quán đã lưu của từng người, sinh ra từ các video họ lưu (tham chiếu video nguồn qua `user_videos`, vẫn giữ làm nguồn gốc) hoặc lưu từ quán người khác chia sẻ. Bỏ lưu là soft delete: rating bị ẩn và khôi phục khi lưu lại.
+- **Quán chưa đủ thông tin:** thiếu tên thì không vào thư viện quán; thiếu địa chỉ hoặc `needs_review` thì lưu và **chấm sao riêng tư được** (rating là việc cá nhân, chặn lại sẽ khoá rating của gần như mọi quán khi chưa có resolver), nhưng chưa chia sẻ hay gửi vào chat được cho đến khi người dùng xác nhận (áp dụng từ bước 3).
+- **Thay đổi cấu trúc:** server chưa có dữ liệu thật, nhưng thiết kế sẽ đổi nên mọi thay đổi cấu trúc DB dùng **migration SQL đánh số** (`schema_migrations`, chạy một lần, chạy lại an toàn) để dữ liệu người dùng thật chuyển được khi thiết kế đổi.
+
+## Tài khoản, an toàn và quyền riêng tư
+**Tài khoản**
+- Đăng ký mở. Google hoặc email là đường chính; username/password giữ cho tài khoản cũ. Tài khoản mới (dưới 7 ngày hoặc chưa xác minh) có hạn mức thấp hơn `USER_DAILY_VIDEOS`; mọi người vẫn chịu `DAILY_BUDGET_USD` toàn hệ thống.
+- Bảng tài khoản thiết kế sẵn chỗ cho 2FA và nhiều nhà cung cấp đăng nhập để thêm sau mà không đổi cấu trúc.
+
+**Bắt buộc trước khi mở đăng ký cho người ngoài** (theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân):
+- xác minh email, quên và đặt lại mật khẩu;
+- tự xoá tài khoản kèm xoá dữ liệu cá nhân, và tải về dữ liệu của mình;
+- chặn và báo cáo người dùng, giới hạn tốc độ gửi lời mời kết bạn;
+- điều khoản sử dụng và chính sách quyền riêng tư hiển thị khi đăng ký (nêu rõ chat chữ có thể được gửi sang nhà cung cấp AI khi gọi MealMeal AI).
+
+**Mức hiển thị** (cho quán, list, rating): `riêng tư` / `bạn bè` / `ai có link`.
+- Mặc định **`bạn bè`**; có một cài đặt chung cho tài khoản và ghi đè được theo từng quán và từng list.
+- `ai có link`: xem không cần đăng nhập qua link bí mật, nhưng không xuất hiện trong gợi ý hay tìm kiếm. Mức `công khai` (người lạ thấy và đóng góp vào gợi ý) **giữ chỗ trong thiết kế, chưa làm**.
+- **Ghi chú riêng luôn riêng tư**, không có tuỳ chọn mở.
+
+## Tính năng xã hội
+- **Bạn bè:** hai chiều (gửi lời mời, đối phương chấp nhận). Tìm bằng **username** hoặc **link/mã mời cá nhân**; chưa có gợi ý "bạn có thể biết" hay đồng bộ danh bạ.
+- **Rating:** sao 1–5 kèm nhận xét ngắn tuỳ chọn, sửa được, **chỉ cho quán đã lưu**. Người xem thấy rating của chính mình, của từng bạn bè (có tên), và điểm trung bình của bạn bè kèm số người. Chưa có điểm công khai hay bảng xếp hạng toàn app vì dễ bị thổi phồng bằng tài khoản giả.
+- **List:** đối tượng mới có tên, mô tả và mức hiển thị riêng; một quán nằm được trong nhiều list. Người nhận xem được và lưu từng quán hoặc cả list về thư viện của mình. Chia sẻ qua bạn bè trong app hoặc link "ai có link" (kênh đưa người chưa có tài khoản vào app).
+- **Khám phá (làm cuối):** tab lướt quán của **bạn bè** (người lạ để sau). Xếp hạng bằng luật đơn giản: rating bạn bè cao, mới lưu, đúng khu vực người dùng chọn tay (thành phố/quận), mình chưa lưu. Mỗi gợi ý ghi rõ lý do ("Minh chấm 5 sao"). Chưa có gợi ý theo "gu giống nhau" và chưa dùng GPS.
+
+## Chat, MealMeal AI và bình chọn
+- **Chat:** 1-1 và nhóm dùng cùng một mô hình (1-1 là nhóm 2 người). Nội dung gồm tin chữ, **thẻ quán** và tin hệ thống (bình chọn, ai vào/rời). Chưa có ảnh, file, gọi. Nhắn 1-1 chỉ giữa bạn bè.
+- **Vào nhóm:** thành viên thêm bạn bè của mình, hoặc vào qua link mời (owner tắt/đổi link được; tối đa khoảng 30 người). Hai vai trò: `owner` (đổi tên, tắt link, xoá thành viên, đóng nhóm) và `member`. Vào nhóm **không** tự thành bạn bè và **không** mở thư viện: thành viên chỉ thấy những gì được gửi vào nhóm.
+- **Gửi thẻ quán vào nhóm là chia sẻ chủ động** và vượt mức hiển thị của riêng quán đó (không lộ phần còn lại của thư viện). Rating chỉ kèm khi người gửi chọn; ghi chú riêng không bao giờ kèm. Người gửi xoá tin thì thẻ biến khỏi nhóm (người đã lưu quán về thư viện của mình thì giữ lại).
+- **MealMeal AI là một thành viên của nhóm** (cũng có trong chat 1-1), chỉ lên tiếng khi được gọi (`@MealMeal`). Trả lời công khai trong nhóm, gợi ý **từ các quán đã gửi trong nhóm** (tái dùng `app/search.py`, cho nó nhận một tập quán bất kỳ) và có thể soạn sẵn một bình chọn nháp.
+  - Không tự thực hiện việc có hệ quả (tạo bình chọn, thêm thành viên): luôn cần một người bấm xác nhận.
+  - Không đọc thư viện riêng của ai, không đưa quán ngoài nhóm vào.
+  - Mỗi lần được gọi, bot đọc câu hỏi, các thẻ quán của nhóm và khoảng 30 tin chữ gần nhất. Nhóm hiện một dòng cố định "MealMeal AI đọc tin gần đây khi được gọi". Nội dung chat là dữ liệu, không phải lệnh (chống prompt injection).
+  - Chi phí trừ vào hạn mức của người gọi (`USER_DAILY_SEARCHES`), thêm giới hạn theo nhóm (khoảng 1 lần gọi/10 giây), vẫn chịu `DAILY_BUDGET_USD`. Hết hạn mức thì bot báo rõ lý do thay vì im lặng.
+  - Chế độ "gợi ý chủ động" (bot tự chen vào) để chỗ cho sau.
+- **Bình chọn (nhóm):** thành viên nào cũng tạo được, từ 2–10 quán đã có trong nhóm. Mỗi người một phiếu, đổi phiếu được cho đến khi đóng, công khai ai chọn gì. Đóng bởi người tạo hoặc owner, hoặc khi tới hạn giờ tuỳ chọn. Hoà thì hiện "hoà" và để nhóm quyết (có thể tạo bình chọn lại giữa các quán hoà). Kết quả là tin hệ thống. Chưa bình chọn giờ giấc.
+- **Thời gian thực:** SSE + `POST` (server đẩy tin xuống qua SSE, client gửi tin bằng `POST`). Sự kiện dùng một định dạng thống nhất để sau này đổi sang WebSocket chỉ đổi lớp truyền; client luôn có đường "lấy tin sau id N" để bù khi rớt kết nối. Chạy **một instance** (bộ phát tin trong tiến trình, nằm sau một giao diện để thay bằng Redis khi cần nhiều instance). Chưa có thông báo đẩy; chỉ có huy hiệu tin chưa đọc khi mở app.
+- **An toàn tin nhắn:** chặn một người thì họ không nhắn 1-1 được và tin của họ trong nhóm chung bị ẩn với bạn; báo cáo tin gửi cho admin (và owner nhóm với tin trong nhóm) kèm vài tin xung quanh; xoá tin của mình được ("tin đã xoá"); lưu cho đến khi nhóm bị xoá; xoá tài khoản thì tin thành "Người dùng đã xoá tài khoản" còn nội dung chữ do người đó viết xoá theo yêu cầu.
+
+---
+
+## Kiến trúc và ranh giới module
+**Quyết định: modular monolith, không microservice.** Một ứng dụng, một lần deploy, chia module có ranh giới rõ. Microservice giải quyết bài toán nhiều đội làm song song và scale từng phần độc lập, mà ta chưa có; đổi lại phải xử lý nhiều database (SQLite một file không làm được), gọi qua mạng, lỗi từng phần và vận hành nhiều thứ. Ranh giới module rõ trong một app giúp dễ sửa và mở rộng, và nếu sau này cần tách thì chỉ là việc cơ học.
+
+| Module | Sở hữu |
+|---|---|
+| `extraction` | pipeline, fetch, prompts, jobs (phần hiện có) |
+| `places` | quán dùng chung, alias, dedupe, `user_places`, rating |
+| `accounts` | tài khoản, phiên, xác minh email, nhà cung cấp đăng nhập |
+| `social` | bạn bè, chặn, mức hiển thị, list, link chia sẻ |
+| `chat` | nhóm, tin nhắn, thành viên, bình chọn, bộ phát tin SSE |
+| `assistant` | tìm kiếm và MealMeal AI |
+| `core` | cấu hình, DB, migration, OpenRouter, ngân sách, hạn mức, nhật ký sự kiện, giới hạn tốc độ (không đặt tên `platform` vì trùng module chuẩn của Python) |
+
+Quy tắc:
+- Mỗi module có **hàm công khai** (service) và **bảng riêng**; module khác chỉ gọi hàm công khai, không `SELECT` thẳng vào bảng của module khác. Route API tách theo module (`APIRouter`).
+- Giữ mẫu "cổng + bộ điều hợp" đang dùng (`Resolver`, OpenRouter) cho mọi thứ có thể thay: đăng nhập, bộ phát tin, lưu trữ, nhà cung cấp LLM.
+- **SQLite (WAL)** cho đến khi có dấu hiệu thật (độ trễ ghi, vài trăm người dùng hoạt động mỗi ngày). Lớp dữ liệu mỗi module cô lập để chuyển Postgres chỉ sửa trong module đó. Không dùng ORM/Alembic; migration là các file SQL đánh số tự viết.
+- Frontend tổ chức theo tính năng (library, friends, chat, assistant…) thay vì gom một chỗ.
+- **Khi nào xem xét lại microservice:** tải trích xuất làm chậm API chat; cần đặt worker ở máy có IP khác (rủi ro YouTube chặn IP datacenter); cần nhiều instance. Ứng viên tách đầu tiên là **worker trích xuất** (nặng CPU và băng thông, vốn đã chạy dạng job nền).
+
+## Thứ tự làm
+0. ✅ **Tái cấu trúc, giữ nguyên hành vi:** tách `api.py` và `db.py` theo module, thêm migration đánh số; dùng bộ test hiện có làm lưới an toàn.
+1. ✅ **Quán dùng chung + `user_places` + rating cá nhân** (rating là giá trị cá nhân, không cần bạn bè).
+2. **Tài khoản mở + an toàn.** Phải xong trước khi mở đăng ký cho người ngoài; trong lúc đó chỉ admin tạo tài khoản như hiện nay.
+3. **Bạn bè + mức riêng tư.**
+4. **List + chia sẻ bằng link.**
+5. **Chat 1-1 và nhóm** (thẻ quán) + SSE.
+6. **MealMeal AI trong chat.**
+7. **Bình chọn.**
+8. **Khám phá.**
 
 ## Tiêu chí thành công
-Có bộ test **30 video** tự gán nhãn, đa dạng: có lời / chỉ nhạc nền, chữ trên màn hình, video nhiều quán, đủ 3 nền tảng. Đạt **≥90% đúng tên quán** và **≥80% đúng địa chỉ** (khớp `place_id`). Chi phí model trung bình **≤ 0,001 USD mỗi video** (chưa tính Google Places). Có báo cáo so sánh chi phí và độ chính xác giữa các model.
+**Trích xuất (giữ nguyên):** bộ test 30 video tự gán nhãn, đa dạng (có lời / chỉ nhạc nền, chữ trên màn hình, nhiều quán, đủ 3 nền tảng). Đạt ≥ 90% đúng tên quán và ≥ 80% đúng địa chỉ; chi phí model trung bình ≤ 0,001 USD mỗi video (chưa tính resolver); có báo cáo so sánh chi phí và độ chính xác giữa các model.
+
+**Dedupe quán:** trên video thật, tỉ lệ quán bị tách đôi (cùng quán, hai bản ghi) ≤ 5% và tỉ lệ gộp nhầm (hai quán khác nhau, một bản ghi) ≤ 1%; kiểm tra thủ công một mẫu 50 quán.
+
+**Chi phí và vận hành:** chi phí AI trung bình mỗi người dùng mỗi tháng nằm trong hạn mức; tài khoản mới và các nhóm chat không làm cạn `DAILY_BUDGET_USD`.
+
+**Xã hội:** theo dõi số người có ít nhất 1 người bạn, số quán đã được rating, số lần một người lưu quán từ chia sẻ/gợi ý của người khác, số nhóm chat hoạt động hàng tuần. **Ngưỡng đặt sau khi có người dùng thật**, không bịa trước.
+
+## Ngoài phạm vi (để sau)
+- Người lạ trong gợi ý và mức `công khai`; rating công khai và bảng xếp hạng toàn app.
+- Gợi ý chủ động trong chat; gợi ý theo "gu giống nhau"; thông báo đẩy.
+- GPS và bản đồ; Google Places hoặc OSM làm resolver chính thức.
+- 2FA; chuyển Postgres; nhiều instance (Redis cho bộ phát tin).
+- Ảnh/file/gọi trong chat; bình chọn giờ giấc; app di động hoặc share sheet; Instagram.
 
 ## Rủi ro
-- Tải TikTok/Facebook dễ hỏng do nền tảng đổi cấu trúc trang, chặn theo vùng hoặc đòi cookie. Cần cập nhật yt-dlp thường xuyên và luôn lưu link gốc.
-- Whisper (nhất là bản turbo) hay "bịa" chữ khi chỉ có nhạc nền, ví dụ câu "Hãy subscribe cho kênh…". Prompt cho GLM phải coi transcript là nguồn có thể sai, và chỉ tin thông tin khớp với hình hoặc metadata. Turbo cũng có thể kém large-v3 với tiếng Việt và giọng địa phương.
-- GLM-5.3-Flash được quảng bá cho coding và agent, chưa rõ đọc chữ tiếng Việt trên màn hình tốt đến đâu. Bộ test phải có video mà thông tin chỉ nằm trên chữ màn hình.
-- Bảng xếp hạng OpenRouter đo lượng dùng, không đo chất lượng. Phải chọn model dựa trên benchmark riêng.
+- Tải TikTok/Facebook dễ hỏng do nền tảng đổi cấu trúc trang, chặn theo vùng hoặc đòi cookie; cloud IP thường bị YouTube chặn. Cần cập nhật yt-dlp thường xuyên và luôn lưu link gốc.
+- Whisper (nhất là bản turbo) hay "bịa" chữ khi chỉ có nhạc nền. Prompt cho GLM phải coi transcript là nguồn có thể sai và chỉ tin thông tin khớp với hình hoặc metadata. GLM-5.3-Flash chưa rõ đọc chữ tiếng Việt trên màn hình tốt đến đâu, bộ test phải có video mà thông tin chỉ nằm trên chữ màn hình. Bảng xếp hạng OpenRouter đo lượng dùng, không đo chất lượng.
+- **Dedupe sai** làm lẫn rating giữa các quán (gộp nhầm) hoặc phân mảnh rating (tách đôi); chưa có `place_id`/toạ độ nên không có nguồn đối chiếu bên ngoài.
+- **Lạm dụng chi phí AI** khi đăng ký mở (tạo nhiều tài khoản để dùng Whisper/LLM miễn phí).
+- **Dữ liệu cá nhân:** chat chữ gửi sang nhà cung cấp AI khi gọi MealMeal AI; quyền riêng tư giữa thư viện, thẻ quán trong nhóm và mức hiển thị dễ nhầm; nghĩa vụ theo Nghị định 13/2023/NĐ-CP.
+- **Prompt injection** qua tin nhắn nhóm hoặc nội dung quán/video; **quấy rối** trong nhóm chat.
+- Chat khoá app vào **một instance** cho đến khi thay bộ phát tin.
 - Chỉ lưu metadata và kết quả trích xuất, không phát tán lại video gốc.

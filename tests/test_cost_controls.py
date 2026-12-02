@@ -1,9 +1,15 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import api, db, pipeline, users
-from app.config import get_settings
-from app.schema import Extraction, LLMExtraction, Place
+from app import api
+from app.extraction import jobs
+from app.core import budget
+from app.core import ratelimit
+from app.core import db
+from app.extraction import pipeline
+from app.accounts import users
+from app.core.config import get_settings
+from app.extraction.schema import Extraction, LLMExtraction, Place
 
 
 def _settings(monkeypatch, **env):
@@ -50,8 +56,8 @@ def test_low_confidence_still_goes_to_tier3(monkeypatch, tmp_path):
 # --- giới hạn video mới / ngày và trần chi phí ---
 @pytest.fixture
 def client(monkeypatch):
-    api._hits.clear()
-    monkeypatch.setattr(pipeline, "run", lambda jid, url: db.update_job(jid, "done", result=Extraction()))
+    ratelimit._hits.clear()
+    monkeypatch.setattr(pipeline, "run", lambda jid, url: jobs.update_job(jid, "done", result=Extraction()))
     users.create_user("nguoidung", "matkhau-123456")
     users.create_user("quantri", "matkhau-123456", is_admin=True)
     with TestClient(api.app) as c:
@@ -84,7 +90,7 @@ def test_daily_budget_blocks_new_videos(client, monkeypatch):
     _settings(monkeypatch, USER_DAILY_VIDEOS=0, DAILY_BUDGET_USD=0.01)
     _login(client, "quantri")
     assert client.post("/extract", json={"url": "https://youtu.be/m"}).status_code == 202
-    db.log_call(None, "text", "m", 1, 0.02, 100)  # vượt trần
-    assert db.spent_today() >= 0.02
+    budget.log_call(None, "text", "m", 1, 0.02, 100)  # vượt trần
+    assert budget.spent_today() >= 0.02
     assert client.post("/extract", json={"url": "https://youtu.be/n"}).status_code == 503
     assert client.post("/extract", json={"url": "https://youtu.be/m"}).status_code == 202  # cached vẫn OK

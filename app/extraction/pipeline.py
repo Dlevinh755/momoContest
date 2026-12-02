@@ -15,11 +15,18 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import logging
+
 from pydantic import ValidationError
 
-from . import db, fetch, openrouter, places, prompts, urls
-from .config import get_settings
+from ..core import openrouter, urls
+from ..core.config import get_settings
+from ..places import resolver as places
+from ..places import shared
+from . import fetch, jobs, prompts
 from .schema import Extraction, LLMExtraction
+
+log = logging.getLogger("uvicorn.error")
 
 
 def parse_llm(text: str) -> LLMExtraction:
@@ -102,7 +109,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
 
     try:
         # Tầng 1
-        db.set_stage(job_id, "metadata")
+        jobs.set_stage(job_id, "metadata")
         try:
             out.meta = fetch.fetch_metadata(url)
         except fetch.DownloadError as e:
@@ -119,13 +126,13 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
         # Cùng video (khác link, vd link rút gọn) đã xử lý xong → dùng lại, không tốn thêm call model
         key = urls.video_key(out.meta)
         if key and job_id:
-            db.set_video_key(job_id, key)
-            prev = None if force_all else db.find_done_by_video_key(key, exclude_job=job_id)
+            jobs.set_video_key(job_id, key)
+            prev = None if force_all else jobs.find_done_by_video_key(key, exclude_job=job_id)
             if prev and prev.result:
                 out.extraction = prev.result.model_copy(update={"reused_from": prev.id, "cost_usd": 0.0})
                 return out
 
-        db.set_stage(job_id, "tier1")
+        jobs.set_stage(job_id, "tier1")
         prep = spawn(_prepare_audio, url, workdir, info, cancel, s.max_video_seconds if too_long else None)
         ex1, c = _extract(out.meta, None, None, model=llm_model, job_id=job_id, tier=1)
         total += c
@@ -136,7 +143,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
         # Tầng 2 và 3: lỗi ở đây không được làm mất kết quả các tầng trước đã trả tiền.
         tier = 2
         try:
-            db.set_stage(job_id, "download")
+            jobs.set_stage(job_id, "download")
             try:
                 media, audio = prep.result()
             except fetch.DownloadError as e:
@@ -145,11 +152,11 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                 return out
             transcript = ""
             if audio:
-                db.set_stage(job_id, "asr")
+                jobs.set_stage(job_id, "asr")
                 asr = openrouter.transcribe(audio, model=asr_model, job_id=job_id)
                 total += asr.cost_usd
                 transcript = asr.text
-            db.set_stage(job_id, "tier2")
+            jobs.set_stage(job_id, "tier2")
             # Chưa có hình thì tải sẵn trong lúc tầng 2 phân tích; tầng 2 đủ tốt thì bỏ dở
             picture = None if too_long or fetch.has_video(media) else spawn(fetch.download_video, url, workdir, info, cancel)
             ex2, c = _extract(out.meta, transcript, None, model=llm_model, job_id=job_id, tier=2)
@@ -167,7 +174,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
 
             # Tầng 3
             tier = 3
-            db.set_stage(job_id, "tier3")
+            jobs.set_stage(job_id, "tier3")
             video = media if picture is None else picture.result()
             small = fetch.shrink_video(video, out.meta.get("duration"))
             ex3, c = _extract(out.meta, transcript, small, model=llm_model, job_id=job_id, tier=3)
@@ -215,17 +222,21 @@ def shutdown_queue() -> None:
 
 
 def run(job_id: str, url: str) -> None:
-    db.update_job(job_id, "running")
+    jobs.update_job(job_id, "running")
     t0 = time.monotonic()
     try:
         out = run_tiers(url, job_id=job_id)
     except Exception as e:  # noqa: BLE001 — job nền phải luôn ghi lại lỗi
-        db.update_job(job_id, "error", error=f"{type(e).__name__}: {e}"[:1000])
+        jobs.update_job(job_id, "error", error=f"{type(e).__name__}: {e}"[:1000])
         return
     ex = out.extraction
     ex.duration_s = round(time.monotonic() - t0, 1)
     if out.meta:
         ex.title, ex.platform, ex.thumbnail = out.meta.get("title"), out.meta.get("platform"), out.meta.get("thumbnail")
         if not ex.reused_from:
-            db.save_video(url, job_id, out.meta, ex)
-    db.update_job(job_id, out.status, result=ex, error=out.error)
+            jobs.save_video(url, job_id, out.meta, ex)
+    jobs.update_job(job_id, out.status, result=ex, error=out.error)
+    try:  # quán mới xuất hiện trong thư viện của những người đã lưu video này; lỗi ở đây không được làm hỏng job
+        shared.sync_job(job_id)
+    except Exception:  # noqa: BLE001
+        log.exception("Không đồng bộ được quán đã lưu của job %s", job_id)

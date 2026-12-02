@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight, ChevronDown, Clipboard, LayoutGrid, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles,
-  Trash2, UtensilsCrossed, X, House, UserRound,
+  Star, Trash2, UtensilsCrossed, X, House, UserRound,
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { Icon, Mark } from "./Logo.jsx";
 import { readInput } from "./link.js";
+import { entryForResult, pendingItems, ratingLabel, toEntries, withoutPlace, withRating } from "./places.js";
 
 const ACTIVE = new Set(["queued", "running"]);
 const FAILED = new Set(["error", "download_failed"]);
@@ -380,15 +381,69 @@ function PendingCard({ item, onRemove }) {
   );
 }
 
+/* ---------- Chấm sao: 1–5 sao + nhận xét ngắn, chỉ cho quán đã lưu ---------- */
+function Rating({ entry, onRate }) {
+  const { stars, comment } = entry;
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(comment || "");
+
+  const pick = (n) => onRate(entry, n === stars ? null : n, comment);
+  const saveComment = () => {
+    onRate(entry, stars, text.trim());
+    setEditing(false);
+  };
+
+  return (
+    <div className="mt-2.5">
+      <div className="flex items-center gap-1">
+        <div role="group" aria-label="Chấm sao" className="flex">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} onClick={() => pick(n)} aria-label={`${n} sao`} aria-pressed={n <= (stars || 0)}
+              className="-m-0.5 p-1 text-stone-300 transition active:scale-90 aria-pressed:text-amber-400 dark:text-stone-600 dark:aria-pressed:text-amber-400">
+              <Star className="size-5" fill={n <= (stars || 0) ? "currentColor" : "none"} />
+            </button>
+          ))}
+        </div>
+        {stars ? (
+          <>
+            <span className="ml-1 text-xs font-semibold text-amber-600 dark:text-amber-400">{ratingLabel(stars)}</span>
+            {!editing && (
+              <button onClick={() => { setText(comment || ""); setEditing(true); }}
+                className="ml-auto text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400">
+                {comment ? "Sửa nhận xét" : "Thêm nhận xét"}
+              </button>
+            )}
+          </>
+        ) : (
+          <span className="ml-1 text-xs text-stone-400">Chấm sao quán này</span>
+        )}
+      </div>
+      {stars && comment && !editing && <p className="mt-1 text-sm italic text-stone-600 dark:text-stone-300">“{comment}”</p>}
+      {stars && editing && (
+        <div className="mt-2 space-y-2">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={300} rows={2} autoFocus
+            placeholder="Nhận xét ngắn của bạn (tuỳ chọn)"
+            className="w-full resize-none rounded-xl border border-orange-200 bg-white p-2.5 text-sm text-stone-800 outline-none focus:border-brand-500 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100" />
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setEditing(false)} className="rounded-full px-3 py-1 text-xs font-semibold text-stone-500">Huỷ</button>
+            <button onClick={saveComment} className="rounded-full bg-brand-500 px-3 py-1 text-xs font-bold text-white hover:bg-brand-600">Lưu</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ---------- Thẻ quán ---------- */
-function PlaceCard({ entry, onRemove, reason, approx, highlight }) {
+function PlaceCard({ entry, onRemove, onUnsave, onRate, reason, approx, highlight }) {
   const { place: p, item, job } = entry;
   const [open, setOpen] = useState(false);
   const r = job.result || {};
   const where = p.resolved_address || [p.address, p.district, p.city].filter(Boolean).join(", ");
   const cat = catOf(p);
   const price = formatPrice(p);
-  const hasDetails = p.review || p.opening_hours || r.title;
+  const sources = entry.sources || [];
+  const hasDetails = p.review || p.opening_hours || r.title || sources.length > 0;
   const track = (type, data) => api.track(type, job.id, { name: p.name, place_id: p.place_id, ...data });
 
   const toggle = () => {
@@ -444,6 +499,7 @@ function PlaceCard({ entry, onRemove, reason, approx, highlight }) {
           {p.vibe_tags?.length > 0 && (
             <p className="mt-1.5 line-clamp-1 text-xs text-stone-400">{p.vibe_tags.slice(0, 4).map((t) => `#${t.replace(/\s+/g, "")}`).join(" ")}</p>
           )}
+          {onRate && entry.id != null && <Rating entry={entry} onRate={onRate} />}
         </div>
       </div>
 
@@ -458,16 +514,27 @@ function PlaceCard({ entry, onRemove, reason, approx, highlight }) {
             <div className="space-y-2 border-t border-orange-100 bg-orange-50/40 p-4 text-sm dark:border-stone-800 dark:bg-stone-900/40">
               {p.review && <p className="leading-relaxed text-stone-700 dark:text-stone-300">{p.review}</p>}
               {p.opening_hours && <p className="text-stone-500"><span className="font-medium">Giờ mở cửa:</span> {p.opening_hours}</p>}
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <a href={item.url} target="_blank" rel="noreferrer" onClick={() => track("source_opened")}
-                  className="flex min-w-0 items-center gap-1 text-stone-500 hover:text-brand-600">
-                  <span className="truncate">{r.title || "Xem video gốc"}</span>
-                  <ArrowUpRight className="size-4 shrink-0" />
-                </a>
-                <button onClick={() => onRemove(item)} title="Xoá video này (và các quán của nó) khỏi danh sách"
-                  className="flex shrink-0 items-center gap-1 text-xs text-stone-400 hover:text-rose-600">
-                  <Trash2 className="size-3.5" /> Xoá
-                </button>
+              <div className="space-y-1.5 pt-1">
+                {(sources.length ? sources : [{ item_id: item.id, url: item.url, title: r.title }]).map((s) => (
+                  <div key={s.item_id} className="flex items-center justify-between gap-3">
+                    <a href={s.url} target="_blank" rel="noreferrer" onClick={() => track("source_opened")}
+                      className="flex min-w-0 items-center gap-1 text-stone-500 hover:text-brand-600">
+                      <span className="truncate">{s.title || "Xem video gốc"}</span>
+                      <ArrowUpRight className="size-4 shrink-0" />
+                    </a>
+                    <button onClick={() => onRemove({ id: s.item_id })}
+                      title="Xoá video này (và các quán chỉ có trong video này) khỏi danh sách"
+                      className="flex shrink-0 items-center gap-1 text-xs text-stone-400 hover:text-rose-600">
+                      <Trash2 className="size-3.5" /> Xoá video
+                    </button>
+                  </div>
+                ))}
+                {onUnsave && entry.id != null && (
+                  <button onClick={() => onUnsave(entry)} title="Bỏ quán này khỏi danh sách (ẩn cả sao đã chấm)"
+                    className="flex items-center gap-1 pt-1 text-xs font-semibold text-stone-400 hover:text-rose-600">
+                    <Trash2 className="size-3.5" /> Bỏ lưu quán
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -574,7 +641,8 @@ function BottomNav({ onHome, onAsk, onAdd, onCats, onAccount, canAsk }) {
 /* ---------- App ---------- */
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = đang kiểm tra phiên, null = chưa đăng nhập
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState([]); // video đã lưu (kể cả đang xử lý)
+  const [rawPlaces, setRawPlaces] = useState([]); // quán đã lưu, đã gộp qua các video (GET /me/places)
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
@@ -596,7 +664,9 @@ export default function App() {
   }, []);
 
   const loadLibrary = useCallback(
-    () => api.library(200).then((xs) => { setItems(xs); setLoaded(true); }).catch(handleErr),
+    () => Promise.all([api.library(200), api.places()])
+      .then(([xs, ps]) => { setItems(xs); setRawPlaces(ps); setLoaded(true); })
+      .catch(handleErr),
     [handleErr],
   );
 
@@ -604,6 +674,7 @@ export default function App() {
     if (user) loadLibrary();
     else {
       setItems([]);
+      setRawPlaces([]);
       setLoaded(false);
     }
   }, [user, loadLibrary]);
@@ -655,17 +726,9 @@ export default function App() {
     return () => clearTimeout(t);
   }, [flash]);
 
-  // Gom tất cả quán từ mọi video thành một danh sách
-  const { pending, places } = useMemo(() => {
-    const pending = [];
-    const places = [];
-    for (const it of items) {
-      const ps = it.job?.result?.places || [];
-      if (ACTIVE.has(it.job?.status) || ps.length === 0) pending.push(it);
-      else ps.forEach((place, i) => places.push({ key: `${it.id}-${i}`, place, item: it, job: it.job }));
-    }
-    return { pending, places };
-  }, [items]);
+  // Quán đã lưu (một quán xuất hiện ở nhiều video chỉ là một thẻ) + video chưa ra quán
+  const places = useMemo(() => toEntries(rawPlaces), [rawPlaces]);
+  const pending = useMemo(() => pendingItems(items, ACTIVE), [items]);
 
   // Đếm theo loại quán để làm ô danh mục
   const cats = useMemo(() => {
@@ -714,18 +777,38 @@ export default function App() {
     }
   };
 
-  const entryFor = (r) => {
-    const item = items.find((it) => it.job?.id === r.job_id);
-    const place = item?.job?.result?.places?.[r.index];
-    return item && place ? { key: `s-${r.job_id}-${r.index}`, place, item, job: item.job } : null;
-  };
+  const entryFor = (r) => entryForResult(places, r.job_id, r.index);
 
+  // Xoá một video: các quán chỉ có trong video đó cũng biến mất, nên tải lại cả hai danh sách
   const remove = async (it) => {
     try {
       await api.remove(it.id);
       setItems((xs) => xs.filter((x) => x.id !== it.id));
+      await loadLibrary();
     } catch (e) {
       handleErr(e);
+    }
+  };
+
+  const unsave = async (entry) => {
+    try {
+      await api.unsavePlace(entry.id);
+      setRawPlaces((ps) => withoutPlace(ps, entry.id));
+      setToast("Đã bỏ lưu quán.");
+    } catch (e) {
+      handleErr(e);
+    }
+  };
+
+  // Cập nhật sao ngay trên giao diện, lỗi thì tải lại để về đúng trạng thái trên server
+  const rate = async (entry, stars, comment) => {
+    setRawPlaces((ps) => withRating(ps, entry.id, stars, comment));
+    try {
+      if (stars) await api.ratePlace(entry.id, stars, comment);
+      else await api.clearRating(entry.id);
+    } catch (e) {
+      handleErr(e);
+      loadLibrary();
     }
   };
 
@@ -795,7 +878,7 @@ export default function App() {
               onExample={ask}
               renderPlace={(r) => {
                 const e = entryFor(r);
-                return e && <div key={e.key} className="mb-3"><PlaceCard entry={e} onRemove={remove} reason={r.reason} approx={r.relaxed.length > 0} /></div>;
+                return e && <div key={e.key} className="mb-3"><PlaceCard entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} reason={r.reason} approx={r.relaxed.length > 0} /></div>;
               }}
             />
           )}
@@ -825,7 +908,7 @@ export default function App() {
                 <span className="text-sm font-semibold text-stone-400">{shown.length}</span>
               </h2>
               <div className="space-y-3">
-                {shown.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} highlight={flash === e.key} />)}
+                {shown.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} highlight={flash === e.key} />)}
               </div>
             </section>
           )}

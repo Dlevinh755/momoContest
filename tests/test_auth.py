@@ -1,15 +1,20 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app import api, db, pipeline, users
-from app.schema import Extraction, Place
+from app import api
+from app.extraction import jobs
+from app.core import ratelimit
+from app.core import db
+from app.extraction import pipeline
+from app.accounts import users
+from app.extraction.schema import Extraction, Place
 
 
 @pytest.fixture
 def client(monkeypatch):
-    api._hits.clear()
+    ratelimit._hits.clear()
     # Pipeline giả: không gọi mạng
-    monkeypatch.setattr(pipeline, "run", lambda jid, url: db.update_job(
+    monkeypatch.setattr(pipeline, "run", lambda jid, url: jobs.update_job(
         jid, "done", result=Extraction(places=[Place(name="Ốc Oanh", confidence=0.9)])))
     users.create_user("anh", "matkhau-an-123")
     users.create_user("binh", "matkhau-binh-123")

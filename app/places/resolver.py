@@ -15,9 +15,9 @@ import httpx
 from rapidfuzz import fuzz
 from unidecode import unidecode
 
-from . import db
-from .config import get_settings
-from .schema import Place
+from ..core import db
+from ..core.config import get_settings
+from ..extraction.schema import Place
 
 log = logging.getLogger("uvicorn.error")
 
@@ -118,11 +118,11 @@ def get_resolver(name: str) -> Resolver | None:
 
 def _search_cached(resolver: Resolver, query: str) -> list[Candidate]:
     key = f"{resolver.name}|{norm(query)}"
-    hit = db.geo_cache_get(key)
+    hit = geo_cache_get(key)
     if hit is not None:
         return [Candidate(c) for c in json.loads(hit)]
     cands = resolver.search(query)
-    db.geo_cache_put(key, json.dumps(cands, ensure_ascii=False))
+    geo_cache_put(key, json.dumps(cands, ensure_ascii=False))
     return cands
 
 
@@ -149,3 +149,14 @@ def resolve(place: Place, resolver: Resolver) -> Place:
         "place_id": best["place_id"], "resolved_name": best["name"], "resolved_address": best["address"],
         "lat": best["lat"], "lon": best["lon"], "maps_url": best.get("maps_url"), "match": best_score,
     })
+
+
+def geo_cache_get(key: str) -> str | None:
+    with db.connect() as conn:
+        row = conn.execute("SELECT result FROM geo_cache WHERE key=?", (key,)).fetchone()
+    return row["result"] if row else None
+
+
+def geo_cache_put(key: str, result: str) -> None:
+    with db._lock, db.connect() as conn:
+        conn.execute("INSERT OR REPLACE INTO geo_cache(key,result,created_at) VALUES(?,?,?)", (key, result, db.now()))

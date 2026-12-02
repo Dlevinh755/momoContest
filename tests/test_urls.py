@@ -1,6 +1,7 @@
 import pytest
 
-from app.urls import canonicalize, url_hash
+from app.core.urls import canonicalize, url_hash
+from app.core import ratelimit
 
 TT = "https://www.tiktok.com/@eatwithhoen_/video/7668255511246097684"
 
@@ -38,14 +39,16 @@ def test_canonical_form():
     ("nottiktok.com/x", False),
 ])
 def test_has_link(text, expected):
-    from app.urls import has_link
+    from app.core.urls import has_link
     assert has_link(text) is expected
 
 
 def test_search_rejects_link_without_calling_ai(monkeypatch):
     from fastapi.testclient import TestClient
-    from app import api, search, users
-    api._hits.clear()
+    from app import api
+    from app.assistant import search
+    from app.accounts import users
+    ratelimit._hits.clear()
     users.create_user("nguoidung", "matkhau-123456")
     monkeypatch.setattr(search, "search", lambda *a: pytest.fail("không được tìm"))
     with TestClient(api.app) as c:
