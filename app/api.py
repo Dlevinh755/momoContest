@@ -14,6 +14,7 @@ from starlette.background import BackgroundTask
 from .accounts import router as accounts_router
 from .accounts import users
 from .accounts.deps import logged_in
+from .admin import router as admin_router
 from .assistant import router as assistant_router
 from .core import db
 from .core.config import get_settings
@@ -70,7 +71,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="MealMeal", lifespan=lifespan)
-for _r in (accounts_router, extraction_router, places_router, assistant_router):
+for _r in (accounts_router, extraction_router, places_router, assistant_router, admin_router):
     app.include_router(_r.router)
 
 

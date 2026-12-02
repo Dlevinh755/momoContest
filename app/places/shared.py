@@ -222,3 +222,20 @@ def remove_place(user_id: int, user_place_id: int) -> bool:
         return bool(conn.execute(
             "UPDATE user_places SET deleted_at=?, updated_at=? WHERE id=? AND user_id=? AND deleted_at IS NULL",
             (now, now, user_place_id, user_id)).rowcount)
+
+
+# ---------- xoá tài khoản / xuất dữ liệu ----------
+def delete_user_places(user_id: int) -> None:
+    """Xoá hẳn quán đã lưu của user (quán dùng chung giữ lại: không chứa dữ liệu cá nhân)."""
+    with db._lock, db.connect() as conn:
+        conn.execute("DELETE FROM user_place_sources WHERE user_place_id IN "
+                     "(SELECT id FROM user_places WHERE user_id=?)", (user_id,))
+        conn.execute("DELETE FROM user_places WHERE user_id=?", (user_id,))
+
+
+def export_places(user_id: int) -> list[dict]:
+    with db.connect() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT sp.name, sp.address, sp.district, sp.city, up.stars, up.comment, up.rated_at, "
+            "up.created_at AS saved_at, up.deleted_at AS removed_at FROM user_places up "
+            "JOIN shared_places sp ON sp.id=up.shared_place_id WHERE up.user_id=? ORDER BY up.id", (user_id,))]

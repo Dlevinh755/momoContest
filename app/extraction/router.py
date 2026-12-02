@@ -3,7 +3,7 @@ import threading
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..accounts.deps import Caller, caller
+from ..accounts.deps import Caller, caller, require_ai, video_limit
 from ..core import budget
 from ..core.config import get_settings
 from ..core.events import log_event, new_videos_today
@@ -26,15 +26,17 @@ def extract(req: ExtractRequest, c: Caller = Depends(caller)) -> dict:
 def _extract(req: ExtractRequest, c: Caller) -> dict:
     # Link đang được xử lý cũng dùng chung job → không trả tiền lần hai. Phải hỏi job đang chạy TRƯỚC:
     # nếu hỏi ngược lại, job vừa xong giữa hai câu hỏi sẽ bị bỏ sót.
+    if c.user:
+        require_ai(c.user)
     active = jobs.find_active_job(req.url)
     job_id = active or jobs.find_done_job(req.url)
     cached = job_id is not None
     if not cached:
         # Video đã có kết quả thì luôn cho phép (không tốn tiền); chỉ giới hạn video mới
         s = get_settings()
-        if c.user and not c.user.is_admin and s.user_daily_videos > 0 \
-                and new_videos_today(c.user.id) >= s.user_daily_videos:
-            raise HTTPException(429, f"Bạn đã gửi {s.user_daily_videos} video mới hôm nay, thử lại ngày mai.")
+        limit = video_limit(c.user) if c.user else 0
+        if c.user and not c.user.is_admin and limit > 0 and new_videos_today(c.user.id) >= limit:
+            raise HTTPException(429, f"Bạn đã gửi {limit} video mới hôm nay, thử lại ngày mai.")
         if budget.over_budget():
             log.warning("Đã chạm trần chi phí ngày %.2f USD — tạm dừng nhận video mới", s.daily_budget_usd)
             raise HTTPException(503, "Hệ thống tạm ngưng nhận video mới hôm nay, vui lòng thử lại ngày mai.")

@@ -49,6 +49,18 @@ class Settings(BaseSettings):
     admin_username: str = ""
     admin_password: str = ""
 
+    # Đăng ký mở. Mặc định TẮT: admin bật khi sẵn sàng (lưu trong DB, ghi đè giá trị này)
+    signup_enabled: bool = False
+    signup_per_ip_per_hour: int = 5
+    app_url: str = "http://localhost:8000"  # gốc của link trong email (xác minh, đặt lại mật khẩu)
+    # Gửi email qua SMTP. Để trống SMTP_HOST thì chỉ ghi nội dung email ra log (chạy cục bộ)
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+
     db_path: str = "momo.db"
     # Railway tự đặt hai biến này khi chạy trên Railway / khi service có gắn volume
     railway_volume_mount_path: str = ""
@@ -67,6 +79,10 @@ class Settings(BaseSettings):
     user_daily_videos: int = 30
     user_daily_searches: int = 100
     tz_offset_hours: int = 7
+    # Tài khoản tự đăng ký còn mới (dưới N ngày) có hạn mức thấp hơn; chưa xác minh email thì không dùng AI
+    new_account_days: int = 7
+    new_user_daily_videos: int = 3
+    new_user_daily_searches: int = 10
 
     @model_validator(mode="after")
     def _db_inside_volume(self):

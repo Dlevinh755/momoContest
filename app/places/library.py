@@ -94,3 +94,18 @@ def active_jobs(user_id: int) -> list[dict]:
         return [dict(r) for r in conn.execute(
             "SELECT j.id, j.status, j.stage FROM user_videos v JOIN jobs j ON j.id=v.job_id "
             "WHERE v.user_id=? AND v.deleted_at IS NULL AND j.status IN ('queued','running')", (user_id,))]
+
+
+def delete_user_data(user_id: int) -> None:
+    """Xoá hẳn toàn bộ thư viện của user (quán đã lưu, rating, video, ghi chú)."""
+    shared.delete_user_places(user_id)
+    with db._lock, db.connect() as conn:
+        conn.execute("DELETE FROM user_videos WHERE user_id=?", (user_id,))
+
+
+def export_user_data(user_id: int) -> dict:
+    with db.connect() as conn:
+        videos = [dict(r) for r in conn.execute(
+            "SELECT url, note, created_at AS saved_at, deleted_at AS removed_at FROM user_videos "
+            "WHERE user_id=? ORDER BY id", (user_id,))]
+    return {"videos": videos, "places": shared.export_places(user_id)}

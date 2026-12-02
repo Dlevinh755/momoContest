@@ -54,3 +54,26 @@ def polling_user(request: Request) -> users.User:
         raise HTTPException(401, "Chưa đăng nhập")
     ratelimit.check(f"poll:{user.id}", 120)
     return user
+
+
+def admin_user(user: users.User = Depends(logged_in)) -> users.User:
+    if not user.is_admin:
+        raise HTTPException(403, "Chỉ admin")
+    return user
+
+
+def require_ai(user: users.User) -> None:
+    """Chặn tài khoản tự đăng ký chưa xác minh email khỏi các thao tác tốn tiền AI."""
+    if not user.can_use_ai:
+        raise HTTPException(403, "Hãy xác minh email trước khi lưu video hoặc tìm quán (kiểm tra hộp thư của bạn).")
+
+
+def video_limit(user: users.User) -> int:
+    """Số video MỚI tối đa mỗi ngày (0 = không giới hạn)."""
+    s = get_settings()
+    return s.new_user_daily_videos if user.is_new else s.user_daily_videos
+
+
+def search_limit(user: users.User) -> int:
+    s = get_settings()
+    return s.new_user_daily_searches if user.is_new else s.user_daily_searches

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight, ChevronDown, Clipboard, LayoutGrid, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles,
-  Star, Trash2, UtensilsCrossed, X, House, UserRound,
+  Download, ShieldCheck, Star, Trash2, UtensilsCrossed, X, House, UserRound,
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { Icon, Mark } from "./Logo.jsx";
 import { readInput } from "./link.js";
+import AdminPanel from "./Admin.jsx";
+import { readAuthLink, signupProblem, withoutAuthParams } from "./authLinks.js";
 import { entryForResult, pendingItems, ratingLabel, toEntries, withoutPlace, withRating } from "./places.js";
 
 const ACTIVE = new Set(["queued", "running"]);
@@ -122,26 +124,8 @@ function HeaderArt({ bowlAt = "bottom", dots = true }) {
 const field =
   "w-full rounded-2xl border border-orange-100 bg-orange-50/60 px-4 py-3.5 outline-none transition focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15 dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
 
-/* ---------- Đăng nhập ---------- */
-function LoginForm({ onLogin }) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      onLogin(await api.login(username.trim(), password));
-    } catch (err) {
-      setError(err.status === 429 ? "Thử quá nhiều lần, đợi 1 phút." : err.status === 401 ? "Sai tên đăng nhập hoặc mật khẩu." : err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
+/* ---------- Khung chung của các màn hình đăng nhập ---------- */
+function AuthShell({ children, footer }) {
   return (
     <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-[#ff9440] via-[#ff8a3d] to-[#ffb066]">
       <HeaderArt />
@@ -158,22 +142,146 @@ function LoginForm({ onLogin }) {
           <h1 className="mt-2 text-5xl font-extrabold leading-none tracking-tight drop-shadow-sm">MealMeal</h1>
           <p className="mt-2 text-lg font-semibold text-white/90">Hôm nay ăn gì?</p>
         </div>
-        <form onSubmit={submit} className="space-y-3 rounded-[2rem] bg-white p-6 shadow-2xl shadow-orange-900/20 dark:bg-stone-950">
-          <input className={field} placeholder="Tên đăng nhập" autoFocus autoComplete="username"
-            value={username} onChange={(e) => setUsername(e.target.value)} />
-          <input className={field} placeholder="Mật khẩu" type="password" autoComplete="current-password"
-            value={password} onChange={(e) => setPassword(e.target.value)} />
-          {error && <p role="alert" className="text-sm font-medium text-rose-600">{error}</p>}
-          <button
-            disabled={!username.trim() || !password || busy}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3.5 text-base font-bold text-white shadow-lg shadow-brand-500/30 transition hover:bg-brand-600 disabled:opacity-40 disabled:shadow-none"
-          >
-            {busy && <Loader2 className="size-4 animate-spin" />} Đăng nhập
-          </button>
-        </form>
-        <p className="mt-4 text-center text-sm text-white/85">Chưa có tài khoản? Nhờ quản trị viên cấp cho bạn.</p>
+        {children}
+        {footer && <p className="mt-4 text-center text-sm text-white/85">{footer}</p>}
       </div>
     </div>
+  );
+}
+
+const authBtn =
+  "flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3.5 text-base font-bold text-white shadow-lg shadow-brand-500/30 transition hover:bg-brand-600 disabled:opacity-40 disabled:shadow-none";
+const linkBtn = "font-semibold text-brand-600 hover:underline dark:text-brand-400";
+
+/* ---------- Đăng nhập / đăng ký / quên mật khẩu ---------- */
+function LoginForm({ onLogin, notice }) {
+  const [mode, setMode] = useState("login"); // login | signup | forgot
+  const [signupOpen, setSignupOpen] = useState(false);
+  const [f, setF] = useState({ username: "", password: "", email: "", accept: false });
+  const [error, setError] = useState("");
+  const [info, setInfo] = useState(notice || "");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.signupStatus().then((r) => setSignupOpen(!!r.open)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (notice) setInfo(notice);
+  }, [notice]);
+
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+  const go = (m) => { setMode(m); setError(""); setInfo(""); };
+
+  const ready =
+    mode === "login" ? f.username.trim() && f.password : mode === "signup" ? f.email.trim() && f.username.trim() && f.password : f.email.trim();
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError("");
+    setInfo("");
+    if (mode === "signup") {
+      const problem = signupProblem(f);
+      if (problem) return setError(problem);
+    }
+    setBusy(true);
+    try {
+      if (mode === "login") onLogin(await api.login(f.username.trim(), f.password));
+      else if (mode === "signup")
+        onLogin(await api.signup({ email: f.email.trim(), username: f.username.trim(), password: f.password, accept_terms: true }));
+      else {
+        await api.forgotPassword(f.email.trim());
+        setInfo("Nếu email này có tài khoản, chúng tôi vừa gửi link đặt lại mật khẩu (hiệu lực 1 giờ).");
+      }
+    } catch (err) {
+      setError(err.status === 429 ? "Thử quá nhiều lần, hãy đợi một lúc." : err.status === 401 ? "Sai tên đăng nhập hoặc mật khẩu." : err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AuthShell
+      footer={
+        mode === "login" ? (
+          signupOpen ? (
+            <>Chưa có tài khoản? <button onClick={() => go("signup")} className="font-bold underline">Đăng ký</button></>
+          ) : "Chưa có tài khoản? Nhờ quản trị viên cấp cho bạn."
+        ) : (
+          <button onClick={() => go("login")} className="font-bold underline">← Quay lại đăng nhập</button>
+        )
+      }
+    >
+      <form onSubmit={submit} className="space-y-3 rounded-[2rem] bg-white p-6 shadow-2xl shadow-orange-900/20 dark:bg-stone-950">
+        {mode === "signup" && <p className="text-center text-sm font-bold">Tạo tài khoản</p>}
+        {mode === "forgot" && <p className="text-center text-sm font-bold">Quên mật khẩu</p>}
+        {(mode === "signup" || mode === "forgot") && (
+          <input className={field} placeholder="Email" type="email" autoComplete="email" autoFocus
+            value={f.email} onChange={set("email")} />
+        )}
+        {mode !== "forgot" && (
+          <input className={field} placeholder={mode === "login" ? "Tên đăng nhập hoặc email" : "Username (để bạn bè tìm thấy bạn)"}
+            autoFocus={mode === "login"} autoComplete="username" value={f.username} onChange={set("username")} />
+        )}
+        {mode !== "forgot" && (
+          <input className={field} placeholder={mode === "signup" ? "Mật khẩu (tối thiểu 8 ký tự)" : "Mật khẩu"} type="password"
+            autoComplete={mode === "signup" ? "new-password" : "current-password"} value={f.password} onChange={set("password")} />
+        )}
+        {mode === "signup" && (
+          <label className="flex items-start gap-2 text-xs text-stone-600 dark:text-stone-300">
+            <input type="checkbox" className="mt-0.5" checked={f.accept} onChange={set("accept")} />
+            <span>
+              Tôi đồng ý với <a href="/terms.html" target="_blank" rel="noreferrer" className={linkBtn}>Điều khoản sử dụng</a> và{" "}
+              <a href="/privacy.html" target="_blank" rel="noreferrer" className={linkBtn}>Chính sách quyền riêng tư</a>.
+            </span>
+          </label>
+        )}
+        {info && <p role="status" className="text-sm font-medium text-emerald-700 dark:text-emerald-400">{info}</p>}
+        {error && <p role="alert" className="text-sm font-medium text-rose-600">{error}</p>}
+        <button disabled={!ready || busy} className={authBtn}>
+          {busy && <Loader2 className="size-4 animate-spin" />}
+          {mode === "login" ? "Đăng nhập" : mode === "signup" ? "Đăng ký" : "Gửi link đặt lại mật khẩu"}
+        </button>
+        {mode === "login" && (
+          <p className="text-center text-xs"><button type="button" onClick={() => go("forgot")} className={linkBtn}>Quên mật khẩu?</button></p>
+        )}
+      </form>
+    </AuthShell>
+  );
+}
+
+/* ---------- Đặt mật khẩu mới (từ link trong email) ---------- */
+function ResetForm({ token, onDone }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (password.length < 8) return setError("Mật khẩu tối thiểu 8 ký tự.");
+    setBusy(true);
+    setError("");
+    try {
+      await api.resetPassword(token, password);
+      onDone(true);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AuthShell footer={<button onClick={() => onDone(false)} className="font-bold underline">Về trang đăng nhập</button>}>
+      <form onSubmit={submit} className="space-y-3 rounded-[2rem] bg-white p-6 shadow-2xl shadow-orange-900/20 dark:bg-stone-950">
+        <p className="text-center text-sm font-bold">Đặt mật khẩu mới</p>
+        <input className={field} placeholder="Mật khẩu mới (tối thiểu 8 ký tự)" type="password" autoComplete="new-password" autoFocus
+          value={password} onChange={(e) => setPassword(e.target.value)} />
+        {error && <p role="alert" className="text-sm font-medium text-rose-600">{error}</p>}
+        <button disabled={!password || busy} className={authBtn}>
+          {busy && <Loader2 className="size-4 animate-spin" />} Đổi mật khẩu
+        </button>
+      </form>
+    </AuthShell>
   );
 }
 
@@ -605,7 +713,7 @@ function Sheet({ open, onClose, title, children }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-stone-900/45 backdrop-blur-[2px]" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
-        className="sheet-in mx-auto w-full max-w-xl rounded-t-[2rem] bg-white p-5 pb-8 shadow-2xl dark:bg-stone-950">
+        className="sheet-in mx-auto max-h-[90vh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-[2rem] bg-white p-5 pb-8 shadow-2xl dark:bg-stone-950">
         <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-stone-200 dark:bg-stone-700" />
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-extrabold">{title}</h2>
@@ -638,6 +746,109 @@ function BottomNav({ onHome, onAsk, onAdd, onCats, onAccount, canAsk }) {
   );
 }
 
+/* ---------- Nhắc xác minh email (tài khoản tự đăng ký chưa xác minh không dùng được AI) ---------- */
+function VerifyBanner({ email, onToast }) {
+  const [busy, setBusy] = useState(false);
+  const resend = async () => {
+    setBusy(true);
+    try {
+      await api.resendVerification();
+      onToast("Đã gửi lại email xác minh.");
+    } catch (e) {
+      onToast(e.status === 429 ? "Bạn đã yêu cầu quá nhiều lần, thử lại sau." : e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div role="status" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+      <p className="font-bold">Hãy xác minh email để bắt đầu lưu quán</p>
+      <p className="mt-0.5">Chúng tôi đã gửi link tới <b>{email}</b>. Bạn xem thư viện được, nhưng chưa lưu video hay tìm quán được.</p>
+      <button onClick={resend} disabled={busy} className="mt-2 font-bold text-amber-800 underline disabled:opacity-50 dark:text-amber-300">
+        {busy ? "Đang gửi…" : "Gửi lại email"}
+      </button>
+    </div>
+  );
+}
+
+/* ---------- Tài khoản: thông tin, tải dữ liệu, xoá tài khoản ---------- */
+function AccountSheet({ user, name, videos, onLogout, onAdmin, onDeleted, onError }) {
+  const [confirming, setConfirming] = useState(false);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const remove = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.deleteAccount(password);
+      onDeleted();
+    } catch (err) {
+      onError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <div className="grid size-12 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-rose-500 text-lg font-bold uppercase text-white">{name.slice(0, 1)}</div>
+        <div className="min-w-0">
+          <p className="truncate font-bold">{name}</p>
+          <p className="truncate text-sm text-stone-500">
+            @{user.username}{user.email ? ` · ${user.email}${user.email_verified ? " ✓" : ""}` : ""}
+          </p>
+          <p className="text-sm text-stone-500">{videos} video đã lưu</p>
+        </div>
+      </div>
+
+      {user.is_admin && (
+        <button onClick={onAdmin}
+          className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3 font-bold text-white hover:bg-brand-600">
+          <ShieldCheck className="size-4" /> Quản trị
+        </button>
+      )}
+      <a href="/me/export" download
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-stone-100 py-3 font-bold text-stone-700 hover:bg-orange-50 dark:bg-stone-800 dark:text-stone-200">
+        <Download className="size-4" /> Tải dữ liệu của tôi
+      </a>
+      <button onClick={onLogout}
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-stone-100 py-3 font-bold text-stone-700 hover:bg-rose-50 hover:text-rose-600 dark:bg-stone-800 dark:text-stone-200">
+        <LogOut className="size-4" /> Đăng xuất
+      </button>
+
+      <div className="mt-6 border-t border-orange-100 pt-4 dark:border-stone-800">
+        {!confirming ? (
+          <button onClick={() => setConfirming(true)} className="text-sm font-semibold text-stone-400 hover:text-rose-600">
+            Xoá tài khoản…
+          </button>
+        ) : (
+          <form onSubmit={remove} className="space-y-2">
+            <p className="text-sm text-stone-600 dark:text-stone-300">
+              Việc này xoá vĩnh viễn tài khoản, video, quán đã lưu, sao và nhận xét của bạn. Không thể hoàn tác. Nhập mật khẩu để xác nhận.
+            </p>
+            <input className={field} type="password" placeholder="Mật khẩu" autoComplete="current-password" autoFocus
+              value={password} onChange={(e) => setPassword(e.target.value)} />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => { setConfirming(false); setPassword(""); }}
+                className="flex-1 rounded-full bg-stone-100 py-2.5 text-sm font-bold text-stone-600 dark:bg-stone-800">Huỷ</button>
+              <button disabled={!password || busy}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-rose-600 py-2.5 text-sm font-bold text-white disabled:opacity-40">
+                {busy && <Loader2 className="size-4 animate-spin" />} Xoá vĩnh viễn
+              </button>
+            </div>
+          </form>
+        )}
+        <p className="mt-4 text-xs text-stone-400">
+          <a href="/terms.html" target="_blank" rel="noreferrer" className="hover:underline">Điều khoản</a> ·{" "}
+          <a href="/privacy.html" target="_blank" rel="noreferrer" className="hover:underline">Chính sách quyền riêng tư</a>
+        </p>
+      </div>
+    </>
+  );
+}
+
 /* ---------- App ---------- */
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = đang kiểm tra phiên, null = chưa đăng nhập
@@ -648,7 +859,9 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [convo, setConvo] = useState(null); // {q, loading, results, relaxed, error}
   const [filter, setFilter] = useState(null); // nhãn loại quán đang lọc, null = tất cả
-  const [sheet, setSheet] = useState(null); // "add" | "account" | null
+  const [sheet, setSheet] = useState(null); // "add" | "account" | "admin" | null
+  const [authLink, setAuthLink] = useState(() => readAuthLink(window.location.search)); // link trong email
+  const [notice, setNotice] = useState(""); // thông báo hiện ở màn hình đăng nhập
   const [flash, setFlash] = useState(null); // key thẻ vừa được chọn từ dải "Mới lưu"
   const askRef = useRef(null);
   const tilesRef = useRef(null);
@@ -662,6 +875,24 @@ export default function App() {
   useEffect(() => {
     api.me().then(setUser).catch(() => setUser(null));
   }, []);
+
+  // Bấm link xác minh trong email: xác minh rồi bỏ token khỏi thanh địa chỉ. Link đặt lại mật khẩu thì hiện form (bên dưới).
+  useEffect(() => {
+    if (!authLink) return;
+    window.history.replaceState(null, "", withoutAuthParams(window.location.pathname, window.location.search));
+    if (authLink.kind !== "verify") return;
+    setAuthLink(null);
+    api.verify(authLink.token)
+      .then(() => {
+        setNotice("Đã xác minh email. Hãy đăng nhập để bắt đầu lưu quán.");
+        setToast("Đã xác minh email. Cảm ơn bạn!");
+        return api.me().then(setUser).catch(() => {});
+      })
+      .catch((e) => {
+        setNotice(e.message);
+        setToast(e.message);
+      });
+  }, [authLink]);
 
   const loadLibrary = useCallback(
     () => Promise.all([api.library(200), api.places()])
@@ -833,7 +1064,19 @@ export default function App() {
       </div>
     );
 
-  if (!user) return <LoginForm onLogin={setUser} />;
+  if (authLink?.kind === "reset")
+    return (
+      <ResetForm
+        token={authLink.token}
+        onDone={(changed) => {
+          setAuthLink(null);
+          setNotice(changed ? "Đã đặt mật khẩu mới. Hãy đăng nhập lại." : "");
+          setUser(null);
+        }}
+      />
+    );
+
+  if (!user) return <LoginForm onLogin={(u) => { setNotice(""); setUser(u); }} notice={notice} />;
 
   const empty = loaded && items.length === 0;
   const name = user.display_name || user.username;
@@ -871,6 +1114,8 @@ export default function App() {
       {/* Tờ trắng bo góc đè lên phần đầu */}
       <main ref={sheetTopRef} className="relative -mt-8 min-h-[60vh] rounded-t-[2rem] bg-white px-5 pb-36 pt-6 dark:bg-stone-950">
         <div className="space-y-6">
+          {user.source === "signup" && !user.email_verified && <VerifyBanner email={user.email} onToast={setToast} />}
+
           {convo && (
             <Answer
               convo={convo}
@@ -942,18 +1187,26 @@ export default function App() {
       </Sheet>
 
       <Sheet open={sheet === "account"} onClose={() => setSheet(null)} title="Tài khoản">
-        <div className="flex items-center gap-3">
-          <div className="grid size-12 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-rose-500 text-lg font-bold uppercase text-white">{name.slice(0, 1)}</div>
-          <div>
-            <p className="font-bold">{name}</p>
-            <p className="text-sm text-stone-500">{items.length} video đã lưu</p>
-          </div>
-        </div>
-        <button onClick={logout}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-stone-100 py-3 font-bold text-stone-700 hover:bg-rose-50 hover:text-rose-600 dark:bg-stone-800 dark:text-stone-200">
-          <LogOut className="size-4" /> Đăng xuất
-        </button>
+        <AccountSheet
+          user={user}
+          name={name}
+          videos={items.length}
+          onLogout={logout}
+          onAdmin={() => setSheet("admin")}
+          onError={handleErr}
+          onDeleted={() => {
+            setSheet(null);
+            setNotice("Tài khoản của bạn đã được xoá cùng toàn bộ dữ liệu.");
+            setUser(null);
+          }}
+        />
       </Sheet>
+
+      {user.is_admin && (
+        <Sheet open={sheet === "admin"} onClose={() => setSheet(null)} title="Quản trị">
+          {sheet === "admin" && <AdminPanel meId={user.id} onToast={setToast} />}
+        </Sheet>
+      )}
 
       {toast && (
         <div role="status" className="fixed inset-x-4 bottom-28 z-[60] mx-auto w-fit max-w-md rounded-2xl bg-stone-900 px-4 py-2.5 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-stone-900">

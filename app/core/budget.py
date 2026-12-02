@@ -32,3 +32,20 @@ def spent_today() -> float:
 def over_budget() -> bool:
     b = get_settings().daily_budget_usd
     return b > 0 and spent_today() >= b
+
+
+def spend_summary(days: int = 7) -> dict:
+    """Số liệu chi phí gọi model cho màn hình admin: hôm nay, theo ngày, theo loại, tổng."""
+    s = get_settings()
+    mod = f"{s.tz_offset_hours:+d} hours"
+    since = (datetime.fromisoformat(day_start_utc()) - timedelta(days=days - 1)).isoformat()
+    with db.connect() as conn:
+        daily = [dict(r) for r in conn.execute(
+            "SELECT date(created_at, ?) AS day, ROUND(COALESCE(SUM(cost_usd),0), 6) AS cost, COUNT(*) AS calls "
+            "FROM calls WHERE created_at >= ? GROUP BY day ORDER BY day DESC", (mod, since))]
+        by_kind = [dict(r) for r in conn.execute(
+            "SELECT kind, ROUND(COALESCE(SUM(cost_usd),0), 6) AS cost, COUNT(*) AS calls "
+            "FROM calls WHERE created_at >= ? GROUP BY kind ORDER BY cost DESC", (since,))]
+        total = conn.execute("SELECT COALESCE(SUM(cost_usd),0) FROM calls").fetchone()[0]
+    return {"today": round(spent_today(), 6), "daily_cap": s.daily_budget_usd, "total": round(float(total), 6),
+            "days": days, "daily": daily, "by_kind": by_kind}

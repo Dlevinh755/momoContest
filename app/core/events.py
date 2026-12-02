@@ -33,3 +33,14 @@ def new_videos_today(user_id: int) -> int:
             "SELECT COUNT(*) FROM user_events WHERE user_id=? AND type='video_submitted' "
             "AND created_at >= ? AND json_extract(data, '$.cached') = 0",
             (user_id, day_start_utc())).fetchone()[0]
+
+
+def delete_user_events(user_id: int) -> None:
+    with db._lock, db.connect() as conn:
+        conn.execute("DELETE FROM user_events WHERE user_id=?", (user_id,))
+
+
+def export_events(user_id: int) -> list[dict]:
+    with db.connect() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT type, job_id, data, created_at FROM user_events WHERE user_id=? ORDER BY id", (user_id,))]
