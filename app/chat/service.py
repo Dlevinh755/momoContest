@@ -306,6 +306,109 @@ def send_text(user_id: int, conv_id: int, text: str) -> dict:
     return _publish_message(mid)
 
 
+def send_assistant_reply(user_id: int, conv_id: int, text: str) -> dict:
+    """Persist a MealMeal reply as a public bot message after the caller has authorized the request."""
+    with db._lock, db.connect() as conn:
+        _require_member(conn, conv_id, user_id)
+        mid = _insert(conn, conv_id, None, "system", text[:MAX_TEXT])
+    return _publish_message(mid)
+
+
+def create_poll(user_id: int, conv_id: int, question: str, options: list[int]) -> dict:
+    question = (question or "").strip()[:160]
+    ids = list(dict.fromkeys(options))
+    if not question or not 2 <= len(ids) <= 10:
+        raise ChatError(400, "Bình chọn cần câu hỏi và từ 2 đến 10 quán.")
+    with db._lock, db.connect() as conn:
+        conv, _ = _require_member(conn, conv_id, user_id)
+        if conv["kind"] != "group":
+            raise ChatError(400, "Bình chọn chỉ dùng trong nhóm.")
+        rows = conn.execute(
+            "SELECT m.id,m.payload FROM messages m WHERE m.conversation_id=? AND m.kind='place' AND m.deleted_at IS NULL",
+            (conv_id,)).fetchall()
+        by_ref = {}
+        for row in rows:
+            payload = json.loads(row["payload"] or "{}")
+            by_ref[payload.get("card", {}).get("ref")] = payload.get("card")
+        cards = [by_ref.get(i) for i in ids]
+        if any(not c for c in cards):
+            raise ChatError(400, "Chỉ chọn quán đã gửi vào nhóm.")
+        pid = conn.execute("INSERT INTO polls(conversation_id,created_by,question,options,created_at) VALUES(?,?,?,?,?)",
+                           (conv_id, user_id, question, json.dumps(cards, ensure_ascii=False), db.now())).lastrowid
+        mid = _system(conn, conv_id, f"{_name_of(user_id)} đã tạo bình chọn: {question}")
+    _publish_message(mid)
+    _notify(conv_id)
+    return get_poll(user_id, conv_id, pid)
+
+
+def _poll_dict(conn: sqlite3.Connection, poll: sqlite3.Row, user_id: int) -> dict:
+    votes = conn.execute("SELECT v.option_index,v.user_id,u.username,u.display_name FROM poll_votes v JOIN users u ON u.id=v.user_id WHERE v.poll_id=? ORDER BY v.created_at",
+                         (poll["id"],)).fetchall()
+    return {"id": poll["id"], "conversation_id": poll["conversation_id"], "created_by": poll["created_by"],
+            "question": poll["question"], "options": json.loads(poll["options"]), "status": poll["status"],
+            "created_at": poll["created_at"], "closed_at": poll["closed_at"],
+            "votes": [{"option_index": v["option_index"], "user": {"id": v["user_id"], "username": v["username"], "display_name": v["display_name"]}} for v in votes],
+            "my_vote": next((v["option_index"] for v in votes if v["user_id"] == user_id), None)}
+
+
+def list_polls(user_id: int, conv_id: int) -> list[dict]:
+    with db.connect() as conn:
+        _require_member(conn, conv_id, user_id)
+        rows = conn.execute("SELECT * FROM polls WHERE conversation_id=? ORDER BY id DESC", (conv_id,)).fetchall()
+        return [_poll_dict(conn, r, user_id) for r in rows]
+
+
+def get_poll(user_id: int, conv_id: int, poll_id: int) -> dict:
+    with db.connect() as conn:
+        _require_member(conn, conv_id, user_id)
+        row = conn.execute("SELECT * FROM polls WHERE id=? AND conversation_id=?", (poll_id, conv_id)).fetchone()
+        if not row:
+            raise ChatError(404, "Không tìm thấy bình chọn")
+        return _poll_dict(conn, row, user_id)
+
+
+def vote_poll(user_id: int, conv_id: int, poll_id: int, option_index: int) -> dict:
+    with db._lock, db.connect() as conn:
+        _require_member(conn, conv_id, user_id)
+        poll = conn.execute("SELECT * FROM polls WHERE id=? AND conversation_id=?", (poll_id, conv_id)).fetchone()
+        if not poll:
+            raise ChatError(404, "Không tìm thấy bình chọn")
+        if poll["status"] != "open":
+            raise ChatError(409, "Bình chọn đã đóng.")
+        if not 0 <= option_index < len(json.loads(poll["options"])):
+            raise ChatError(400, "Lựa chọn không hợp lệ.")
+        conn.execute("INSERT INTO poll_votes(poll_id,user_id,option_index,created_at) VALUES(?,?,?,?) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_index=excluded.option_index,created_at=excluded.created_at",
+                     (poll_id, user_id, option_index, db.now()))
+    _notify(conv_id)
+    return get_poll(user_id, conv_id, poll_id)
+
+
+def close_poll(user_id: int, conv_id: int, poll_id: int) -> dict:
+    with db._lock, db.connect() as conn:
+        _, me = _require_member(conn, conv_id, user_id)
+        poll = conn.execute("SELECT * FROM polls WHERE id=? AND conversation_id=?", (poll_id, conv_id)).fetchone()
+        if not poll:
+            raise ChatError(404, "Không tìm thấy bình chọn")
+        if poll["created_by"] != user_id and me["role"] != "owner":
+            raise ChatError(403, "Chỉ người tạo hoặc chủ nhóm được đóng bình chọn.")
+        if poll["status"] == "open":
+            conn.execute("UPDATE polls SET status='closed',closed_at=? WHERE id=?", (db.now(), poll_id))
+            totals = conn.execute("SELECT option_index,COUNT(*) n FROM poll_votes WHERE poll_id=? GROUP BY option_index", (poll_id,)).fetchall()
+            options = json.loads(poll["options"])
+            counts = {r["option_index"]: r["n"] for r in totals}
+            max_votes = max(counts.values(), default=0)
+            leaders = [o.get("place", {}).get("name", "Quán") for i, o in enumerate(options) if counts.get(i, 0) == max_votes and max_votes]
+            result = ("Chưa có phiếu." if not max_votes else
+                      (f"Hoà giữa {' và '.join(leaders)} ({max_votes} phiếu). Nhóm cùng quyết nhé." if len(leaders) > 1 else
+                       f"{leaders[0]} được chọn nhiều nhất ({max_votes} phiếu)."))
+            breakdown = " · ".join(f"{o.get('place', {}).get('name', 'Quán')}: {counts.get(i, 0)}" for i, o in enumerate(options))
+            mid = _system(conn, conv_id, f"Bình chọn đã đóng. {result} {breakdown}")
+        else:
+            mid = None
+    if mid: _publish_message(mid)
+    return get_poll(user_id, conv_id, poll_id)
+
+
 def send_place(user_id: int, conv_id: int, user_place_id: int, with_rating: bool = False) -> dict:
     snap = shared.chat_snapshot(user_id, user_place_id, with_rating)
     if not snap:
@@ -580,6 +683,15 @@ def delete_user_data(user_id: int, delete_messages: bool = False) -> None:
         if delete_messages:
             conn.execute("UPDATE messages SET body=NULL, payload=NULL, deleted_at=? WHERE sender_id=? AND kind<>'system' "
                          "AND deleted_at IS NULL", (db.now(), DELETED_USER))
+        conn.execute("DELETE FROM poll_votes WHERE user_id=?", (user_id,))
+        for poll in conn.execute("SELECT id,conversation_id FROM polls WHERE created_by=?", (user_id,)).fetchall():
+            successor = conn.execute("SELECT user_id FROM conversation_members WHERE conversation_id=? ORDER BY role='owner' DESC,joined_at LIMIT 1",
+                                     (poll["conversation_id"],)).fetchone()
+            if successor:
+                conn.execute("UPDATE polls SET created_by=? WHERE id=?", (successor["user_id"], poll["id"]))
+            else:
+                conn.execute("DELETE FROM poll_votes WHERE poll_id=?", (poll["id"],))
+                conn.execute("DELETE FROM polls WHERE id=?", (poll["id"],))
         conn.execute("DELETE FROM message_reports WHERE reporter_id=? OR reported_id=?", (user_id, user_id))
     for m in mine:
         _notify(m["conversation_id"])
@@ -592,8 +704,14 @@ def export_data(user_id: int) -> dict:
             "ON m.conversation_id=c.id WHERE m.user_id=? AND c.deleted_at IS NULL", (user_id,)).fetchall()
         sent = conn.execute("SELECT conversation_id, kind, body, payload, created_at FROM messages WHERE sender_id=? "
                             "AND deleted_at IS NULL AND kind<>'system' ORDER BY id", (user_id,)).fetchall()
+        polls = conn.execute("SELECT p.id,p.conversation_id,p.question,p.options,p.status,p.created_at,p.closed_at,v.option_index "
+                             "FROM polls p LEFT JOIN poll_votes v ON v.poll_id=p.id AND v.user_id=? "
+                             "WHERE p.created_by=? OR v.user_id IS NOT NULL ORDER BY p.id", (user_id, user_id)).fetchall()
     return {"conversations": [{"id": c["id"], "kind": c["kind"], "name": c["name"], "joined_at": c["joined_at"]}
                               for c in convs],
             "messages_sent": [{"conversation_id": m["conversation_id"], "kind": m["kind"], "text": m["body"],
                                "place": json.loads(m["payload"])["card"]["place"]["name"] if m["payload"] else None,
-                               "created_at": m["created_at"]} for m in sent]}
+                               "created_at": m["created_at"]} for m in sent],
+            "polls": [{"id": p["id"], "conversation_id": p["conversation_id"], "question": p["question"],
+                       "options": json.loads(p["options"]), "status": p["status"], "my_vote": p["option_index"],
+                       "created_at": p["created_at"], "closed_at": p["closed_at"]} for p in polls]}

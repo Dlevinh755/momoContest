@@ -17,11 +17,14 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ValidationError
 
+from ..accounts import users
 from ..core import db, openrouter
 from ..core.config import get_settings
 from ..extraction import jobs
 from ..extraction.schema import Job, Place
 from ..places import library
+from ..places import shared
+from ..social import service as social
 from ..places.resolver import norm
 
 log = logging.getLogger("uvicorn.error")
@@ -332,6 +335,53 @@ def search(user_id: int, q: str, limit: int = 10) -> dict:
         })
     return {"query": query.model_dump(exclude_none=True), "relaxed": relaxed_labels if extra else [],
             "reranked": reranked, "total": len(lib), "results": results}
+
+
+def discover(user_id: int, city: str | None = None, district: str | None = None, limit: int = 30) -> list[dict]:
+    """Friend-only discovery. Return an allowlisted public projection and an explicit recommendation reason."""
+    friends = social.friend_ids(user_id)
+    if not friends:
+        return []
+    with db.connect() as conn:
+        saved = {r[0] for r in conn.execute("SELECT shared_place_id FROM user_places WHERE user_id=? AND deleted_at IS NULL", (user_id,))}
+        private = social.private_by_default(friends)
+        rows = conn.execute(
+            f"SELECT up.user_id,up.shared_place_id,up.stars,up.visibility,up.created_at,sp.address "
+            f"FROM user_places up JOIN shared_places sp ON sp.id=up.shared_place_id "
+            f"WHERE up.user_id IN ({','.join('?' * len(friends))}) AND up.deleted_at IS NULL AND COALESCE(sp.address,'')<>''",
+            friends).fetchall()
+    visible = [r for r in rows if r["shared_place_id"] not in saved and
+               (r["visibility"] or ("private" if r["user_id"] in private else "friends")) in ("friends", "link")]
+    profiles = users.public_profiles(friends)
+    by_user: dict[int, list[dict]] = {}
+    for uid in friends:
+        by_user[uid] = shared.list_places(uid, with_friends=False)
+    candidates = []
+    seen = set()
+    for r in visible:
+        sid = r["shared_place_id"]
+        if sid in seen: continue
+        seen.add(sid)
+        same_place = [x for x in visible if x["shared_place_id"] == sid]
+        rated = [x for x in same_place if x["stars"]]
+        reason_row = max(rated, key=lambda x: x["stars"]) if rated else max(same_place, key=lambda x: x["created_at"])
+        owner = reason_row["user_id"]
+        entry = next((p for p in by_user[owner] if p["shared_place_id"] == sid), None)
+        if not entry: continue
+        place = entry["place"]
+        area = " ".join(str(place.get(k) or "") for k in ("city", "district", "address"))
+        if city and norm(city) not in norm(area): continue
+        if district and not district_matches(district, area): continue
+        profile = profiles.get(owner, {})
+        top_rating = reason_row["stars"]
+        reason = f"{profile.get('display_name') or profile.get('username')} chấm {top_rating} sao" if top_rating else f"{profile.get('display_name') or profile.get('username')} mới lưu quán này"
+        safe = {k: place.get(k) for k in ("name","address","district","city","dishes","price_range","price_min","price_max","category","vibe_tags","review","opening_hours","maps_url","resolved_name","resolved_address","lat","lon")}
+        candidates.append({"shared_place_id": sid, "place": safe, "reason": reason,
+                           "friend": {"id": owner, "username": profile.get("username"), "display_name": profile.get("display_name")},
+                           "stars": top_rating, "saved_at": r["created_at"], "source": entry["sources"][0].get("url") if entry["sources"] else None,
+                           "_score": (top_rating or 0) * 10 + max(0, 30 - int((__import__('datetime').datetime.now() - __import__('datetime').datetime.fromisoformat(reason_row["created_at"].replace('Z','+00:00')).replace(tzinfo=None)).total_seconds() / 86400)) / 30})
+    candidates.sort(key=lambda x: (x["_score"], x["saved_at"]), reverse=True)
+    return [{k:v for k,v in x.items() if k != "_score"} for x in candidates[:min(max(limit,1),50)]]
 
 
 # ---------- bổ sung trường cho video cũ ----------

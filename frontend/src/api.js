@@ -89,6 +89,11 @@ export const api = {
     const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null)).toString();
     return request(`/me/chats/${id}/messages${q ? `?${q}` : ""}`);
   },
+  polls: (id) => request(`/me/chats/${id}/polls`),
+  createPoll: (id, question, place_ids) => request(`/me/chats/${id}/polls`, { method: "POST", body: body({ question, place_ids }) }),
+  votePoll: (id, pollId, option_index) => request(`/me/chats/${id}/polls/${pollId}/vote`, { method: "PUT", body: body({ option_index }) }),
+  closePoll: (id, pollId) => request(`/me/chats/${id}/polls/${pollId}/close`, { method: "POST" }),
+  discover: (city, district) => request("/me/discover", { method: "POST", body: body({ city: city || null, district: district || null }) }),
   sendText: (id, text) => request(`/me/chats/${id}/messages`, { method: "POST", body: body({ text }) }),
   sendPlace: (id, placeId, withRating) =>
     request(`/me/chats/${id}/messages`, { method: "POST", body: body({ place_id: placeId, with_rating: withRating }) }),

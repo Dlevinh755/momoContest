@@ -262,6 +262,10 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
   const [picker, setPicker] = useState(false);
   const [settings, setSettings] = useState(false);
   const [reporting, setReporting] = useState(null);
+  const [polls, setPolls] = useState([]);
+  const [polling, setPolling] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollPlaces, setPollPlaces] = useState([]);
   const bottomRef = useRef(null);
   const lastRead = useRef(0);
   const nearBottom = useRef(true);
@@ -294,10 +298,13 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
     }
   }, [convId, markRead]);
 
+  const loadPolls = useCallback(() => api.polls(convId).then(setPolls).catch(() => {}), [convId]);
+
   useEffect(() => {
     loadConv();
     load();
-  }, [loadConv, load]);
+    loadPolls();
+  }, [loadConv, load, loadPolls]);
 
   // Sự kiện realtime của cuộc trò chuyện đang mở
   useEffect(
@@ -306,6 +313,7 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
         if (ev.type === "resync") {
           loadConv();
           load();
+          loadPolls();
         } else if (ev.conversation_id !== convId) {
           return;
         } else if (ev.type === "message") {
@@ -318,9 +326,10 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
           setMessages((m) => markDeleted(m, ev.message_id));
         } else if (ev.type === "conversation_updated") {
           loadConv();
+          loadPolls();
         }
       }),
-    [convId, load, loadConv, markRead],
+    [convId, load, loadConv, loadPolls, markRead],
   );
 
   // Cuộn xuống khi có tin mới, trừ khi người dùng đang đọc tin cũ
@@ -412,6 +421,18 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
           <button onClick={() => setSettings(true)} aria-label="Cài đặt nhóm" className="p-1.5 text-stone-500 hover:text-brand-600"><Settings className="size-5" /></button>
         )}
       </header>
+      <p className="mb-1 text-[0.68rem] text-stone-400">{conv.kind === "group" ? "MealMeal AI chỉ đọc khoảng 30 tin gần đây khi được gọi @MealMeal; tin chữ sẽ được gửi đến nhà cung cấp AI." : "Gọi @MealMeal để hỏi về các quán đã gửi trong cuộc trò chuyện."}</p>
+
+      {conv.kind === "group" && <div className="mb-2 space-y-2">
+        <button className={ghost} onClick={() => setPolling((v) => !v)}>Bình chọn{polls.length ? ` (${polls.filter((p) => p.status === "open").length} đang mở)` : ""}</button>
+        {polling && <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl bg-orange-50 p-3 dark:bg-stone-900">
+          <input className={field} placeholder="Câu hỏi, ví dụ: Tối nay ăn đâu?" value={pollQuestion} onChange={(e) => setPollQuestion(e.target.value)} />
+          <p className="text-xs text-stone-500">Chọn từ 2 đến 10 quán đã gửi trong nhóm:</p>
+          {[...new Map(messages.filter((m) => m.card && !m.deleted).map((m) => [m.card.ref, m.card])).values()].map((card) => <label key={card.ref} className="flex gap-2 text-sm"><input type="checkbox" checked={pollPlaces.includes(card.ref)} onChange={() => setPollPlaces((xs) => xs.includes(card.ref) ? xs.filter((x) => x !== card.ref) : [...xs, card.ref])} />{card.place?.name}</label>)}
+          <button className={primary} disabled={!pollQuestion.trim() || pollPlaces.length < 2} onClick={async () => { try { await api.createPoll(convId, pollQuestion, pollPlaces); setPollQuestion(""); setPollPlaces([]); await loadPolls(); onToast("Đã tạo bình chọn."); } catch (e) { onToast(e.message); } }}>Tạo bình chọn</button>
+          {polls.map((p) => <section key={p.id} className="rounded-lg bg-white p-2 text-sm dark:bg-stone-800"><b>{p.question}</b>{p.options.map((o, i) => { const voters = p.votes.filter((v) => v.option_index === i); return <button key={i} disabled={p.status !== "open"} onClick={async () => { try { await api.votePoll(convId, p.id, i); await loadPolls(); } catch (e) { onToast(e.message); } }} className={`mt-1 flex w-full justify-between rounded-lg border p-2 text-left ${p.my_vote === i ? "border-brand-500" : "border-stone-200 dark:border-stone-700"}`}><span>{o.place?.name} · {voters.length} phiếu{voters.length > 0 && <small className="block text-stone-500">{voters.map((v) => v.user.display_name || v.user.username).join(", ")}</small>}</span>{p.my_vote === i && "✓"}</button>; })}<div className="mt-1 flex justify-between text-xs text-stone-500"><span>{p.status === "open" ? "Đang mở" : "Đã đóng"}</span>{p.status === "open" && (p.created_by === meId || conv.role === "owner") && <button onClick={async () => { try { await api.closePoll(convId, p.id); await loadPolls(); } catch (e) { onToast(e.message); } }}>Đóng</button>}</div></section>)}
+        </div>}
+      </div>}
 
       <div ref={scroller} onScroll={onScroll} className="-mx-1 flex-1 space-y-2 overflow-y-auto px-1 py-2">
         {hasMore && <button onClick={older} className="mx-auto block text-xs font-semibold text-brand-600 hover:underline">Tải tin cũ hơn</button>}
@@ -441,7 +462,7 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
           className="grid size-10 shrink-0 place-items-center rounded-full bg-orange-50 text-brand-600 hover:bg-orange-100 dark:bg-stone-800">
           <Plus className="size-5" />
         </button>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000} placeholder="Nhắn tin…" aria-label="Tin nhắn"
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000} placeholder="Nhắn tin… (gọi @MealMeal)" aria-label="Tin nhắn"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }}
           className={`${field} max-h-28 min-h-10 resize-none py-2`} />
         <button disabled={!text.trim() || sending} aria-label="Gửi" className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-500 text-white hover:bg-brand-600 disabled:opacity-40">

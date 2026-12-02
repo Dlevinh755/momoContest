@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowUpRight, ChevronDown, Clipboard, LayoutGrid, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles,
+  ArrowUpRight, ChevronDown, Clipboard, LayoutGrid, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles, Compass,
   Download, Lock, MessageCircle, ShieldCheck, Star, Trash2, Users, UtensilsCrossed, X, House, UserRound,
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
@@ -12,6 +12,7 @@ import { onChatEvent, startChatStream } from "./chatStream.js";
 import { parseGroupPath } from "./chatLogic.js";
 import FriendsPanel from "./Friends.jsx";
 import ListsPanel, { ListMembership } from "./Lists.jsx";
+import DiscoverPanel from "./Discover.jsx";
 import SharedPage from "./SharedPage.jsx";
 import { parseSharePath, placeUrl, VISIBILITY_LABEL } from "./shareLinks.js";
 import { readAuthLink, signupProblem, withoutAuthParams } from "./authLinks.js";
@@ -1353,6 +1354,7 @@ export default function App() {
             <span className="text-[1.4rem] font-extrabold tracking-tight" >MealMeal</span>
           </div>
           <div className="flex items-center gap-2">
+            <button onClick={() => setSheet("discover")} aria-label="Khám phá quán bạn bè" className="grid size-9 place-items-center rounded-full bg-white/25 backdrop-blur"><Compass className="size-4" /></button>
             <button onClick={() => { setChatOpenId(null); setSheet("chat"); }}
               aria-label={`Trò chuyện${chatUnread ? `, ${chatUnread} tin chưa đọc` : ""}`}
               className="relative grid size-9 place-items-center rounded-full bg-white/25 backdrop-blur">
@@ -1506,6 +1508,10 @@ export default function App() {
 
       <Sheet open={sheet === "friends"} onClose={() => setSheet(null)} title="Bạn bè">
         {sheet === "friends" && <FriendsPanel onToast={setToast} onSaved={loadLibrary} onChanged={() => { loadFriendsSummary(); loadLibrary(); }} />}
+      </Sheet>
+
+      <Sheet open={sheet === "discover"} onClose={() => setSheet(null)} title="Khám phá quán bạn bè">
+        {sheet === "discover" && <DiscoverPanel onToast={setToast} />}
       </Sheet>
 
       <Sheet open={sheet === "chat"} onClose={() => { setSheet(null); loadChatSummary(); }} title="Trò chuyện">
