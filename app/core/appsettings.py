@@ -16,10 +16,29 @@ def put(key: str, value: str) -> None:
                      (key, value, db.now()))
 
 
+SIGNUP_MODES = ("closed", "invite", "open")
+
+
+def signup_mode() -> str:
+    """closed = chỉ admin tạo tài khoản; invite = đăng ký được khi có link mời của người dùng; open = ai cũng đăng ký."""
+    v = get("signup_mode")
+    if v in SIGNUP_MODES:
+        return v
+    legacy = get("signup_enabled")  # công tắc hai trạng thái cũ
+    enabled = get_settings().signup_enabled if legacy is None else legacy == "1"
+    return "open" if enabled else "closed"
+
+
+def set_signup_mode(mode: str) -> None:
+    if mode not in SIGNUP_MODES:
+        raise ValueError(f"mode phải thuộc {SIGNUP_MODES}")
+    put("signup_mode", mode)
+
+
 def signup_enabled() -> bool:
-    v = get("signup_enabled")
-    return get_settings().signup_enabled if v is None else v == "1"
+    """Ai cũng đăng ký được (không cần link mời)."""
+    return signup_mode() == "open"
 
 
 def set_signup_enabled(enabled: bool) -> None:
-    put("signup_enabled", "1" if enabled else "0")
+    set_signup_mode("open" if enabled else "closed")

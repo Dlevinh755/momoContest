@@ -58,3 +58,22 @@ test("ratingLabel", () => {
   assert.equal(ratingLabel(5), "Tuyệt vời");
   assert.equal(ratingLabel(0), "");
 });
+
+test("toEntries mang theo sao của bạn bè và mức hiển thị", () => {
+  const [e] = toEntries([
+    {
+      id: 1, place: { name: "Ốc" }, sources: [], visibility: "private", effective_visibility: "private",
+      friends: [{ id: 2, username: "binh", stars: 4, comment: "ngon" }], friends_avg: 4, friends_rated: 1,
+    },
+  ]);
+  assert.equal(e.visibility, "private");
+  assert.equal(e.effectiveVisibility, "private");
+  assert.equal(e.friends[0].username, "binh");
+  assert.equal(e.friendsAvg, 4);
+  assert.equal(e.friendsRated, 1);
+  const [d] = toEntries([{ id: 2, place: {}, sources: [] }]);
+  assert.equal(d.visibility, null);
+  assert.equal(d.effectiveVisibility, "friends");
+  assert.deepEqual(d.friends, []);
+  assert.equal(d.friendsAvg, null);
+});

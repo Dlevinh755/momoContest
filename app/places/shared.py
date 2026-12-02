@@ -17,7 +17,9 @@ from rapidfuzz import fuzz
 
 from ..core import db
 from ..extraction import jobs
+from ..accounts import users
 from ..extraction.schema import Job, Place
+from ..social import service as social
 from .resolver import norm
 
 NAME_MERGE_RATIO = 92          # fuzz.ratio trên tên đã chuẩn hoá (0-100)
@@ -163,12 +165,13 @@ def list_places(user_id: int) -> list[dict]:
     with db.connect() as conn:
         ups = conn.execute(
             "SELECT up.id, up.shared_place_id, up.stars, up.comment, up.rated_at, up.created_at, up.updated_at, "
-            "sp.name FROM user_places up JOIN shared_places sp ON sp.id=up.shared_place_id "
+            "up.visibility, sp.name FROM user_places up JOIN shared_places sp ON sp.id=up.shared_place_id "
             "WHERE up.user_id=? AND up.deleted_at IS NULL", (user_id,)).fetchall()
         src = conn.execute(
             "SELECT s.user_place_id, s.job_id, s.idx, v.id AS item_id, v.url, v.updated_at "
             "FROM user_place_sources s JOIN user_videos v ON v.id=s.user_video_id "
             "WHERE v.user_id=? AND v.deleted_at IS NULL", (user_id,)).fetchall()
+    default_vis = social.get_default_visibility(user_id)
     by_place: dict[int, list] = {}
     for s in src:
         by_place.setdefault(s["user_place_id"], []).append(s)
@@ -198,9 +201,43 @@ def list_places(user_id: int) -> list[dict]:
             continue
         out.append({"id": up["id"], "shared_place_id": up["shared_place_id"], "place": json.loads(place.model_dump_json()),
                     "stars": up["stars"], "comment": up["comment"], "rated_at": up["rated_at"],
-                    "saved_at": up["created_at"], "updated_at": srcs[0]["updated_at"], "sources": sources})
+                    "saved_at": up["created_at"], "updated_at": srcs[0]["updated_at"], "sources": sources,
+                    "visibility": up["visibility"], "effective_visibility": up["visibility"] or default_vis})
+    _attach_friends(user_id, out)
     out.sort(key=lambda x: x["updated_at"], reverse=True)
     return out
+
+
+def _attach_friends(user_id: int, places: list[dict]) -> None:
+    """Gắn sao/nhận xét của bạn bè đã lưu cùng quán (chỉ phần họ để mức 'bạn bè') và điểm trung bình."""
+    friends = social.friend_ids(user_id)
+    for p in places:
+        p["friends"], p["friends_avg"], p["friends_rated"] = [], None, 0
+    if not friends or not places:
+        return
+    sids = list({p["shared_place_id"] for p in places})
+    with db.connect() as conn:
+        rows = conn.execute(
+            f"SELECT up.user_id, up.shared_place_id, up.stars, up.comment, up.rated_at, up.visibility "
+            f"FROM user_places up JOIN shared_places sp ON sp.id=up.shared_place_id "
+            # quán chưa có địa chỉ thì chưa đủ thông tin để chia sẻ (INTENT: xác nhận trước khi chia sẻ)
+            f"WHERE up.deleted_at IS NULL AND COALESCE(sp.address, '') <> '' "
+            f"AND up.user_id IN ({','.join('?' * len(friends))}) "
+            f"AND up.shared_place_id IN ({','.join('?' * len(sids))})", [*friends, *sids]).fetchall()
+    hidden = social.private_by_default(friends)
+    prof = users.public_profiles(friends)
+    by_sid: dict[int, list] = {}
+    for r in rows:
+        if (r["visibility"] or ("private" if r["user_id"] in hidden else "friends")) != "friends":
+            continue  # bạn này để quán đó ở chế độ riêng tư
+        by_sid.setdefault(r["shared_place_id"], []).append(r)
+    for p in places:
+        rs = sorted(by_sid.get(p["shared_place_id"], []), key=lambda r: (r["stars"] is None, -(r["stars"] or 0)))
+        p["friends"] = [{**prof[r["user_id"]], "stars": r["stars"], "comment": r["comment"],
+                         "rated_at": r["rated_at"]} for r in rs if r["user_id"] in prof]
+        rated = [r["stars"] for r in rs if r["stars"]]
+        p["friends_rated"] = len(rated)
+        p["friends_avg"] = round(sum(rated) / len(rated), 1) if rated else None
 
 
 # ---------- rating / bỏ lưu ----------
@@ -224,6 +261,16 @@ def remove_place(user_id: int, user_place_id: int) -> bool:
             (now, now, user_place_id, user_id)).rowcount)
 
 
+def set_visibility(user_id: int, user_place_id: int, visibility: str | None) -> bool:
+    """Ghi đè mức hiển thị của một quán đã lưu (None = theo cài đặt chung của tài khoản)."""
+    if visibility is not None and visibility not in social.VISIBILITIES:
+        raise ValueError(f"visibility phải thuộc {list(social.VISIBILITIES)} hoặc null")
+    with db._lock, db.connect() as conn:
+        return bool(conn.execute(
+            "UPDATE user_places SET visibility=?, updated_at=? WHERE id=? AND user_id=? AND deleted_at IS NULL",
+            (visibility, db.now(), user_place_id, user_id)).rowcount)
+
+
 # ---------- xoá tài khoản / xuất dữ liệu ----------
 def delete_user_places(user_id: int) -> None:
     """Xoá hẳn quán đã lưu của user (quán dùng chung giữ lại: không chứa dữ liệu cá nhân)."""
@@ -237,5 +284,5 @@ def export_places(user_id: int) -> list[dict]:
     with db.connect() as conn:
         return [dict(r) for r in conn.execute(
             "SELECT sp.name, sp.address, sp.district, sp.city, up.stars, up.comment, up.rated_at, "
-            "up.created_at AS saved_at, up.deleted_at AS removed_at FROM user_places up "
+            "up.visibility, up.created_at AS saved_at, up.deleted_at AS removed_at FROM user_places up "
             "JOIN shared_places sp ON sp.id=up.shared_place_id WHERE up.user_id=? ORDER BY up.id", (user_id,))]

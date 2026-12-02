@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readAuthLink, signupProblem, withoutAuthParams } from "../src/authLinks.js";
+import { inviteUrl, readAuthLink, signupProblem, withoutAuthParams } from "../src/authLinks.js";
 
 const TOKEN = "AXZAMp6sOUhFCYI4OexbdPPtAcHK1uKv7j6mkDvOj8E";
 
@@ -26,4 +26,11 @@ test("signupProblem", () => {
   assert.match(signupProblem({ ...ok, username: "ab" }), /Username/);
   assert.match(signupProblem({ ...ok, password: "1234567" }), /Mật khẩu/);
   assert.match(signupProblem({ ...ok, accept: false }), /đồng ý/);
+});
+
+test("link mời kết bạn", () => {
+  assert.deepEqual(readAuthLink(`?invite=${TOKEN}`), { kind: "invite", token: TOKEN });
+  assert.equal(withoutAuthParams("/", `?invite=${TOKEN}`), "/");
+  assert.equal(inviteUrl("https://mealmeal.app/", "abcdefghijkl"), "https://mealmeal.app/?invite=abcdefghijkl");
+  assert.equal(inviteUrl("http://localhost:8000", "abcdefghijkl"), "http://localhost:8000/?invite=abcdefghijkl");
 });

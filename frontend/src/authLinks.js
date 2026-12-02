@@ -1,6 +1,6 @@
 // Link trong email có dạng /?verify=TOKEN hoặc /?reset=TOKEN. Logic thuần để test được bằng `node --test`.
 
-const KINDS = ["verify", "reset"];
+const KINDS = ["verify", "reset", "invite"];
 
 export function readAuthLink(search) {
   const params = new URLSearchParams(search || "");
@@ -18,6 +18,9 @@ export function withoutAuthParams(pathname, search) {
   const rest = params.toString();
   return pathname + (rest ? `?${rest}` : "");
 }
+
+// Link mời kết bạn để chia sẻ: <gốc trang>/?invite=<mã>
+export const inviteUrl = (origin, code) => `${origin.replace(/\/$/, "")}/?invite=${code}`;
 
 // Gợi ý lỗi ngay khi gõ, trước khi gửi lên server
 export function signupProblem({ email, username, password, accept }) {

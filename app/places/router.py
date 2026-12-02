@@ -81,6 +81,21 @@ def clear_rating(place_id: int, user: users.User = Depends(logged_in)) -> None:
     log_event(user.id, "place_rating_cleared", data={"user_place_id": place_id})
 
 
+class VisibilityRequest(BaseModel):
+    visibility: str | None = Field(default=None, max_length=10)  # private | friends | null (theo cài đặt chung)
+
+
+@router.put("/me/places/{place_id}/visibility", status_code=204)
+def set_place_visibility(place_id: int, req: VisibilityRequest, user: users.User = Depends(logged_in)) -> None:
+    try:
+        ok = shared.set_visibility(user.id, place_id, req.visibility)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    if not ok:
+        raise HTTPException(404, "không tìm thấy")
+    log_event(user.id, "place_visibility_set", data={"user_place_id": place_id, "visibility": req.visibility})
+
+
 @router.delete("/me/places/{place_id}", status_code=204)
 def unsave_place(place_id: int, user: users.User = Depends(logged_in)) -> None:
     if not shared.remove_place(user.id, place_id):

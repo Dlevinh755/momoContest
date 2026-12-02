@@ -11,6 +11,11 @@ export function toEntries(places) {
       stars: p.stars ?? null,
       comment: p.comment ?? null,
       sources: p.sources || [],
+      visibility: p.visibility ?? null, // ghi đè riêng quán này; null = theo cài đặt chung
+      effectiveVisibility: p.effective_visibility || "friends",
+      friends: p.friends || [],
+      friendsAvg: p.friends_avg ?? null,
+      friendsRated: p.friends_rated || 0,
       item: { id: src?.item_id, url: src?.url },
       job: { id: src?.job_id, result: { thumbnail: src?.thumbnail, title: src?.title } },
     };

@@ -47,13 +47,13 @@ def open_signup(c):
 
 # ---------- đăng ký ----------
 def test_signup_closed_by_default(client):
-    assert client.get("/auth/signup-status").json() == {"open": False}
+    assert client.get("/auth/signup-status").json() == {"open": False, "mode": "closed"}
     assert signup(client).status_code == 403
 
 
 def test_signup_flow_and_ai_gate(client):
     open_signup(client)
-    assert client.get("/auth/signup-status").json() == {"open": True}
+    assert client.get("/auth/signup-status").json() == {"open": True, "mode": "open"}
     r = signup(client)
     assert r.status_code == 201 and "httponly" in r.headers["set-cookie"].lower()
     me = client.get("/auth/me").json()
@@ -234,7 +234,7 @@ def test_admin_overview_spend_and_signup_toggle(client):
     assert client.get("/admin/overview").json()["signup_open"] is True
     assert appsettings.signup_enabled() is True
     client.put("/admin/signup", json={"open": False})
-    assert client.get("/auth/signup-status").json() == {"open": False}
+    assert client.get("/auth/signup-status").json() == {"open": False, "mode": "closed"}
 
 
 def test_admin_creates_and_manages_users(client):

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight, ChevronDown, Clipboard, LayoutGrid, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles,
-  Download, ShieldCheck, Star, Trash2, UtensilsCrossed, X, House, UserRound,
+  Download, Lock, ShieldCheck, Star, Trash2, Users, UtensilsCrossed, X, House, UserRound,
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { Icon, Mark } from "./Logo.jsx";
 import { readInput } from "./link.js";
 import AdminPanel from "./Admin.jsx";
+import FriendsPanel from "./Friends.jsx";
 import { readAuthLink, signupProblem, withoutAuthParams } from "./authLinks.js";
 import { entryForResult, pendingItems, ratingLabel, toEntries, withoutPlace, withRating } from "./places.js";
 
@@ -154,20 +155,24 @@ const authBtn =
 const linkBtn = "font-semibold text-brand-600 hover:underline dark:text-brand-400";
 
 /* ---------- Đăng nhập / đăng ký / quên mật khẩu ---------- */
-function LoginForm({ onLogin, notice }) {
+function LoginForm({ onLogin, notice, invite }) {
   const [mode, setMode] = useState("login"); // login | signup | forgot
-  const [signupOpen, setSignupOpen] = useState(false);
+  const [signupMode, setSignupMode] = useState("closed"); // closed | invite | open
   const [f, setF] = useState({ username: "", password: "", email: "", accept: false });
   const [error, setError] = useState("");
   const [info, setInfo] = useState(notice || "");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.signupStatus().then((r) => setSignupOpen(!!r.open)).catch(() => {});
+    api.signupStatus().then((r) => setSignupMode(r.mode || (r.open ? "open" : "closed"))).catch(() => {});
   }, []);
   useEffect(() => {
     if (notice) setInfo(notice);
   }, [notice]);
+  const canSignup = signupMode === "open" || (signupMode === "invite" && !!invite);
+  useEffect(() => {
+    if (invite && canSignup) setMode("signup"); // mở link mời thì vào thẳng form đăng ký
+  }, [invite, canSignup]);
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
   const go = (m) => { setMode(m); setError(""); setInfo(""); };
@@ -187,7 +192,10 @@ function LoginForm({ onLogin, notice }) {
     try {
       if (mode === "login") onLogin(await api.login(f.username.trim(), f.password));
       else if (mode === "signup")
-        onLogin(await api.signup({ email: f.email.trim(), username: f.username.trim(), password: f.password, accept_terms: true }));
+        onLogin(
+          await api.signup({ email: f.email.trim(), username: f.username.trim(), password: f.password, accept_terms: true, invite: invite?.code }),
+          { invited: !!invite },
+        );
       else {
         await api.forgotPassword(f.email.trim());
         setInfo("Nếu email này có tài khoản, chúng tôi vừa gửi link đặt lại mật khẩu (hiệu lực 1 giờ).");
@@ -203,15 +211,20 @@ function LoginForm({ onLogin, notice }) {
     <AuthShell
       footer={
         mode === "login" ? (
-          signupOpen ? (
+          canSignup ? (
             <>Chưa có tài khoản? <button onClick={() => go("signup")} className="font-bold underline">Đăng ký</button></>
-          ) : "Chưa có tài khoản? Nhờ quản trị viên cấp cho bạn."
+          ) : signupMode === "invite" ? "Hiện chỉ đăng ký được khi có link mời từ bạn bè." : "Chưa có tài khoản? Nhờ quản trị viên cấp cho bạn."
         ) : (
           <button onClick={() => go("login")} className="font-bold underline">← Quay lại đăng nhập</button>
         )
       }
     >
       <form onSubmit={submit} className="space-y-3 rounded-[2rem] bg-white p-6 shadow-2xl shadow-orange-900/20 dark:bg-stone-950">
+        {invite && (
+          <p className="rounded-xl bg-orange-50 p-2 text-center text-xs font-semibold text-brand-700 dark:bg-stone-900 dark:text-brand-400">
+            {invite.display_name || invite.username} mời bạn tham gia MealMeal
+          </p>
+        )}
         {mode === "signup" && <p className="text-center text-sm font-bold">Tạo tài khoản</p>}
         {mode === "forgot" && <p className="text-center text-sm font-bold">Quên mật khẩu</p>}
         {(mode === "signup" || mode === "forgot") && (
@@ -542,8 +555,53 @@ function Rating({ entry, onRate }) {
   );
 }
 
+/* ---------- Sao của bạn bè đã lưu cùng quán (chỉ phần họ để chế độ "bạn bè") ---------- */
+function FriendsRow({ entry }) {
+  const { friends, friendsAvg, friendsRated } = entry;
+  if (!friends.length) return null;
+  return (
+    <div className="mt-2 rounded-xl bg-orange-50/70 p-2 text-xs dark:bg-stone-900">
+      <p className="flex items-center gap-1 font-semibold text-stone-600 dark:text-stone-300">
+        <Users className="size-3.5" />
+        {friendsAvg != null
+          ? `Bạn bè chấm ${friendsAvg.toFixed(1)}★ (${friendsRated} người)`
+          : `${friends.length} bạn cũng đã lưu quán này`}
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {friends.slice(0, 5).map((f) => (
+          <li key={f.id} className="flex flex-wrap items-baseline gap-x-1.5 text-stone-600 dark:text-stone-300">
+            <b>{f.display_name || f.username}</b>
+            {f.stars ? <span className="font-semibold text-amber-600 dark:text-amber-400">{"★".repeat(f.stars)}</span> : <span className="text-stone-400">đã lưu</span>}
+            {f.comment && <span className="italic">“{f.comment}”</span>}
+          </li>
+        ))}
+      </ul>
+      {friends.length > 5 && <p className="mt-1 text-stone-400">và {friends.length - 5} bạn khác</p>}
+    </div>
+  );
+}
+
+/* ---------- Ai thấy sao và nhận xét của quán này: theo cài đặt chung hoặc ghi đè ---------- */
+function VisibilityPicker({ entry, onVisibility }) {
+  const value = entry.visibility || "default";
+  const eff = entry.effectiveVisibility === "private" ? "riêng tư" : "bạn bè";
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-stone-500">
+      <Lock className="size-3.5" />
+      <span>Ai thấy quán này:</span>
+      <select value={value} aria-label="Ai thấy quán này"
+        onChange={(e) => onVisibility(entry, e.target.value === "default" ? null : e.target.value)}
+        className="rounded-lg border border-orange-100 bg-white px-1.5 py-0.5 text-xs font-semibold text-stone-700 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200">
+        <option value="default">Theo cài đặt chung ({eff})</option>
+        <option value="friends">Bạn bè</option>
+        <option value="private">Chỉ mình tôi</option>
+      </select>
+    </label>
+  );
+}
+
 /* ---------- Thẻ quán ---------- */
-function PlaceCard({ entry, onRemove, onUnsave, onRate, reason, approx, highlight }) {
+function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, reason, approx, highlight }) {
   const { place: p, item, job } = entry;
   const [open, setOpen] = useState(false);
   const r = job.result || {};
@@ -608,6 +666,7 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, reason, approx, highligh
             <p className="mt-1.5 line-clamp-1 text-xs text-stone-400">{p.vibe_tags.slice(0, 4).map((t) => `#${t.replace(/\s+/g, "")}`).join(" ")}</p>
           )}
           {onRate && entry.id != null && <Rating entry={entry} onRate={onRate} />}
+          {entry.id != null && <FriendsRow entry={entry} />}
         </div>
       </div>
 
@@ -637,6 +696,7 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, reason, approx, highligh
                     </button>
                   </div>
                 ))}
+                {onVisibility && entry.id != null && <VisibilityPicker entry={entry} onVisibility={onVisibility} />}
                 {onUnsave && entry.id != null && (
                   <button onClick={() => onUnsave(entry)} title="Bỏ quán này khỏi danh sách (ẩn cả sao đã chấm)"
                     className="flex items-center gap-1 pt-1 text-xs font-semibold text-stone-400 hover:text-rose-600">
@@ -771,8 +831,36 @@ function VerifyBanner({ email, onToast }) {
   );
 }
 
+/* ---------- Lời mời kết bạn từ link mời ---------- */
+function InviteBanner({ inviter, onAccept, onDismiss, busy }) {
+  return (
+    <div role="status" className="rounded-2xl bg-brand-50 p-4 text-sm dark:bg-brand-500/10">
+      <p className="font-bold">{inviter.display_name || inviter.username} mời bạn kết bạn</p>
+      <p className="mt-0.5 text-stone-600 dark:text-stone-300">Kết bạn để thấy sao của nhau trên những quán cùng lưu.</p>
+      <div className="mt-2 flex gap-2">
+        <button onClick={onAccept} disabled={busy} className="rounded-full bg-brand-500 px-4 py-1.5 text-xs font-bold text-white hover:bg-brand-600 disabled:opacity-50">Đồng ý</button>
+        <button onClick={onDismiss} className="rounded-full px-3 py-1.5 text-xs font-semibold text-stone-500">Bỏ qua</button>
+      </div>
+    </div>
+  );
+}
+
 /* ---------- Tài khoản: thông tin, tải dữ liệu, xoá tài khoản ---------- */
-function AccountSheet({ user, name, videos, onLogout, onAdmin, onDeleted, onError }) {
+function AccountSheet({ user, name, videos, friends, onFriends, onLogout, onAdmin, onDeleted, onError }) {
+  const [visibility, setVisibility] = useState(null); // cài đặt riêng tư chung: friends | private
+  useEffect(() => {
+    api.privacy().then((r) => setVisibility(r.default_visibility)).catch(() => {});
+  }, []);
+  const changeVisibility = async (v) => {
+    const prev = visibility;
+    setVisibility(v);
+    try {
+      await api.setPrivacy(v);
+    } catch (e) {
+      setVisibility(prev);
+      onError(e);
+    }
+  };
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -803,9 +891,26 @@ function AccountSheet({ user, name, videos, onLogout, onAdmin, onDeleted, onErro
         </div>
       </div>
 
+      <button onClick={onFriends}
+        className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3 font-bold text-white hover:bg-brand-600">
+        <Users className="size-4" /> Bạn bè
+        {friends?.incoming > 0 && <span className="rounded-full bg-white px-2 text-xs text-brand-600">{friends.incoming} lời mời</span>}
+      </button>
+      <div className="mt-3 rounded-2xl border border-orange-100 p-3 dark:border-stone-800">
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span className="font-semibold"><Lock className="mr-1 inline size-4" />Ai thấy sao và nhận xét của tôi</span>
+          <select value={visibility || "friends"} disabled={!visibility} onChange={(e) => changeVisibility(e.target.value)}
+            className="rounded-lg border border-orange-100 bg-white px-2 py-1 text-sm font-semibold dark:border-stone-700 dark:bg-stone-900">
+            <option value="friends">Bạn bè</option>
+            <option value="private">Chỉ mình tôi</option>
+          </select>
+        </label>
+        <p className="mt-1 text-xs text-stone-500">Áp dụng cho mọi quán; chỉnh riêng từng quán trong mục "Xem mô tả" của thẻ. Ghi chú riêng luôn chỉ mình bạn thấy.</p>
+      </div>
+
       {user.is_admin && (
         <button onClick={onAdmin}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3 font-bold text-white hover:bg-brand-600">
+          className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-stone-800 py-3 font-bold text-white hover:bg-stone-700 dark:bg-stone-200 dark:text-stone-900">
           <ShieldCheck className="size-4" /> Quản trị
         </button>
       )}
@@ -862,6 +967,9 @@ export default function App() {
   const [sheet, setSheet] = useState(null); // "add" | "account" | "admin" | null
   const [authLink, setAuthLink] = useState(() => readAuthLink(window.location.search)); // link trong email
   const [notice, setNotice] = useState(""); // thông báo hiện ở màn hình đăng nhập
+  const [inviteCode, setInviteCode] = useState(null); // mã từ link /?invite=...
+  const [inviter, setInviter] = useState(null); // ai đã mời (từ GET /invite/{mã})
+  const [friendsSummary, setFriendsSummary] = useState({ friends: 0, incoming: 0 });
   const [flash, setFlash] = useState(null); // key thẻ vừa được chọn từ dải "Mới lưu"
   const askRef = useRef(null);
   const tilesRef = useRef(null);
@@ -880,6 +988,11 @@ export default function App() {
   useEffect(() => {
     if (!authLink) return;
     window.history.replaceState(null, "", withoutAuthParams(window.location.pathname, window.location.search));
+    if (authLink.kind === "invite") {
+      setInviteCode(authLink.token);
+      setAuthLink(null);
+      return;
+    }
     if (authLink.kind !== "verify") return;
     setAuthLink(null);
     api.verify(authLink.token)
@@ -893,6 +1006,23 @@ export default function App() {
         setToast(e.message);
       });
   }, [authLink]);
+
+  // Ai đã gửi link mời (công khai: người chưa đăng nhập cũng thấy tên người mời)
+  useEffect(() => {
+    if (!inviteCode) return setInviter(null);
+    api.inviteInfo(inviteCode).then(setInviter).catch(() => {
+      setInviteCode(null);
+      setNotice("Link mời không hợp lệ hoặc đã bị đổi.");
+    });
+  }, [inviteCode]);
+
+  const loadFriendsSummary = useCallback(() => api.friendsSummary().then(setFriendsSummary).catch(() => {}), []);
+  useEffect(() => {
+    if (!user) return;
+    loadFriendsSummary();
+    const t = setInterval(() => !document.hidden && loadFriendsSummary(), 60000); // lời mời mới hiện dần, không cần realtime
+    return () => clearInterval(t);
+  }, [user, loadFriendsSummary]);
 
   const loadLibrary = useCallback(
     () => Promise.all([api.library(200), api.places()])
@@ -1021,6 +1151,29 @@ export default function App() {
     }
   };
 
+  // Đổi mức hiển thị một quán rồi tải lại để thấy mức đang áp dụng
+  const setVisibility = async (entry, visibility) => {
+    try {
+      await api.setVisibility(entry.id, visibility);
+      await loadLibrary();
+    } catch (e) {
+      handleErr(e);
+    }
+  };
+
+  const acceptInvite = async () => {
+    try {
+      const who = await api.acceptInvite(inviteCode);
+      setToast(`Đã kết bạn với ${who.display_name || who.username}.`);
+      setInviteCode(null);
+      loadFriendsSummary();
+      loadLibrary();
+    } catch (e) {
+      setInviteCode(null);
+      handleErr(e);
+    }
+  };
+
   const unsave = async (entry) => {
     try {
       await api.unsavePlace(entry.id);
@@ -1076,7 +1229,18 @@ export default function App() {
       />
     );
 
-  if (!user) return <LoginForm onLogin={(u) => { setNotice(""); setUser(u); }} notice={notice} />;
+  if (!user)
+    return (
+      <LoginForm
+        onLogin={(u, opts) => {
+          setNotice("");
+          if (opts?.invited) setInviteCode(null); // đăng ký qua link mời: server đã kết bạn rồi
+          setUser(u);
+        }}
+        notice={notice}
+        invite={inviter && inviteCode ? { ...inviter, code: inviteCode } : null}
+      />
+    );
 
   const empty = loaded && items.length === 0;
   const name = user.display_name || user.username;
@@ -1091,10 +1255,19 @@ export default function App() {
             <div className="grid size-10 place-items-center rounded-xl bg-white/95 shadow"><Mark className="size-7" /></div>
             <span className="text-[1.4rem] font-extrabold tracking-tight" >MealMeal</span>
           </div>
-          <button onClick={() => setSheet("account")} aria-label="Tài khoản"
-            className="grid size-9 place-items-center rounded-full bg-white/25 text-sm font-bold uppercase backdrop-blur">
-            {name.slice(0, 1)}
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setSheet("friends")} aria-label={`Bạn bè${friendsSummary.incoming ? `, ${friendsSummary.incoming} lời mời` : ""}`}
+              className="relative grid size-9 place-items-center rounded-full bg-white/25 backdrop-blur">
+              <Users className="size-4" />
+              {friendsSummary.incoming > 0 && (
+                <span className="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[0.65rem] font-bold leading-4">{friendsSummary.incoming}</span>
+              )}
+            </button>
+            <button onClick={() => setSheet("account")} aria-label="Tài khoản"
+              className="grid size-9 place-items-center rounded-full bg-white/25 text-sm font-bold uppercase backdrop-blur">
+              {name.slice(0, 1)}
+            </button>
+          </div>
         </div>
         <div className="relative mt-6">
           <p className="text-sm font-medium text-white/90">Chào {name},</p>
@@ -1115,6 +1288,7 @@ export default function App() {
       <main ref={sheetTopRef} className="relative -mt-8 min-h-[60vh] rounded-t-[2rem] bg-white px-5 pb-36 pt-6 dark:bg-stone-950">
         <div className="space-y-6">
           {user.source === "signup" && !user.email_verified && <VerifyBanner email={user.email} onToast={setToast} />}
+          {inviter && inviteCode && <InviteBanner inviter={inviter} onAccept={acceptInvite} onDismiss={() => setInviteCode(null)} />}
 
           {convo && (
             <Answer
@@ -1123,7 +1297,7 @@ export default function App() {
               onExample={ask}
               renderPlace={(r) => {
                 const e = entryFor(r);
-                return e && <div key={e.key} className="mb-3"><PlaceCard entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} reason={r.reason} approx={r.relaxed.length > 0} /></div>;
+                return e && <div key={e.key} className="mb-3"><PlaceCard entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} reason={r.reason} approx={r.relaxed.length > 0} /></div>;
               }}
             />
           )}
@@ -1153,7 +1327,7 @@ export default function App() {
                 <span className="text-sm font-semibold text-stone-400">{shown.length}</span>
               </h2>
               <div className="space-y-3">
-                {shown.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} highlight={flash === e.key} />)}
+                {shown.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} highlight={flash === e.key} />)}
               </div>
             </section>
           )}
@@ -1191,6 +1365,8 @@ export default function App() {
           user={user}
           name={name}
           videos={items.length}
+          friends={friendsSummary}
+          onFriends={() => setSheet("friends")}
           onLogout={logout}
           onAdmin={() => setSheet("admin")}
           onError={handleErr}
@@ -1200,6 +1376,10 @@ export default function App() {
             setUser(null);
           }}
         />
+      </Sheet>
+
+      <Sheet open={sheet === "friends"} onClose={() => setSheet(null)} title="Bạn bè">
+        {sheet === "friends" && <FriendsPanel onToast={setToast} onChanged={() => { loadFriendsSummary(); loadLibrary(); }} />}
       </Sheet>
 
       {user.is_admin && (

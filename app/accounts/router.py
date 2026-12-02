@@ -9,6 +9,7 @@ from ..core import appsettings, mailer, ratelimit
 from ..core.config import get_settings
 from ..core.events import delete_user_events, export_events, log_event
 from ..places import library
+from ..social import service as social
 from . import users
 from .deps import COOKIE, logged_in
 
@@ -69,7 +70,8 @@ def me(user: users.User = Depends(logged_in)) -> users.User:
 # ---------- đăng ký mở ----------
 @router.get("/auth/signup-status")
 def signup_status() -> dict:
-    return {"open": appsettings.signup_enabled()}
+    mode = appsettings.signup_mode()
+    return {"open": mode == "open", "mode": mode}
 
 
 class SignupRequest(BaseModel):
@@ -78,12 +80,17 @@ class SignupRequest(BaseModel):
     password: str = Field(max_length=256)
     display_name: str | None = Field(default=None, max_length=60)
     accept_terms: bool = False
+    invite: str | None = Field(default=None, max_length=64)  # mã mời của một người dùng
 
 
 @router.post("/auth/signup", status_code=201)
 def signup(req: SignupRequest, request: Request, response: Response) -> users.User:
-    if not appsettings.signup_enabled():
+    mode = appsettings.signup_mode()
+    inviter = social.inviter_of(req.invite) if req.invite else None
+    if mode == "closed":
         raise HTTPException(403, "Đăng ký đang đóng. Hãy thử lại sau.")
+    if mode == "invite" and not inviter:
+        raise HTTPException(403, "Hiện chỉ đăng ký được khi có link mời của bạn bè.")
     ratelimit.check(f"signup:{_ip(request)}", get_settings().signup_per_ip_per_hour, window=3600)
     if not req.accept_terms:
         raise HTTPException(400, "Bạn cần đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư.")
@@ -94,9 +101,14 @@ def signup(req: SignupRequest, request: Request, response: Response) -> users.Us
                                  email=req.email, source="signup", terms_accepted=True)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
+    if inviter:  # đăng ký qua link mời → thành bạn với người mời
+        try:
+            social.accept_invite(user.id, req.invite)
+        except social.SocialError:
+            pass
     _send_verification(user)
     _set_cookie(request, response, user)
-    log_event(user.id, "signup")
+    log_event(user.id, "signup", data={"invited_by": inviter["id"]} if inviter else None)
     return user
 
 
@@ -160,7 +172,7 @@ def reset_password(req: ResetRequest, request: Request) -> None:
 @router.get("/me/export")
 def export_data(user: users.User = Depends(logged_in)) -> JSONResponse:
     data = {"exported_at": datetime.now().isoformat(timespec="seconds"), "account": users.export_profile(user.id),
-            **library.export_user_data(user.id), "events": export_events(user.id)}
+            **library.export_user_data(user.id), "social": social.export_data(user.id), "events": export_events(user.id)}
     return JSONResponse(data, headers={
         "Content-Disposition": f'attachment; filename="mealmeal-{user.username}-{datetime.now():%Y%m%d}.json"'})
 
@@ -177,6 +189,7 @@ def delete_account(req: DeleteAccountRequest, response: Response, user: users.Us
     if user.is_admin and users.count_admins() <= 1:
         raise HTTPException(409, "Đây là admin cuối cùng, hãy cấp quyền admin cho người khác trước khi xoá.")
     library.delete_user_data(user.id)
+    social.delete_user_data(user.id)
     delete_user_events(user.id)
     users.delete_user(user.id)
     response.delete_cookie(COOKIE, path="/")

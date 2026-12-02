@@ -9,6 +9,7 @@ from ..core.config import get_settings
 from ..core.events import log_event
 from ..extraction import jobs
 from ..places import library
+from ..social import service as social
 
 router = APIRouter(prefix="/admin")
 
@@ -19,6 +20,8 @@ def overview(days: int = 7, _: users.User = Depends(admin_user)) -> dict:
     return {
         "spend": budget.spend_summary(min(max(days, 1), 31)),
         "signup_open": appsettings.signup_enabled(),
+        "signup_mode": appsettings.signup_mode(),
+        "open_reports": len(social.list_reports(resolved=False)),
         "user_limits": {"videos": s.user_daily_videos, "searches": s.user_daily_searches,
                         "new_videos": s.new_user_daily_videos, "new_searches": s.new_user_daily_searches,
                         "new_account_days": s.new_account_days},
@@ -28,14 +31,30 @@ def overview(days: int = 7, _: users.User = Depends(admin_user)) -> dict:
 
 
 class SignupToggle(BaseModel):
-    open: bool
+    mode: str | None = Field(default=None, max_length=10)  # closed | invite | open
+    open: bool | None = None                               # cách cũ: true = open, false = closed
 
 
 @router.put("/signup")
 def set_signup(req: SignupToggle, admin: users.User = Depends(admin_user)) -> dict:
-    appsettings.set_signup_enabled(req.open)
-    log_event(admin.id, "signup_toggled", data={"open": req.open})
-    return {"open": appsettings.signup_enabled()}
+    mode = req.mode or ("open" if req.open else "closed" if req.open is not None else None)
+    if mode not in appsettings.SIGNUP_MODES:
+        raise HTTPException(400, f"mode phải thuộc {list(appsettings.SIGNUP_MODES)}")
+    appsettings.set_signup_mode(mode)
+    log_event(admin.id, "signup_toggled", data={"mode": mode})
+    return {"mode": mode, "open": mode == "open"}
+
+
+@router.get("/reports")
+def reports(resolved: bool = False, _: users.User = Depends(admin_user)) -> list[dict]:
+    return social.list_reports(resolved)
+
+
+@router.post("/reports/{report_id}/resolve", status_code=204)
+def resolve_report(report_id: int, admin: users.User = Depends(admin_user)) -> None:
+    if not social.resolve_report(report_id, admin.id):
+        raise HTTPException(404, "không tìm thấy hoặc đã xử lý")
+    log_event(admin.id, "report_resolved", data={"report_id": report_id})
 
 
 @router.get("/users")

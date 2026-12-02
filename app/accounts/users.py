@@ -122,6 +122,24 @@ def get_by_email(email: str) -> User | None:
     return _row_to_user(r) if r else None
 
 
+def find_by_username(username: str) -> User | None:
+    """Tìm đúng username (không phân biệt hoa thường), chỉ tài khoản đang hoạt động."""
+    with db.connect() as conn:
+        r = conn.execute("SELECT * FROM users WHERE username=? AND disabled=0", ((username or "").strip(),)).fetchone()
+    return _row_to_user(r) if r else None
+
+
+def public_profiles(ids: list[int]) -> dict[int, dict]:
+    """Thông tin công khai tối thiểu (id, username, tên hiển thị) — dùng khi hiện người khác."""
+    ids = list(set(ids))
+    if not ids:
+        return {}
+    with db.connect() as conn:
+        rows = conn.execute(f"SELECT id, username, display_name FROM users WHERE id IN ({','.join('?' * len(ids))})",
+                            ids).fetchall()
+    return {r["id"]: {"id": r["id"], "username": r["username"], "display_name": r["display_name"]} for r in rows}
+
+
 def set_password(username: str, password: str) -> None:
     if len(password) < 8:
         raise ValueError("mật khẩu tối thiểu 8 ký tự")

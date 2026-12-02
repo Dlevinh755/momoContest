@@ -103,7 +103,7 @@ Quy tắc:
 0. ✅ **Tái cấu trúc, giữ nguyên hành vi:** tách `api.py` và `db.py` theo module, thêm migration đánh số; dùng bộ test hiện có làm lưới an toàn.
 1. ✅ **Quán dùng chung + `user_places` + rating cá nhân** (rating là giá trị cá nhân, không cần bạn bè).
 2. ✅ (một phần) **Tài khoản mở + an toàn.** Đã có: đăng ký email + username + mật khẩu (mặc định ĐÓNG, admin bật/tắt trong màn hình Quản trị), xác minh email (chưa xác minh thì không gọi AI), quên/đặt lại mật khẩu, tài khoản mới hạn mức thấp hơn, giới hạn đăng ký theo IP, tải dữ liệu cá nhân, tự xoá tài khoản, điều khoản và chính sách (bản nháp), màn hình Quản trị (chi phí API theo ngày/loại, quản lý tài khoản). **Còn thiếu trước khi mở đăng ký cho người ngoài:** cấu hình SMTP thật (`SMTP_*`, `APP_URL`), rà soát pháp lý hai trang điều khoản/chính sách và điền email liên hệ, đăng nhập Google (để sau). Chặn/báo cáo người dùng và giới hạn lời mời thuộc bước 3. Trong lúc đó chỉ admin tạo tài khoản như hiện nay.
-3. **Bạn bè + mức riêng tư.**
+3. ✅ **Bạn bè + mức riêng tư.** Đã có: kết bạn hai chiều (tìm đúng username hoặc link mời cá nhân đổi được), chặn, báo cáo người dùng (admin xem và đánh dấu xử lý), giới hạn 10 lời mời/ngày, mức hiển thị `riêng tư`/`bạn bè` (mặc định bạn bè, cài đặt chung + ghi đè từng quán, ghi chú riêng luôn riêng tư), sao và nhận xét của bạn bè hiện trên thẻ quán kèm điểm trung bình, và công tắc đăng ký 3 chế độ Đóng / Chỉ có link mời / Mở. Mức `ai có link` làm cùng bước 4 (khi có link chia sẻ list). Quán chưa có địa chỉ chưa hiện cho bạn bè.
 4. **List + chia sẻ bằng link.**
 5. **Chat 1-1 và nhóm** (thẻ quán) + SSE.
 6. **MealMeal AI trong chat.**

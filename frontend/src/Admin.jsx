@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, ShieldCheck } from "lucide-react";
+import { Check, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "./api.js";
 
 const field =
@@ -90,16 +90,49 @@ function CreateUser({ onCreated, onError }) {
   );
 }
 
+const MODES = [
+  ["closed", "Đóng", "Chỉ admin tạo tài khoản"],
+  ["invite", "Chỉ có link mời", "Người dùng mời được bạn bè; người lạ không đăng ký được"],
+  ["open", "Mở", "Ai cũng đăng ký được"],
+];
+
+const REASON = { spam: "Spam", quay_roi: "Quấy rối", gia_mao: "Giả mạo", khac: "Khác" };
+
+function Reports({ reports, onResolve }) {
+  if (!reports.length) return <p className="text-sm text-stone-500">Không có báo cáo nào đang chờ.</p>;
+  return (
+    <ul className="divide-y divide-orange-50 dark:divide-stone-800">
+      {reports.map((r) => (
+        <li key={r.id} className="py-2 text-sm">
+          <p>
+            <b>@{r.reporter?.username ?? "?"}</b> báo cáo <b>@{r.reported?.username ?? "?"}</b>
+            <span className="ml-1 rounded bg-rose-100 px-1 text-[0.65rem] font-bold text-rose-700">{REASON[r.reason] || r.reason}</span>
+          </p>
+          {r.detail && <p className="mt-0.5 text-xs italic text-stone-600 dark:text-stone-300">“{r.detail}”</p>}
+          <p className="mt-0.5 flex items-center justify-between text-xs text-stone-500">
+            <span>{r.created_at.slice(0, 10)} · {r.open_reports_against} báo cáo chưa xử lý với người này</span>
+            <button onClick={() => onResolve(r.id)} className="flex items-center gap-1 font-bold text-emerald-600">
+              <Check className="size-3.5" /> Đã xử lý
+            </button>
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function AdminPanel({ meId, onToast }) {
   const [ov, setOv] = useState(null);
   const [users, setUsers] = useState([]);
+  const [reports, setReports] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [o, u] = await Promise.all([api.admin.overview(), api.admin.users()]);
+      const [o, u, r] = await Promise.all([api.admin.overview(), api.admin.users(), api.admin.reports()]);
       setOv(o);
       setUsers(u);
+      setReports(r);
     } catch (e) {
       onToast(e.message);
     }
@@ -109,12 +142,22 @@ export default function AdminPanel({ meId, onToast }) {
     load();
   }, [load]);
 
-  const toggleSignup = async () => {
+  const resolveReport = async (id) => {
+    try {
+      await api.admin.resolveReport(id);
+      await load();
+    } catch (e) {
+      onToast(e.message);
+    }
+  };
+
+  const setMode = async (mode) => {
+    if (mode === ov.signup_mode) return;
     setBusy(true);
     try {
-      const { open } = await api.admin.setSignup(!ov.signup_open);
-      setOv({ ...ov, signup_open: open });
-      onToast(open ? "Đã MỞ đăng ký." : "Đã ĐÓNG đăng ký.");
+      await api.admin.setSignupMode(mode);
+      setOv({ ...ov, signup_mode: mode, signup_open: mode === "open" });
+      onToast(`Đăng ký: ${MODES.find((m) => m[0] === mode)[1]}.`);
     } catch (e) {
       onToast(e.message);
     } finally {
@@ -138,19 +181,25 @@ export default function AdminPanel({ meId, onToast }) {
       <Spend spend={ov.spend} />
 
       <Card title="Đăng ký tài khoản mới">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold">{ov.signup_open ? "Đang MỞ: ai cũng đăng ký được" : "Đang ĐÓNG: chỉ admin tạo tài khoản"}</p>
-            <p className="mt-0.5 text-xs text-stone-500">
-              Tài khoản mới phải xác minh email; trong {ov.user_limits.new_account_days} ngày đầu chỉ được {ov.user_limits.new_videos} video mới
-              và {ov.user_limits.new_searches} lượt tìm mỗi ngày.
-            </p>
-          </div>
-          <button onClick={toggleSignup} disabled={busy} role="switch" aria-checked={ov.signup_open} aria-label="Cho phép đăng ký"
-            className={`relative h-7 w-12 shrink-0 rounded-full transition ${ov.signup_open ? "bg-emerald-500" : "bg-stone-300 dark:bg-stone-700"}`}>
-            <span className={`absolute top-0.5 size-6 rounded-full bg-white shadow transition-all ${ov.signup_open ? "left-[1.375rem]" : "left-0.5"}`} />
-          </button>
+        <div role="radiogroup" aria-label="Chế độ đăng ký" className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-800">
+          {MODES.map(([key, name]) => (
+            <button key={key} role="radio" aria-checked={ov.signup_mode === key} disabled={busy} onClick={() => setMode(key)}
+              className={`rounded-lg px-2 py-2 text-xs font-bold transition ${ov.signup_mode === key
+                ? (key === "open" ? "bg-emerald-500 text-white" : key === "invite" ? "bg-brand-500 text-white" : "bg-white text-stone-800 shadow dark:bg-stone-700 dark:text-stone-100")
+                : "text-stone-500"}`}>
+              {name}
+            </button>
+          ))}
         </div>
+        <p className="mt-2 text-sm font-semibold">{MODES.find((m) => m[0] === ov.signup_mode)?.[2]}</p>
+        <p className="mt-0.5 text-xs text-stone-500">
+          Tài khoản mới phải xác minh email; trong {ov.user_limits.new_account_days} ngày đầu chỉ được {ov.user_limits.new_videos} video mới
+          và {ov.user_limits.new_searches} lượt tìm mỗi ngày.
+        </p>
+      </Card>
+
+      <Card title={`Báo cáo người dùng (${reports.length})`}>
+        <Reports reports={reports} onResolve={resolveReport} />
       </Card>
 
       <Card title={`Tài khoản (${users.length})`}>

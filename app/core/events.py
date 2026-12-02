@@ -44,3 +44,10 @@ def export_events(user_id: int) -> list[dict]:
     with db.connect() as conn:
         return [dict(r) for r in conn.execute(
             "SELECT type, job_id, data, created_at FROM user_events WHERE user_id=? ORDER BY id", (user_id,))]
+
+
+def count_today(user_id: int, type_: str) -> int:
+    """Số event loại này user đã tạo từ 0h hôm nay (dùng cho hạn mức nhẹ như lời mời kết bạn)."""
+    with db.connect() as conn:
+        return conn.execute("SELECT COUNT(*) FROM user_events WHERE user_id=? AND type=? AND created_at >= ?",
+                            (user_id, type_, day_start_utc())).fetchone()[0]
