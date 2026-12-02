@@ -68,6 +68,12 @@ def require_ai(user: users.User) -> None:
         raise HTTPException(403, "Hãy xác minh email trước khi lưu video hoặc tìm quán (kiểm tra hộp thư của bạn).")
 
 
+def require_verified(user: users.User, action: str) -> None:
+    """Chặn tài khoản tự đăng ký chưa xác minh email khỏi những thao tác dễ bị spam (vd: nhắn tin)."""
+    if not user.can_use_ai:
+        raise HTTPException(403, f"Hãy xác minh email trước khi {action} (kiểm tra hộp thư của bạn).")
+
+
 def video_limit(user: users.User) -> int:
     """Số video MỚI tối đa mỗi ngày (0 = không giới hạn)."""
     s = get_settings()

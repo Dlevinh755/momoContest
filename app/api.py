@@ -16,6 +16,7 @@ from .accounts import users
 from .accounts.deps import logged_in
 from .admin import router as admin_router
 from .assistant import router as assistant_router
+from .chat import router as chat_router
 from .core import db
 from .core.config import get_settings
 from .extraction import jobs, pipeline
@@ -73,7 +74,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="MealMeal", lifespan=lifespan)
-for _r in (accounts_router, extraction_router, places_router, assistant_router, social_router, lists_router, admin_router):
+for _r in (accounts_router, extraction_router, places_router, assistant_router, social_router, lists_router, chat_router, admin_router):
     app.include_router(_r.router)
 
 

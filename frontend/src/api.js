@@ -41,7 +41,8 @@ export const api = {
   resendVerification: () => request("/auth/resend-verification", { method: "POST" }),
   forgotPassword: (email) => request("/auth/forgot-password", { method: "POST", body: body({ email }) }),
   resetPassword: (token, password) => request("/auth/reset-password", { method: "POST", body: body({ token, password }) }),
-  deleteAccount: (password) => request("/me/account", { method: "DELETE", body: body({ password }) }),
+  deleteAccount: (password, deleteMessages = false) =>
+    request("/me/account", { method: "DELETE", body: body({ password, delete_messages: deleteMessages }) }),
   friends: () => request("/me/friends"),
   friendsSummary: () => request("/me/friends/summary"),
   findUser: (username) => request(`/me/friends/search?username=${encodeURIComponent(username)}`),
@@ -72,6 +73,32 @@ export const api = {
   saveShared: (data) => request("/me/save", { method: "POST", body: body(data) }),
   shareList: (token) => request(`/share/list/${encodeURIComponent(token)}`),
   sharePlace: (token) => request(`/share/place/${encodeURIComponent(token)}`),
+  chats: () => request("/me/chats"),
+  chatSummary: () => request("/me/chats/summary"),
+  openDirect: (friendId) => request("/me/chats/direct", { method: "POST", body: body({ friend_id: friendId }) }),
+  createGroup: (name, memberIds) => request("/me/chats/groups", { method: "POST", body: body({ name, member_ids: memberIds }) }),
+  joinChat: (code) => request("/me/chats/join", { method: "POST", body: body({ code }) }),
+  joinInfo: (code) => request(`/join/${encodeURIComponent(code)}`),
+  chat: (id) => request(`/me/chats/${id}`),
+  renameChat: (id, name) => request(`/me/chats/${id}`, { method: "PATCH", body: body({ name }) }),
+  addChatMembers: (id, userIds) => request(`/me/chats/${id}/members`, { method: "POST", body: body({ user_ids: userIds }) }),
+  removeChatMember: (id, userId) => request(`/me/chats/${id}/members/${userId}`, { method: "DELETE" }),
+  leaveChat: (id) => request(`/me/chats/${id}/leave`, { method: "POST" }),
+  chatJoinLink: (id, data) => request(`/me/chats/${id}/join-link`, { method: "POST", body: body(data) }),
+  chatMessages: (id, params = {}) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null)).toString();
+    return request(`/me/chats/${id}/messages${q ? `?${q}` : ""}`);
+  },
+  sendText: (id, text) => request(`/me/chats/${id}/messages`, { method: "POST", body: body({ text }) }),
+  sendPlace: (id, placeId, withRating) =>
+    request(`/me/chats/${id}/messages`, { method: "POST", body: body({ place_id: placeId, with_rating: withRating }) }),
+  deleteMessage: (id, mid) => request(`/me/chats/${id}/messages/${mid}`, { method: "DELETE" }),
+  saveCard: (id, mid) => request(`/me/chats/${id}/messages/${mid}/save`, { method: "POST" }),
+  reportMessage: (id, mid, reason, detail) =>
+    request(`/me/chats/${id}/messages/${mid}/report`, { method: "POST", body: body({ reason, detail: detail || null }) }),
+  markRead: (id, messageId) => request(`/me/chats/${id}/read`, { method: "POST", body: body({ message_id: messageId }) }),
+  chatReports: (id) => request(`/me/chats/${id}/reports`),
+  resolveChatReport: (id, rid) => request(`/me/chats/${id}/reports/${rid}/resolve`, { method: "POST" }),
   privacy: () => request("/me/privacy"),
   setPrivacy: (default_visibility) => request("/me/privacy", { method: "PUT", body: body({ default_visibility }) }),
   setVisibility: (placeId, visibility) =>
@@ -80,6 +107,8 @@ export const api = {
     overview: () => request("/admin/overview"),
     reports: () => request("/admin/reports"),
     resolveReport: (id) => request(`/admin/reports/${id}/resolve`, { method: "POST" }),
+    messageReports: () => request("/admin/message-reports"),
+    resolveMessageReport: (id) => request(`/admin/message-reports/${id}/resolve`, { method: "POST" }),
     setSignupMode: (mode) => request("/admin/signup", { method: "PUT", body: body({ mode }) }),
     users: () => request("/admin/users"),
     createUser: (data) => request("/admin/users", { method: "POST", body: body(data) }),

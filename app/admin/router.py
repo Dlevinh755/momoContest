@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from ..accounts import users
 from ..accounts.deps import admin_user
+from ..chat import service as chat
 from ..core import appsettings, budget
 from ..core.config import get_settings
 from ..core.events import log_event
@@ -22,6 +23,7 @@ def overview(days: int = 7, _: users.User = Depends(admin_user)) -> dict:
         "signup_open": appsettings.signup_enabled(),
         "signup_mode": appsettings.signup_mode(),
         "open_reports": len(social.list_reports(resolved=False)),
+        "open_message_reports": len(chat.list_message_reports(resolved=False)),
         "user_limits": {"videos": s.user_daily_videos, "searches": s.user_daily_searches,
                         "new_videos": s.new_user_daily_videos, "new_searches": s.new_user_daily_searches,
                         "new_account_days": s.new_account_days},
@@ -55,6 +57,18 @@ def resolve_report(report_id: int, admin: users.User = Depends(admin_user)) -> N
     if not social.resolve_report(report_id, admin.id):
         raise HTTPException(404, "không tìm thấy hoặc đã xử lý")
     log_event(admin.id, "report_resolved", data={"report_id": report_id})
+
+
+@router.get("/message-reports")
+def message_reports(resolved: bool = False, _: users.User = Depends(admin_user)) -> list[dict]:
+    return chat.list_message_reports(resolved)
+
+
+@router.post("/message-reports/{report_id}/resolve", status_code=204)
+def resolve_message_report(report_id: int, admin: users.User = Depends(admin_user)) -> None:
+    if not chat.resolve_message_report(report_id, admin.id):
+        raise HTTPException(404, "không tìm thấy hoặc đã xử lý")
+    log_event(admin.id, "message_report_resolved", data={"report_id": report_id})
 
 
 @router.get("/users")

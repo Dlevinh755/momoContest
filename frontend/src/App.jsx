@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight, ChevronDown, Clipboard, LayoutGrid, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles,
-  Download, Lock, ShieldCheck, Star, Trash2, Users, UtensilsCrossed, X, House, UserRound,
+  Download, Lock, MessageCircle, ShieldCheck, Star, Trash2, Users, UtensilsCrossed, X, House, UserRound,
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { Icon, Mark } from "./Logo.jsx";
 import { readInput } from "./link.js";
 import AdminPanel from "./Admin.jsx";
+import ChatPanel, { JoinPage } from "./Chat.jsx";
+import { onChatEvent, startChatStream } from "./chatStream.js";
+import { parseGroupPath } from "./chatLogic.js";
 import FriendsPanel from "./Friends.jsx";
 import ListsPanel, { ListMembership } from "./Lists.jsx";
 import SharedPage from "./SharedPage.jsx";
@@ -886,13 +889,14 @@ function AccountSheet({ user, name, videos, friends, onFriends, onLogout, onAdmi
   };
   const [confirming, setConfirming] = useState(false);
   const [password, setPassword] = useState("");
+  const [eraseMessages, setEraseMessages] = useState(true);
   const [busy, setBusy] = useState(false);
 
   const remove = async (e) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await api.deleteAccount(password);
+      await api.deleteAccount(password, eraseMessages);
       onDeleted();
     } catch (err) {
       onError(err);
@@ -956,6 +960,10 @@ function AccountSheet({ user, name, videos, friends, onFriends, onLogout, onAdmi
             <p className="text-sm text-stone-600 dark:text-stone-300">
               Việc này xoá vĩnh viễn tài khoản, video, quán đã lưu, sao và nhận xét của bạn. Không thể hoàn tác. Nhập mật khẩu để xác nhận.
             </p>
+            <label className="flex items-start gap-2 text-xs text-stone-600 dark:text-stone-300">
+              <input type="checkbox" className="mt-0.5" checked={eraseMessages} onChange={(e) => setEraseMessages(e.target.checked)} />
+              Xoá luôn nội dung các tin nhắn tôi đã gửi (nếu không, tin vẫn còn trong nhóm với tên "Người dùng đã xoá tài khoản").
+            </label>
             <input className={field} type="password" placeholder="Mật khẩu" autoComplete="current-password" autoFocus
               value={password} onChange={(e) => setPassword(e.target.value)} />
             <div className="flex gap-2">
@@ -993,6 +1001,9 @@ export default function App() {
   const [inviteCode, setInviteCode] = useState(null); // mã từ link /?invite=...
   const [inviter, setInviter] = useState(null); // ai đã mời (từ GET /invite/{mã})
   const [friendsSummary, setFriendsSummary] = useState({ friends: 0, incoming: 0 });
+  const [chatUnread, setChatUnread] = useState(0); // tổng tin chưa đọc (huy hiệu trên nút Trò chuyện)
+  const [chatOpenId, setChatOpenId] = useState(null); // mở thẳng một cuộc trò chuyện (vd: vừa vào nhóm bằng link)
+  const [joinCode, setJoinCode] = useState(() => parseGroupPath(window.location.pathname)); // /g/<mã>: link mời vào nhóm
   const [myLists, setMyLists] = useState([]); // danh sách của tôi (kèm id các quán bên trong)
   const [sharePath] = useState(() => parseSharePath(window.location.pathname)); // /l/<mã> hoặc /p/<mã>
   const [wantLogin, setWantLogin] = useState(false); // người xem link bấm "Đăng nhập" để lưu quán
@@ -1044,6 +1055,26 @@ export default function App() {
   }, [inviteCode]);
 
   const loadLists = useCallback(() => api.lists().then(setMyLists).catch(() => {}), []);
+
+  // Một kết nối SSE cho cả app; mỗi tin mới thì cập nhật huy hiệu chưa đọc (gộp lại để không gọi liên tục)
+  const loadChatSummary = useCallback(() => api.chatSummary().then((r) => setChatUnread(r.unread)).catch(() => {}), []);
+  useEffect(() => {
+    if (!user) return;
+    loadChatSummary();
+    const stop = startChatStream();
+    let timer;
+    const off = onChatEvent((ev) => {
+      if (ev.type === "message" || ev.type === "resync" || ev.type === "conversation_updated") {
+        clearTimeout(timer);
+        timer = setTimeout(loadChatSummary, 400);
+      }
+    });
+    return () => {
+      stop();
+      off();
+      clearTimeout(timer);
+    };
+  }, [user, loadChatSummary]);
 
   const loadFriendsSummary = useCallback(() => api.friendsSummary().then(setFriendsSummary).catch(() => {}), []);
   useEffect(() => {
@@ -1264,6 +1295,23 @@ export default function App() {
     window.location.reload(); // về trang chính, tải lại trạng thái sạch
   };
 
+  if (joinCode && !(wantLogin && !user))
+    return (
+      <JoinPage
+        code={joinCode}
+        user={user}
+        onLogin={() => setWantLogin(true)}
+        onHome={leaveShare}
+        onJoined={(id) => {
+          window.history.pushState(null, "", "/");
+          setJoinCode(null);
+          setChatOpenId(id);
+          setSheet("chat");
+          loadChatSummary();
+        }}
+      />
+    );
+
   if (sharePath && !(wantLogin && !user))
     return (
       <SharedPage
@@ -1305,6 +1353,14 @@ export default function App() {
             <span className="text-[1.4rem] font-extrabold tracking-tight" >MealMeal</span>
           </div>
           <div className="flex items-center gap-2">
+            <button onClick={() => { setChatOpenId(null); setSheet("chat"); }}
+              aria-label={`Trò chuyện${chatUnread ? `, ${chatUnread} tin chưa đọc` : ""}`}
+              className="relative grid size-9 place-items-center rounded-full bg-white/25 backdrop-blur">
+              <MessageCircle className="size-4" />
+              {chatUnread > 0 && (
+                <span className="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[0.65rem] font-bold leading-4">{chatUnread > 99 ? "99+" : chatUnread}</span>
+              )}
+            </button>
             <button onClick={() => setSheet("friends")} aria-label={`Bạn bè${friendsSummary.incoming ? `, ${friendsSummary.incoming} lời mời` : ""}`}
               className="relative grid size-9 place-items-center rounded-full bg-white/25 backdrop-blur">
               <Users className="size-4" />
@@ -1450,6 +1506,13 @@ export default function App() {
 
       <Sheet open={sheet === "friends"} onClose={() => setSheet(null)} title="Bạn bè">
         {sheet === "friends" && <FriendsPanel onToast={setToast} onSaved={loadLibrary} onChanged={() => { loadFriendsSummary(); loadLibrary(); }} />}
+      </Sheet>
+
+      <Sheet open={sheet === "chat"} onClose={() => { setSheet(null); loadChatSummary(); }} title="Trò chuyện">
+        {sheet === "chat" && (
+          <ChatPanel meId={user.id} places={places} initialId={chatOpenId} onToast={setToast} onUnread={setChatUnread}
+            onLibraryChanged={loadLibrary} />
+        )}
       </Sheet>
 
       <Sheet open={sheet === "lists"} onClose={() => { setSheet(null); loadLists(); }} title="Danh sách của tôi">

@@ -362,10 +362,31 @@ def public_place(token: str) -> dict | None:
     return {"owner": owner, "card": public_card(entries[0], with_rating=True)}
 
 
+def _save_into(conn: sqlite3.Connection, viewer_id: int, shared_place_id: int, job_id: str, idx: int,
+               from_user_id: int | None) -> str:
+    """Thêm quán (dữ liệu lấy từ vị trí (job_id, idx)) vào thư viện của viewer. 'saved' | 'already'."""
+    now = db.now()
+    mine = conn.execute("SELECT id, deleted_at FROM user_places WHERE user_id=? AND shared_place_id=?",
+                        (viewer_id, shared_place_id)).fetchone()
+    if mine:
+        if not mine["deleted_at"]:
+            return "already"
+        conn.execute("UPDATE user_places SET deleted_at=NULL, updated_at=? WHERE id=?", (now, mine["id"]))
+        upid = mine["id"]
+    else:
+        upid = conn.execute("INSERT INTO user_places(user_id,shared_place_id,created_at,updated_at) VALUES(?,?,?,?)",
+                            (viewer_id, shared_place_id, now, now)).lastrowid
+    has_source = conn.execute("SELECT 1 FROM user_place_sources s JOIN user_videos v ON v.id=s.user_video_id "
+                              "WHERE s.user_place_id=? AND v.deleted_at IS NULL LIMIT 1", (upid,)).fetchone()
+    if not has_source:  # chưa có video nào của chính viewer: mượn nguồn của người chia sẻ
+        conn.execute("INSERT OR REPLACE INTO user_place_borrowed(user_place_id,job_id,idx,from_user_id,created_at) "
+                     "VALUES(?,?,?,?,?)", (upid, job_id, idx, from_user_id, now))
+    return "saved"
+
+
 def save_borrowed(viewer_id: int, owner_user_place_id: int) -> str | None:
     """Lưu quán của người khác vào thư viện của viewer (không cần video). Quyền xem do nơi gọi kiểm tra.
     Trả 'saved' | 'already' | None (quán không còn / chưa có nguồn)."""
-    now = db.now()
     with db._lock, db.connect() as conn:
         o = conn.execute("SELECT user_id, shared_place_id FROM user_places WHERE id=? AND deleted_at IS NULL",
                          (owner_user_place_id,)).fetchone()
@@ -378,22 +399,37 @@ def save_borrowed(viewer_id: int, owner_user_place_id: int) -> str | None:
             "SELECT job_id, idx FROM user_place_borrowed WHERE user_place_id=?", (owner_user_place_id,)).fetchone()
         if not src:
             return None
-        mine = conn.execute("SELECT id, deleted_at FROM user_places WHERE user_id=? AND shared_place_id=?",
-                            (viewer_id, o["shared_place_id"])).fetchone()
-        if mine:
-            if not mine["deleted_at"]:
-                return "already"
-            conn.execute("UPDATE user_places SET deleted_at=NULL, updated_at=? WHERE id=?", (now, mine["id"]))
-            upid = mine["id"]
-        else:
-            upid = conn.execute("INSERT INTO user_places(user_id,shared_place_id,created_at,updated_at) VALUES(?,?,?,?)",
-                                (viewer_id, o["shared_place_id"], now, now)).lastrowid
-        has_source = conn.execute("SELECT 1 FROM user_place_sources s JOIN user_videos v ON v.id=s.user_video_id "
-                                  "WHERE s.user_place_id=? AND v.deleted_at IS NULL LIMIT 1", (upid,)).fetchone()
-        if not has_source:  # chưa có video nào của chính viewer: mượn nguồn của người chia sẻ
-            conn.execute("INSERT OR REPLACE INTO user_place_borrowed(user_place_id,job_id,idx,from_user_id,created_at) "
-                         "VALUES(?,?,?,?,?)", (upid, src["job_id"], src["idx"], o["user_id"], now))
-    return "saved"
+        return _save_into(conn, viewer_id, o["shared_place_id"], src["job_id"], src["idx"], o["user_id"])
+
+
+# ---------- thẻ quán gửi trong chat: bản chụp lúc gửi ----------
+def chat_snapshot(user_id: int, user_place_id: int, with_rating: bool) -> dict | None:
+    """Bản chụp thẻ quán để gửi vào chat: {card, shared_place_id, job_id, index}. Không phụ thuộc việc người gửi
+    sau này bỏ lưu quán. None nếu không phải quán đang lưu của user hoặc chưa có địa chỉ (chưa đủ thông tin chia sẻ)."""
+    entries = list_places(user_id, [user_place_id], with_friends=False)
+    if not entries:
+        return None
+    e = entries[0]
+    with db.connect() as conn:
+        sp = conn.execute("SELECT address FROM shared_places WHERE id=?", (e["shared_place_id"],)).fetchone()
+    if not sp or not (sp["address"] or "").strip() or not e["sources"]:
+        return None
+    src = e["sources"][0]
+    card = public_card(e, with_rating)
+    card.pop("ref", None)  # id nội bộ của người gửi: người nhận không cần
+    return {"card": card, "shared_place_id": e["shared_place_id"], "job_id": src["job_id"], "index": src["index"]}
+
+
+def save_from_snapshot(viewer_id: int, snapshot: dict, from_user_id: int | None) -> str | None:
+    """Lưu quán từ thẻ trong chat về thư viện của viewer. 'saved' | 'already' | None (dữ liệu không hợp lệ)."""
+    try:
+        sid, job_id, idx = int(snapshot["shared_place_id"]), str(snapshot["job_id"]), int(snapshot["index"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    with db._lock, db.connect() as conn:
+        if not conn.execute("SELECT 1 FROM shared_places WHERE id=?", (sid,)).fetchone():
+            return None
+        return _save_into(conn, viewer_id, sid, job_id, idx, from_user_id)
 
 
 # ---------- xoá tài khoản / xuất dữ liệu ----------

@@ -1,0 +1,676 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, Copy, Loader2, MessageCircle, MoreHorizontal, Plus, Send, Settings, Users } from "lucide-react";
+import { api, ApiError } from "./api.js";
+import { onChatEvent } from "./chatStream.js";
+import {
+  applyMessage, canDelete, canReport, joinUrl, markConversationRead, markDeleted, mergeMessages, notMembers,
+  previewText, senderName, sendablePlaces, sortConversations,
+} from "./chatLogic.js";
+import { PlaceMini } from "./Lists.jsx";
+
+const field =
+  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900";
+const btn = "rounded-full px-3 py-1.5 text-xs font-bold transition disabled:opacity-40";
+const primary = `${btn} bg-brand-500 text-white hover:bg-brand-600`;
+const ghost = `${btn} bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300`;
+
+const REASONS = [["spam", "Spam / quảng cáo"], ["quay_roi", "Quấy rối"], ["gia_mao", "Giả mạo"], ["khac", "Lý do khác"]];
+
+function Avatar({ name, className = "size-10" }) {
+  return (
+    <div className={`${className} grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-rose-500 text-sm font-bold uppercase text-white`}>
+      {(name || "?").slice(0, 1)}
+    </div>
+  );
+}
+
+const timeOf = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(+d) ? "" : d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+};
+
+/* ---------- Gửi quán: chọn từ thư viện của mình ---------- */
+function PlacePicker({ places, onPick, onClose }) {
+  const list = sendablePlaces(places);
+  const [withRating, setWithRating] = useState(false);
+  return (
+    <div className="rounded-2xl border border-orange-100 bg-white p-3 shadow-lg dark:border-stone-700 dark:bg-stone-900">
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-sm font-bold">Gửi một quán</p>
+        <button onClick={onClose} className={ghost}>Đóng</button>
+      </div>
+      <label className="mb-2 flex items-center gap-2 text-xs text-stone-500">
+        <input type="checkbox" checked={withRating} onChange={(e) => setWithRating(e.target.checked)} />
+        Kèm sao và nhận xét của tôi (ghi chú riêng không bao giờ được gửi)
+      </label>
+      {list.length === 0 ? (
+        <p className="text-sm text-stone-500">Chưa có quán nào đủ thông tin (cần có địa chỉ) để gửi.</p>
+      ) : (
+        <ul className="max-h-56 space-y-1 overflow-y-auto">
+          {list.map((e) => (
+            <li key={e.id}>
+              <button onClick={() => onPick(e, withRating)} className="w-full rounded-xl px-3 py-2 text-left hover:bg-orange-50 dark:hover:bg-stone-800">
+                <p className="truncate text-sm font-semibold">{e.place.name}</p>
+                <p className="truncate text-xs text-stone-500">{e.place.resolved_address || e.place.address}</p>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Một tin nhắn ---------- */
+function Bubble({ msg, conv, meId, onDelete, onReport, onSaveCard }) {
+  const [menu, setMenu] = useState(false);
+  if (msg.kind === "system")
+    return <li className="py-1 text-center text-xs text-stone-400">{msg.text}</li>;
+  const mine = msg.sender?.id === meId;
+  const showName = conv.kind === "group" && !mine;
+  const del = canDelete(msg, conv, meId);
+  const rep = canReport(msg, meId);
+  return (
+    <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+      <div className={`group max-w-[85%] ${mine ? "items-end" : "items-start"} flex flex-col`}>
+        {showName && <span className="mb-0.5 px-1 text-xs font-semibold text-stone-500">{senderName(msg.sender)}</span>}
+        <div className="flex items-end gap-1">
+          {mine && (del || rep) && !msg.deleted && (
+            <button onClick={() => setMenu((v) => !v)} aria-label="Tuỳ chọn tin nhắn" className="p-1 text-stone-300 opacity-60 hover:text-stone-500 group-hover:opacity-100">
+              <MoreHorizontal className="size-4" />
+            </button>
+          )}
+          {msg.deleted ? (
+            <p className="rounded-2xl border border-dashed border-stone-300 px-3 py-1.5 text-sm italic text-stone-400 dark:border-stone-700">Tin nhắn đã xoá</p>
+          ) : msg.kind === "place" ? (
+            <ul className="w-72 max-w-full"><PlaceMini card={msg.card} onSave={mine ? undefined : () => onSaveCard(msg)} /></ul>
+          ) : (
+            <p className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[0.95rem] ${mine ? "rounded-br-md bg-brand-500 text-white" : "rounded-bl-md bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-100"}`}>
+              {msg.text}
+            </p>
+          )}
+          {!mine && (del || rep) && !msg.deleted && (
+            <button onClick={() => setMenu((v) => !v)} aria-label="Tuỳ chọn tin nhắn" className="p-1 text-stone-300 opacity-60 hover:text-stone-500 group-hover:opacity-100">
+              <MoreHorizontal className="size-4" />
+            </button>
+          )}
+        </div>
+        <span className="px-1 text-[0.65rem] text-stone-400">{timeOf(msg.created_at)}</span>
+        {menu && (
+          <div className="mt-1 flex gap-3 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold shadow dark:bg-stone-900">
+            {del && <button onClick={() => { setMenu(false); onDelete(msg); }} className="text-rose-600">Xoá tin</button>}
+            {rep && <button onClick={() => { setMenu(false); onReport(msg); }} className="text-stone-600 dark:text-stone-300">Báo cáo</button>}
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function ReportBox({ msg, onSend, onCancel }) {
+  const [reason, setReason] = useState("quay_roi");
+  const [detail, setDetail] = useState("");
+  return (
+    <div className="space-y-2 rounded-2xl bg-orange-50/70 p-3 dark:bg-stone-900">
+      <p className="text-xs font-semibold">Báo cáo tin của {senderName(msg.sender)}</p>
+      <select className={field} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Lý do">
+        {REASONS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select>
+      <textarea className={`${field} resize-none`} rows={2} maxLength={500} placeholder="Mô tả thêm (tuỳ chọn)" value={detail} onChange={(e) => setDetail(e.target.value)} />
+      <div className="flex justify-end gap-2">
+        <button onClick={onCancel} className={ghost}>Huỷ</button>
+        <button onClick={() => onSend(reason, detail.trim())} className={primary}>Gửi báo cáo</button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Cài đặt nhóm ---------- */
+function GroupSettings({ conv, meId, friends, onBack, onToast, onChanged, onLeft }) {
+  const [name, setName] = useState(conv.name);
+  const [picked, setPicked] = useState([]);
+  const [reports, setReports] = useState([]);
+  const owner = conv.role === "owner";
+  const candidates = notMembers(friends, conv.members);
+  const link = conv.join_token ? joinUrl(window.location.origin, conv.join_token) : "";
+
+  useEffect(() => {
+    if (owner) api.chatReports(conv.id).then(setReports).catch(() => {});
+  }, [conv.id, owner]);
+
+  const run = async (fn, msg) => {
+    try {
+      await fn();
+      if (msg) onToast(msg);
+      onChanged();
+    } catch (e) {
+      onToast(e.message);
+    }
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      onToast("Đã sao chép link mời.");
+    } catch {
+      onToast(link);
+    }
+  };
+
+  return (
+    <div className="space-y-5 pb-4">
+      <button onClick={onBack} className="flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-brand-600">
+        <ChevronLeft className="size-4" /> {conv.name}
+      </button>
+
+      {owner && (
+        <div className="flex gap-2">
+          <input className={field} value={name} maxLength={60} aria-label="Tên nhóm" onChange={(e) => setName(e.target.value)} />
+          <button disabled={!name.trim() || name.trim() === conv.name} onClick={() => run(() => api.renameChat(conv.id, name.trim()), "Đã đổi tên nhóm.")} className={primary}>Lưu</button>
+        </div>
+      )}
+
+      <section>
+        <h3 className="mb-2 text-sm font-extrabold">Thành viên <span className="text-xs font-semibold text-stone-400">{conv.members.length}</span></h3>
+        <ul className="divide-y divide-orange-50 dark:divide-stone-800">
+          {conv.members.map((m) => (
+            <li key={m.id} className="flex items-center gap-3 py-2">
+              <Avatar name={senderName(m)} className="size-8" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{senderName(m)}{m.id === meId ? " (bạn)" : ""}</p>
+                <p className="truncate text-xs text-stone-500">@{m.username}{m.role === "owner" ? " · chủ nhóm" : ""}</p>
+              </div>
+              {owner && m.id !== meId && (
+                <button onClick={() => run(() => api.removeChatMember(conv.id, m.id), "Đã mời ra khỏi nhóm.")} className="text-xs font-semibold text-stone-400 hover:text-rose-600">Mời ra</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h3 className="mb-2 text-sm font-extrabold">Thêm bạn bè vào nhóm</h3>
+        {candidates.length === 0 ? (
+          <p className="text-sm text-stone-500">Bạn bè của bạn đều đã ở trong nhóm.</p>
+        ) : (
+          <>
+            <ul className="max-h-44 space-y-1 overflow-y-auto">
+              {candidates.map((f) => (
+                <li key={f.id}>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={picked.includes(f.id)} onChange={() => setPicked(picked.includes(f.id) ? picked.filter((x) => x !== f.id) : [...picked, f.id])} />
+                    {senderName(f)} <span className="text-xs text-stone-400">@{f.username}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <button disabled={!picked.length} onClick={() => run(async () => { await api.addChatMembers(conv.id, picked); setPicked([]); }, "Đã thêm thành viên.")} className={`${primary} mt-2`}>
+              Thêm {picked.length || ""} người
+            </button>
+          </>
+        )}
+      </section>
+
+      {owner && (
+        <section className="rounded-2xl border border-orange-100 p-3 dark:border-stone-800">
+          <label className="flex items-center justify-between text-sm font-semibold">
+            Link mời vào nhóm
+            <input type="checkbox" checked={!!conv.join_token} onChange={(e) => run(() => api.chatJoinLink(conv.id, { enabled: e.target.checked }))} aria-label="Bật link mời" />
+          </label>
+          <p className="mt-1 text-xs text-stone-500">Ai có link (đã đăng nhập) đều vào được nhóm. Vào nhóm không tự thành bạn bè và không xem được thư viện của ai.</p>
+          {link && (
+            <div className="mt-2">
+              <div className="flex items-center gap-2">
+                <input readOnly value={link} className={`${field} min-w-0 text-xs`} onFocus={(e) => e.target.select()} aria-label="Link mời" />
+                <button onClick={copy} className={primary} aria-label="Sao chép"><Copy className="size-3.5" /></button>
+              </div>
+              <button onClick={() => run(() => api.chatJoinLink(conv.id, { regenerate: true }), "Đã đổi link; link cũ không còn dùng được.")} className="mt-1.5 text-xs font-semibold text-stone-400 hover:text-brand-600">Đổi link mới</button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {owner && reports.length > 0 && (
+        <section>
+          <h3 className="mb-2 text-sm font-extrabold">Báo cáo tin nhắn <span className="text-xs font-semibold text-stone-400">{reports.length}</span></h3>
+          <ul className="space-y-2">
+            {reports.map((r) => (
+              <li key={r.id} className="rounded-xl border border-orange-100 p-3 text-sm dark:border-stone-800">
+                <p><b>@{r.reporter?.username}</b> báo cáo <b>@{r.reported?.username ?? "?"}</b> · {REASONS.find(([k]) => k === r.reason)?.[1]}</p>
+                {r.detail && <p className="mt-0.5 text-xs italic text-stone-500">“{r.detail}”</p>}
+                <p className="mt-1 line-clamp-2 text-xs text-stone-500">{r.context.at(-1)?.text || r.context.at(-1)?.card || ""}</p>
+                <button onClick={async () => { try { await api.resolveChatReport(conv.id, r.id); setReports((x) => x.filter((y) => y.id !== r.id)); } catch (e) { onToast(e.message); } }} className="mt-1 text-xs font-bold text-emerald-600">Đã xử lý</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <button onClick={async () => { try { await api.leaveChat(conv.id); onToast("Đã rời nhóm."); onLeft(); } catch (e) { onToast(e.message); } }}
+        className="text-sm font-semibold text-stone-400 hover:text-rose-600">Rời nhóm</button>
+    </div>
+  );
+}
+
+/* ---------- Khung chat ---------- */
+function ChatView({ convId, meId, places, friends, onBack, onToast, onListChanged }) {
+  const [conv, setConv] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [reporting, setReporting] = useState(null);
+  const bottomRef = useRef(null);
+  const lastRead = useRef(0);
+  const nearBottom = useRef(true);
+  const scroller = useRef(null);
+  // Callback của cha đổi mỗi lần render: giữ trong ref để các hàm tải dữ liệu bên dưới không bị tạo lại (tránh tải lặp)
+  const cb = useRef({});
+  cb.current = { onToast, onBack, onListChanged };
+
+  const markRead = useCallback((list) => {
+    const top = list.at(-1)?.id || 0;
+    if (top > lastRead.current && !document.hidden) {
+      lastRead.current = top;
+      api.markRead(convId, top).then(() => cb.current.onListChanged()).catch(() => {});
+    }
+  }, [convId]);
+
+  const loadConv = useCallback(
+    () => api.chat(convId).then(setConv).catch((e) => { cb.current.onToast(e.message); cb.current.onBack(); }),
+    [convId],
+  );
+
+  const load = useCallback(async () => {
+    try {
+      const r = await api.chatMessages(convId);
+      setMessages(r.messages);
+      setHasMore(r.has_more);
+      markRead(r.messages);
+    } catch (e) {
+      cb.current.onToast(e.message);
+    }
+  }, [convId, markRead]);
+
+  useEffect(() => {
+    loadConv();
+    load();
+  }, [loadConv, load]);
+
+  // Sự kiện realtime của cuộc trò chuyện đang mở
+  useEffect(
+    () =>
+      onChatEvent(async (ev) => {
+        if (ev.type === "resync") {
+          loadConv();
+          load();
+        } else if (ev.conversation_id !== convId) {
+          return;
+        } else if (ev.type === "message") {
+          setMessages((m) => {
+            const merged = mergeMessages(m, [ev.message]);
+            markRead(merged);
+            return merged;
+          });
+        } else if (ev.type === "message_deleted") {
+          setMessages((m) => markDeleted(m, ev.message_id));
+        } else if (ev.type === "conversation_updated") {
+          loadConv();
+        }
+      }),
+    [convId, load, loadConv, markRead],
+  );
+
+  // Cuộn xuống khi có tin mới, trừ khi người dùng đang đọc tin cũ
+  useEffect(() => {
+    if (nearBottom.current) bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [messages, picker, reporting]);
+
+  const onScroll = () => {
+    const el = scroller.current;
+    if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  };
+
+  const older = async () => {
+    try {
+      const r = await api.chatMessages(convId, { before: messages[0]?.id });
+      nearBottom.current = false;
+      setMessages((m) => mergeMessages(m, r.messages));
+      setHasMore(r.has_more);
+    } catch (e) {
+      onToast(e.message);
+    }
+  };
+
+  const send = async (e) => {
+    e?.preventDefault();
+    const t = text.trim();
+    if (!t || sending) return;
+    setSending(true);
+    try {
+      const m = await api.sendText(convId, t);
+      setText("");
+      nearBottom.current = true;
+      setMessages((x) => mergeMessages(x, [m]));
+    } catch (err) {
+      onToast(err instanceof ApiError && err.status === 429 ? "Bạn gửi quá nhanh, chậm lại một chút." : err.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const sendPlace = async (entry, withRating) => {
+    setPicker(false);
+    try {
+      const m = await api.sendPlace(convId, entry.id, withRating && !!entry.stars);
+      nearBottom.current = true;
+      setMessages((x) => mergeMessages(x, [m]));
+    } catch (err) {
+      onToast(err.message);
+    }
+  };
+
+  const del = async (msg) => {
+    try {
+      await api.deleteMessage(convId, msg.id);
+      setMessages((m) => markDeleted(m, msg.id));
+    } catch (e) {
+      onToast(e.message);
+    }
+  };
+
+  const saveCard = async (msg) => {
+    try {
+      const { outcome } = await api.saveCard(convId, msg.id);
+      onToast(outcome === "saved" ? "Đã lưu quán vào thư viện của bạn." : "Bạn đã lưu quán này rồi.");
+      onListChanged({ library: outcome === "saved" });
+    } catch (e) {
+      onToast(e.message);
+    }
+  };
+
+  if (!conv) return <div className="grid place-items-center py-10"><Loader2 className="size-6 animate-spin text-brand-500" /></div>;
+
+  if (settings)
+    return (
+      <GroupSettings conv={conv} meId={meId} friends={friends} onToast={onToast} onBack={() => setSettings(false)}
+        onChanged={() => { loadConv(); onListChanged(); }} onLeft={() => { onListChanged(); onBack(); }} />
+    );
+
+  return (
+    <div className="flex h-[70vh] flex-col">
+      <header className="mb-2 flex items-center gap-2">
+        <button onClick={onBack} aria-label="Quay lại" className="p-1 text-stone-500 hover:text-brand-600"><ChevronLeft className="size-5" /></button>
+        <Avatar name={conv.name} className="size-9" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-bold leading-tight">{conv.name}</p>
+          <p className="text-xs text-stone-500">{conv.kind === "group" ? `${conv.members.length} thành viên` : "Nhắn riêng"}</p>
+        </div>
+        {conv.kind === "group" && (
+          <button onClick={() => setSettings(true)} aria-label="Cài đặt nhóm" className="p-1.5 text-stone-500 hover:text-brand-600"><Settings className="size-5" /></button>
+        )}
+      </header>
+
+      <div ref={scroller} onScroll={onScroll} className="-mx-1 flex-1 space-y-2 overflow-y-auto px-1 py-2">
+        {hasMore && <button onClick={older} className="mx-auto block text-xs font-semibold text-brand-600 hover:underline">Tải tin cũ hơn</button>}
+        <ul className="space-y-2">
+          {messages.map((m) => (
+            <Bubble key={m.id} msg={m} conv={conv} meId={meId} onDelete={del} onReport={setReporting} onSaveCard={saveCard} />
+          ))}
+        </ul>
+        {reporting && (
+          <ReportBox msg={reporting} onCancel={() => setReporting(null)}
+            onSend={async (reason, detail) => {
+              try {
+                await api.reportMessage(convId, reporting.id, reason, detail);
+                onToast("Đã gửi báo cáo. Cảm ơn bạn.");
+              } catch (e) {
+                onToast(e.status === 429 ? "Bạn báo cáo quá nhiều lần, thử lại sau." : e.message);
+              }
+              setReporting(null);
+            }} />
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {picker && <div className="mb-2"><PlacePicker places={places} onPick={sendPlace} onClose={() => setPicker(false)} /></div>}
+      <form onSubmit={send} className="flex items-end gap-2 pt-2">
+        <button type="button" onClick={() => setPicker((v) => !v)} aria-label="Gửi quán" title="Gửi một quán"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-orange-50 text-brand-600 hover:bg-orange-100 dark:bg-stone-800">
+          <Plus className="size-5" />
+        </button>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000} placeholder="Nhắn tin…" aria-label="Tin nhắn"
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }}
+          className={`${field} max-h-28 min-h-10 resize-none py-2`} />
+        <button disabled={!text.trim() || sending} aria-label="Gửi" className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-500 text-white hover:bg-brand-600 disabled:opacity-40">
+          <Send className="size-4" />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/* ---------- Tạo cuộc trò chuyện mới ---------- */
+function NewChat({ friends, onOpen, onBack, onToast }) {
+  const [group, setGroup] = useState(false);
+  const [name, setName] = useState("");
+  const [picked, setPicked] = useState([]);
+  const [busy, setBusy] = useState(false);
+
+  const direct = async (f) => {
+    try {
+      onOpen((await api.openDirect(f.id)).id);
+    } catch (e) {
+      onToast(e.message);
+    }
+  };
+
+  const create = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      onOpen((await api.createGroup(name.trim(), picked)).id);
+    } catch (err) {
+      onToast(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4 pb-4">
+      <button onClick={onBack} className="flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-brand-600">
+        <ChevronLeft className="size-4" /> Trò chuyện
+      </button>
+      <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-800" role="tablist">
+        {[[false, "Nhắn bạn"], [true, "Tạo nhóm"]].map(([g, label]) => (
+          <button key={label} role="tab" aria-selected={group === g} onClick={() => setGroup(g)}
+            className={`rounded-lg py-2 text-xs font-bold ${group === g ? "bg-white shadow dark:bg-stone-700" : "text-stone-500"}`}>{label}</button>
+        ))}
+      </div>
+      {friends.length === 0 ? (
+        <p className="text-sm text-stone-500">Bạn chưa có bạn bè nào. Hãy kết bạn trước trong mục Bạn bè.</p>
+      ) : group ? (
+        <form onSubmit={create} className="space-y-3">
+          <input className={field} placeholder="Tên nhóm (vd: Hội ăn vặt)" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-label="Tên nhóm" />
+          <ul className="max-h-60 space-y-1 overflow-y-auto">
+            {friends.map((f) => (
+              <li key={f.id}>
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={picked.includes(f.id)} onChange={() => setPicked(picked.includes(f.id) ? picked.filter((x) => x !== f.id) : [...picked, f.id])} />
+                  {senderName(f)} <span className="text-xs text-stone-400">@{f.username}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <button disabled={!name.trim() || busy} className={`${primary} w-full py-2.5 text-sm`}>
+            {busy && <Loader2 className="mr-1 inline size-4 animate-spin" />} Tạo nhóm{picked.length ? ` với ${picked.length} người` : ""}
+          </button>
+        </form>
+      ) : (
+        <ul className="divide-y divide-orange-50 dark:divide-stone-800">
+          {friends.map((f) => (
+            <li key={f.id}>
+              <button onClick={() => direct(f)} className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-orange-50/60 dark:hover:bg-stone-900">
+                <Avatar name={senderName(f)} className="size-9" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold">{senderName(f)}</p>
+                  <p className="truncate text-xs text-stone-500">@{f.username}</p>
+                </div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Danh sách cuộc trò chuyện (tờ "Trò chuyện") ---------- */
+export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryChanged, initialId }) {
+  const [convs, setConvs] = useState(null);
+  const [friends, setFriends] = useState([]);
+  const [openId, setOpenId] = useState(initialId ?? null);
+  const [creating, setCreating] = useState(false);
+  const openRef = useRef(openId);
+  openRef.current = openId;
+
+  const load = useCallback(async () => {
+    try {
+      const list = await api.chats();
+      setConvs(sortConversations(list));
+      onUnread?.(list.reduce((n, c) => n + c.unread, 0));
+    } catch (e) {
+      onToast(e.message);
+    }
+  }, [onToast, onUnread]);
+
+  useEffect(() => {
+    load();
+    api.friends().then((d) => setFriends(d.friends)).catch(() => {});
+  }, [load]);
+
+  useEffect(
+    () =>
+      onChatEvent((ev) => {
+        if (ev.type === "resync" || ev.type === "conversation_updated") return load();
+        if (ev.type === "message") {
+          setConvs((cs) => {
+            if (!cs) return cs;
+            const r = applyMessage(cs, ev, meId, openRef.current);
+            if (r.missing) load();
+            return r.convs;
+          });
+        }
+      }),
+    [load, meId],
+  );
+
+  // Báo số chưa đọc lên App mỗi khi danh sách đổi
+  useEffect(() => {
+    if (convs) onUnread?.(convs.reduce((n, c) => n + c.unread, 0));
+  }, [convs, onUnread]);
+
+  const refresh = (opts) => {
+    load();
+    if (opts?.library) onLibraryChanged?.();
+  };
+
+  if (openId != null)
+    return (
+      <ChatView convId={openId} meId={meId} places={places} friends={friends} onToast={onToast}
+        onBack={() => { setOpenId(null); load(); }} onListChanged={(o) => refresh(o)} />
+    );
+  if (creating)
+    return <NewChat friends={friends} onToast={onToast} onBack={() => setCreating(false)} onOpen={(id) => { setCreating(false); setOpenId(id); load(); }} />;
+
+  return (
+    <div className="space-y-3 pb-4">
+      <button onClick={() => setCreating(true)} className={`${primary} flex items-center gap-1.5 py-2`}>
+        <Plus className="size-4" /> Cuộc trò chuyện mới
+      </button>
+      {!convs ? (
+        <div className="grid place-items-center py-8"><Loader2 className="size-5 animate-spin text-brand-500" /></div>
+      ) : convs.length === 0 ? (
+        <div className="py-8 text-center">
+          <MessageCircle className="mx-auto size-10 text-stone-300" />
+          <p className="mt-2 text-sm text-stone-500">Chưa có cuộc trò chuyện nào. Nhắn cho bạn bè hoặc tạo nhóm để cùng chọn quán.</p>
+        </div>
+      ) : (
+        <ul className="divide-y divide-orange-50 dark:divide-stone-800">
+          {convs.map((c) => (
+            <li key={c.id}>
+              <button onClick={() => { setOpenId(c.id); setConvs((x) => markConversationRead(x, c.id)); }}
+                className="flex w-full items-center gap-3 py-3 text-left hover:bg-orange-50/60 dark:hover:bg-stone-900">
+                {c.kind === "group" ? (
+                  <div className="grid size-11 shrink-0 place-items-center rounded-full bg-orange-100 text-brand-600 dark:bg-stone-800"><Users className="size-5" /></div>
+                ) : (
+                  <Avatar name={c.name} className="size-11" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 truncate font-bold">{c.name}{c.kind === "group" && <span className="text-xs font-semibold text-stone-400">{c.members.length}</span>}</p>
+                  <p className={`truncate text-sm ${c.unread ? "font-semibold text-stone-800 dark:text-stone-100" : "text-stone-500"}`}>
+                    {c.kind === "group" && c.last_message?.sender && c.last_message.sender.id !== meId && c.last_message.kind !== "system" ? `${senderName(c.last_message.sender)}: ` : ""}
+                    {previewText(c.last_message, meId)}
+                  </p>
+                </div>
+                {c.unread > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-brand-500 px-1.5 text-xs font-bold leading-5 text-white">{c.unread}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Trang tham gia nhóm qua link mời: /g/<mã> ---------- */
+export function JoinPage({ code, user, onLogin, onJoined, onHome }) {
+  const [info, setInfo] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.joinInfo(code).then(setInfo).catch((e) => setError(e.status === 404 ? "Link mời này không còn dùng được." : e.message));
+  }, [code]);
+
+  const join = async () => {
+    if (!user) return onLogin();
+    setBusy(true);
+    try {
+      onJoined((await api.joinChat(code)).id);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto min-h-screen max-w-md px-5 py-16 text-center">
+      {error ? (
+        <>
+          <p className="text-lg font-extrabold">Không vào được nhóm</p>
+          <p className="mt-1 text-sm text-stone-500">{error}</p>
+        </>
+      ) : !info ? (
+        <Loader2 className="mx-auto size-6 animate-spin text-brand-500" />
+      ) : (
+        <>
+          <div className="mx-auto grid size-16 place-items-center rounded-full bg-orange-100 text-brand-600"><Users className="size-8" /></div>
+          <p className="mt-4 text-sm text-stone-500">Bạn được mời tham gia nhóm</p>
+          <h1 className="mt-1 text-2xl font-extrabold">{info.name}</h1>
+          <p className="mt-1 text-sm text-stone-500">{info.members} thành viên</p>
+          <button onClick={join} disabled={busy || info.full}
+            className="mt-6 w-full rounded-full bg-brand-500 py-3 font-bold text-white hover:bg-brand-600 disabled:opacity-50">
+            {info.full ? "Nhóm đã đủ thành viên" : user ? "Tham gia nhóm" : "Đăng nhập để tham gia"}
+          </button>
+          <p className="mt-3 text-xs text-stone-400">Vào nhóm không tự thành bạn bè và không ai xem được thư viện của bạn.</p>
+        </>
+      )}
+      <button onClick={onHome} className="mt-6 text-sm font-semibold text-brand-600">Về MealMeal</button>
+    </div>
+  );
+}

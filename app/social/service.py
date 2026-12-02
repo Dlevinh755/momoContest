@@ -258,6 +258,12 @@ def unblock(user_id: int, target_id: int) -> None:
         conn.execute("DELETE FROM blocks WHERE blocker=? AND blocked=?", (user_id, target_id))
 
 
+def blocked_ids(user_id: int) -> set[int]:
+    """Những người user này đã chặn (tin của họ bị ẩn với user)."""
+    with db.connect() as conn:
+        return {r[0] for r in conn.execute("SELECT blocked FROM blocks WHERE blocker=?", (user_id,))}
+
+
 def list_blocks(user_id: int) -> list[dict]:
     with db.connect() as conn:
         ids = [r[0] for r in conn.execute("SELECT blocked FROM blocks WHERE blocker=? ORDER BY created_at DESC",

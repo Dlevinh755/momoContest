@@ -125,14 +125,16 @@ export default function AdminPanel({ meId, onToast }) {
   const [ov, setOv] = useState(null);
   const [users, setUsers] = useState([]);
   const [reports, setReports] = useState([]);
+  const [msgReports, setMsgReports] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [o, u, r] = await Promise.all([api.admin.overview(), api.admin.users(), api.admin.reports()]);
+      const [o, u, r, mr] = await Promise.all([api.admin.overview(), api.admin.users(), api.admin.reports(), api.admin.messageReports()]);
       setOv(o);
       setUsers(u);
       setReports(r);
+      setMsgReports(mr);
     } catch (e) {
       onToast(e.message);
     }
@@ -200,6 +202,34 @@ export default function AdminPanel({ meId, onToast }) {
 
       <Card title={`Báo cáo người dùng (${reports.length})`}>
         <Reports reports={reports} onResolve={resolveReport} />
+      </Card>
+
+      <Card title={`Báo cáo tin nhắn (${msgReports.length})`}>
+        {msgReports.length === 0 ? (
+          <p className="text-sm text-stone-500">Không có báo cáo tin nhắn nào đang chờ.</p>
+        ) : (
+          <ul className="divide-y divide-orange-50 dark:divide-stone-800">
+            {msgReports.map((r) => (
+              <li key={r.id} className="py-2 text-sm">
+                <p>
+                  <b>@{r.reporter?.username ?? "?"}</b> báo cáo <b>@{r.reported?.username ?? "đã xoá"}</b>
+                  <span className="ml-1 rounded bg-rose-100 px-1 text-[0.65rem] font-bold text-rose-700">{REASON[r.reason] || r.reason}</span>
+                </p>
+                <p className="text-xs text-stone-500">trong {r.conversation || "cuộc trò chuyện"} · {r.created_at.slice(0, 10)}</p>
+                {r.detail && <p className="mt-0.5 text-xs italic text-stone-600 dark:text-stone-300">“{r.detail}”</p>}
+                <ul className="mt-1 space-y-0.5 rounded-lg bg-stone-50 p-2 text-xs dark:bg-stone-900">
+                  {r.context.map((c) => (
+                    <li key={c.id} className={c.id === r.message_id ? "font-bold text-rose-700" : "text-stone-600 dark:text-stone-300"}>
+                      {c.sender ? `@${c.sender}: ` : ""}{c.text || (c.card ? `📍 ${c.card}` : "")}
+                    </li>
+                  ))}
+                </ul>
+                <button onClick={async () => { try { await api.admin.resolveMessageReport(r.id); await load(); } catch (e) { onToast(e.message); } }}
+                  className="mt-1 flex items-center gap-1 text-xs font-bold text-emerald-600"><Check className="size-3.5" /> Đã xử lý</button>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
 
       <Card title={`Tài khoản (${users.length})`}>

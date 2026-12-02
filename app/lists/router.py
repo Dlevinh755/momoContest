@@ -1,22 +1,15 @@
-import html
-import re
-from pathlib import Path
-
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from ..accounts import users
 from ..accounts.deps import logged_in
-from ..core import ratelimit
-from ..core.config import get_settings
+from ..core import ratelimit, spa
 from ..places import shared
 from . import service
 from .service import ListError
 
 router = APIRouter()
-
-_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 
 def _call(fn, *args, **kw):
@@ -143,39 +136,17 @@ def public_place(token: str, request: Request) -> dict:
 
 
 # ---------- trang /l/<mã>, /p/<mã>: giao diện React + thẻ xem trước (Open Graph) cho Zalo/Messenger ----------
-def _page(path: str, title: str, description: str, status: int = 200) -> HTMLResponse:
-    base = get_settings().app_url.rstrip("/")
-    meta = "\n".join([
-        f'<meta property="og:site_name" content="MealMeal" />',
-        '<meta property="og:type" content="website" />',
-        f'<meta property="og:title" content="{html.escape(title, quote=True)}" />',
-        f'<meta property="og:description" content="{html.escape(description, quote=True)}" />',
-        f'<meta property="og:url" content="{html.escape(base + path, quote=True)}" />',
-        '<meta name="twitter:card" content="summary" />',
-        f'<meta name="description" content="{html.escape(description, quote=True)}" />',
-    ])
-    index = _DIST / "index.html"
-    if index.is_file():
-        doc = index.read_text(encoding="utf-8")
-        doc = re.sub(r"<title>.*?</title>", lambda _: f"<title>{html.escape(title)}</title>", doc, count=1, flags=re.S)
-        doc = doc.replace("</head>", meta + "\n</head>", 1)
-    else:  # chưa build giao diện (chạy dev): vẫn trả thẻ xem trước
-        doc = (f'<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>{html.escape(title)}</title>'
-               f"{meta}</head><body>{html.escape(title)}</body></html>")
-    return HTMLResponse(doc, status_code=status, headers={"Cache-Control": "no-cache"})
-
-
 @router.get("/l/{token}", include_in_schema=False)
 def list_page(token: str, request: Request) -> HTMLResponse:
     ratelimit.check(f"share:{_ip(request)}", 60)
     data = service.view_by_token(token)
     if not data:
-        return _page(f"/l/{token}", "Link không hợp lệ · MealMeal", "Link chia sẻ này không còn dùng được.", 404)
+        return spa.render(f"/l/{token}", "Link không hợp lệ · MealMeal", "Link chia sẻ này không còn dùng được.", 404)
     lst = data["list"]
     owner = lst["owner"] or {}
     who = owner.get("display_name") or owner.get("username") or "một người bạn"
     desc = f"{lst['count']} quán · danh sách của {who}" + (f". {lst['description']}" if lst["description"] else "")
-    return _page(f"/l/{token}", f"{lst['name']} · MealMeal", desc[:200])
+    return spa.render(f"/l/{token}", f"{lst['name']} · MealMeal", desc[:200])
 
 
 @router.get("/p/{token}", include_in_schema=False)
@@ -183,9 +154,9 @@ def place_page(token: str, request: Request) -> HTMLResponse:
     ratelimit.check(f"share:{_ip(request)}", 60)
     data = shared.public_place(token)
     if not data:
-        return _page(f"/p/{token}", "Link không hợp lệ · MealMeal", "Link chia sẻ này không còn dùng được.", 404)
+        return spa.render(f"/p/{token}", "Link không hợp lệ · MealMeal", "Link chia sẻ này không còn dùng được.", 404)
     p = data["card"]["place"]
     owner = data["owner"]
     who = owner.get("display_name") or owner.get("username")
     where = p.get("resolved_address") or ", ".join(x for x in (p.get("address"), p.get("district"), p.get("city")) if x)
-    return _page(f"/p/{token}", f"{p['name']} · MealMeal", f"{where} · quán được {who} chia sẻ"[:200])
+    return spa.render(f"/p/{token}", f"{p['name']} · MealMeal", f"{where} · quán được {who} chia sẻ"[:200])
