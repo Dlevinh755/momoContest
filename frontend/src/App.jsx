@@ -8,7 +8,11 @@ import { Icon, Mark } from "./Logo.jsx";
 import { readInput } from "./link.js";
 import AdminPanel from "./Admin.jsx";
 import FriendsPanel from "./Friends.jsx";
+import ListsPanel, { ListMembership } from "./Lists.jsx";
+import SharedPage from "./SharedPage.jsx";
+import { parseSharePath, placeUrl, VISIBILITY_LABEL } from "./shareLinks.js";
 import { readAuthLink, signupProblem, withoutAuthParams } from "./authLinks.js";
+import { formatPrice, mapsUrl } from "./placeText.js";
 import { entryForResult, pendingItems, ratingLabel, toEntries, withoutPlace, withRating } from "./places.js";
 
 const ACTIVE = new Set(["queued", "running"]);
@@ -47,17 +51,6 @@ const CATEGORY = {
 
 const catOf = (p) => CATEGORY[(p?.category || "").trim().toLowerCase()] || null;
 
-// Giá viết gọn: "55k–67k", "từ 35k". Không có số thì dùng chữ nếu đủ ngắn.
-function formatPrice(p) {
-  const k = (v) => (v >= 1_000_000 ? `${+(v / 1_000_000).toFixed(1)}tr` : `${Math.round(v / 1000)}k`);
-  if (p.price_min && p.price_max && p.price_min !== p.price_max) return `${k(p.price_min)}–${k(p.price_max)}`;
-  if (p.price_min && !p.price_max) return `từ ${k(p.price_min)}`;
-  if (p.price_max && !p.price_min) return `dưới ${k(p.price_max)}`;
-  if (p.price_min) return k(p.price_min);
-  const t = (p.price_range || "").trim();
-  return t && t.length <= 14 ? t : null;
-}
-
 function cx(...a) {
   return a.filter(Boolean).join(" ");
 }
@@ -70,13 +63,6 @@ function hash(s) {
 
 function since(iso) {
   return Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-}
-
-function mapsUrl(p) {
-  if (p.maps_url) return p.maps_url;
-  const q = [p.resolved_name || p.name, p.resolved_address || p.address, p.district, p.city].filter(Boolean).join(", ");
-  const id = p.place_id?.startsWith("google:") ? `&query_place_id=${p.place_id.slice(7)}` : "";
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}${id}`;
 }
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -581,27 +567,56 @@ function FriendsRow({ entry }) {
   );
 }
 
-/* ---------- Ai thấy sao và nhận xét của quán này: theo cài đặt chung hoặc ghi đè ---------- */
-function VisibilityPicker({ entry, onVisibility }) {
+/* ---------- Ai thấy quán này: theo cài đặt chung hoặc ghi đè (kể cả link xem công khai) ---------- */
+function VisibilityPicker({ entry, onVisibility, onToast }) {
   const value = entry.visibility || "default";
   const eff = entry.effectiveVisibility === "private" ? "riêng tư" : "bạn bè";
+  const link = entry.visibility === "link" && entry.shareToken ? placeUrl(window.location.origin, entry.shareToken) : "";
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      onToast("Đã sao chép link của quán.");
+    } catch {
+      onToast(link);
+    }
+  };
+  const regen = async () => {
+    try {
+      await api.regenPlaceLink(entry.id);
+      onToast("Đã đổi link; link cũ không còn dùng được.");
+      onVisibility(entry, "link"); // tải lại để lấy link mới
+    } catch (e) {
+      onToast(e.message);
+    }
+  };
   return (
-    <label className="flex items-center gap-1.5 text-xs text-stone-500">
-      <Lock className="size-3.5" />
-      <span>Ai thấy quán này:</span>
-      <select value={value} aria-label="Ai thấy quán này"
-        onChange={(e) => onVisibility(entry, e.target.value === "default" ? null : e.target.value)}
-        className="rounded-lg border border-orange-100 bg-white px-1.5 py-0.5 text-xs font-semibold text-stone-700 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200">
-        <option value="default">Theo cài đặt chung ({eff})</option>
-        <option value="friends">Bạn bè</option>
-        <option value="private">Chỉ mình tôi</option>
-      </select>
-    </label>
+    <div className="space-y-1.5">
+      <label className="flex items-center gap-1.5 text-xs text-stone-500">
+        <Lock className="size-3.5" />
+        <span>Ai thấy quán này:</span>
+        <select value={value} aria-label="Ai thấy quán này"
+          onChange={(e) => onVisibility(entry, e.target.value === "default" ? null : e.target.value)}
+          className="rounded-lg border border-orange-100 bg-white px-1.5 py-0.5 text-xs font-semibold text-stone-700 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200">
+          <option value="default">Theo cài đặt chung ({eff})</option>
+          <option value="friends">{VISIBILITY_LABEL.friends}</option>
+          <option value="link">{VISIBILITY_LABEL.link} (xem không cần đăng nhập)</option>
+          <option value="private">{VISIBILITY_LABEL.private}</option>
+        </select>
+      </label>
+      {link && (
+        <div className="flex items-center gap-2">
+          <input readOnly value={link} aria-label="Link của quán" onFocus={(e) => e.target.select()}
+            className="min-w-0 flex-1 rounded-lg border border-orange-100 bg-white px-2 py-1 text-xs dark:border-stone-700 dark:bg-stone-900" />
+          <button onClick={copy} className="rounded-full bg-brand-500 px-2.5 py-1 text-xs font-bold text-white" aria-label="Sao chép link">Chép</button>
+          <button onClick={regen} className="text-xs font-semibold text-stone-400 hover:text-brand-600">Đổi link</button>
+        </div>
+      )}
+    </div>
   );
 }
 
 /* ---------- Thẻ quán ---------- */
-function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, reason, approx, highlight }) {
+function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onListsChanged, onCreateList, onToast, reason, approx, highlight }) {
   const { place: p, item, job } = entry;
   const [open, setOpen] = useState(false);
   const r = job.result || {};
@@ -682,21 +697,29 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, reason, ap
               {p.review && <p className="leading-relaxed text-stone-700 dark:text-stone-300">{p.review}</p>}
               {p.opening_hours && <p className="text-stone-500"><span className="font-medium">Giờ mở cửa:</span> {p.opening_hours}</p>}
               <div className="space-y-1.5 pt-1">
+                {entry.savedFrom && (
+                  <p className="text-xs text-stone-500">Lưu từ danh sách của {entry.savedFrom.display_name || entry.savedFrom.username}</p>
+                )}
                 {(sources.length ? sources : [{ item_id: item.id, url: item.url, title: r.title }]).map((s) => (
-                  <div key={s.item_id} className="flex items-center justify-between gap-3">
+                  <div key={s.item_id ?? s.job_id} className="flex items-center justify-between gap-3">
                     <a href={s.url} target="_blank" rel="noreferrer" onClick={() => track("source_opened")}
                       className="flex min-w-0 items-center gap-1 text-stone-500 hover:text-brand-600">
                       <span className="truncate">{s.title || "Xem video gốc"}</span>
                       <ArrowUpRight className="size-4 shrink-0" />
                     </a>
-                    <button onClick={() => onRemove({ id: s.item_id })}
-                      title="Xoá video này (và các quán chỉ có trong video này) khỏi danh sách"
-                      className="flex shrink-0 items-center gap-1 text-xs text-stone-400 hover:text-rose-600">
-                      <Trash2 className="size-3.5" /> Xoá video
-                    </button>
+                    {s.item_id != null && (
+                      <button onClick={() => onRemove({ id: s.item_id })}
+                        title="Xoá video này (và các quán chỉ có trong video này) khỏi danh sách"
+                        className="flex shrink-0 items-center gap-1 text-xs text-stone-400 hover:text-rose-600">
+                        <Trash2 className="size-3.5" /> Xoá video
+                      </button>
+                    )}
                   </div>
                 ))}
-                {onVisibility && entry.id != null && <VisibilityPicker entry={entry} onVisibility={onVisibility} />}
+                {lists && entry.id != null && (
+                  <ListMembership entry={entry} lists={lists} onChanged={onListsChanged} onToast={onToast} onCreate={onCreateList} />
+                )}
+                {onVisibility && entry.id != null && <VisibilityPicker entry={entry} onVisibility={onVisibility} onToast={onToast} />}
                 {onUnsave && entry.id != null && (
                   <button onClick={() => onUnsave(entry)} title="Bỏ quán này khỏi danh sách (ẩn cả sao đã chấm)"
                     className="flex items-center gap-1 pt-1 text-xs font-semibold text-stone-400 hover:text-rose-600">
@@ -970,6 +993,10 @@ export default function App() {
   const [inviteCode, setInviteCode] = useState(null); // mã từ link /?invite=...
   const [inviter, setInviter] = useState(null); // ai đã mời (từ GET /invite/{mã})
   const [friendsSummary, setFriendsSummary] = useState({ friends: 0, incoming: 0 });
+  const [myLists, setMyLists] = useState([]); // danh sách của tôi (kèm id các quán bên trong)
+  const [sharePath] = useState(() => parseSharePath(window.location.pathname)); // /l/<mã> hoặc /p/<mã>
+  const [wantLogin, setWantLogin] = useState(false); // người xem link bấm "Đăng nhập" để lưu quán
+  const [listsOpenId, setListsOpenId] = useState(null); // mở thẳng một danh sách khi vừa tạo
   const [flash, setFlash] = useState(null); // key thẻ vừa được chọn từ dải "Mới lưu"
   const askRef = useRef(null);
   const tilesRef = useRef(null);
@@ -1016,6 +1043,8 @@ export default function App() {
     });
   }, [inviteCode]);
 
+  const loadLists = useCallback(() => api.lists().then(setMyLists).catch(() => {}), []);
+
   const loadFriendsSummary = useCallback(() => api.friendsSummary().then(setFriendsSummary).catch(() => {}), []);
   useEffect(() => {
     if (!user) return;
@@ -1025,8 +1054,8 @@ export default function App() {
   }, [user, loadFriendsSummary]);
 
   const loadLibrary = useCallback(
-    () => Promise.all([api.library(200), api.places()])
-      .then(([xs, ps]) => { setItems(xs); setRawPlaces(ps); setLoaded(true); })
+    () => Promise.all([api.library(200), api.places(), api.lists()])
+      .then(([xs, ps, ls]) => { setItems(xs); setRawPlaces(ps); setMyLists(ls); setLoaded(true); })
       .catch(handleErr),
     [handleErr],
   );
@@ -1036,6 +1065,7 @@ export default function App() {
     else {
       setItems([]);
       setRawPlaces([]);
+      setMyLists([]);
       setLoaded(false);
     }
   }, [user, loadLibrary]);
@@ -1229,11 +1259,30 @@ export default function App() {
       />
     );
 
+  const leaveShare = () => {
+    window.history.pushState(null, "", "/");
+    window.location.reload(); // về trang chính, tải lại trạng thái sạch
+  };
+
+  if (sharePath && !(wantLogin && !user))
+    return (
+      <SharedPage
+        kind={sharePath.kind}
+        token={sharePath.token}
+        user={user}
+        onLogin={() => setWantLogin(true)}
+        onHome={leaveShare}
+        onSaved={loadLibrary}
+        onToast={setToast}
+      />
+    );
+
   if (!user)
     return (
       <LoginForm
         onLogin={(u, opts) => {
           setNotice("");
+          setWantLogin(false);
           if (opts?.invited) setInviteCode(null); // đăng ký qua link mời: server đã kết bạn rồi
           setUser(u);
         }}
@@ -1297,7 +1346,7 @@ export default function App() {
               onExample={ask}
               renderPlace={(r) => {
                 const e = entryFor(r);
-                return e && <div key={e.key} className="mb-3"><PlaceCard entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} reason={r.reason} approx={r.relaxed.length > 0} /></div>;
+                return e && <div key={e.key} className="mb-3"><PlaceCard entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} lists={myLists} onListsChanged={loadLists} onCreateList={() => { setListsOpenId(null); setSheet("lists"); }} onToast={setToast} reason={r.reason} approx={r.relaxed.length > 0} /></div>;
               }}
             />
           )}
@@ -1310,6 +1359,27 @@ export default function App() {
             <section ref={tilesRef} className="scroll-mt-4">
               <h2 className="mb-3 text-base font-extrabold">Loại quán</h2>
               <CategoryTiles cats={cats} total={places.length} filter={filter} onPick={setFilter} />
+            </section>
+          )}
+
+          {!convo && places.length > 0 && (
+            <section>
+              <h2 className="mb-3 flex items-baseline justify-between text-base font-extrabold">
+                Danh sách
+                <button onClick={() => { setListsOpenId(null); setSheet("lists"); }} className="text-sm font-semibold text-brand-600">Quản lý</button>
+              </h2>
+              <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {myLists.map((l) => (
+                  <button key={l.id} onClick={() => { setListsOpenId(l.id); setSheet("lists"); }}
+                    className="shrink-0 rounded-full bg-orange-50 px-3.5 py-1.5 text-sm font-semibold text-stone-700 hover:bg-orange-100 dark:bg-stone-900 dark:text-stone-200">
+                    {l.name} <span className="text-stone-400">{l.count}</span>
+                  </button>
+                ))}
+                <button onClick={() => { setListsOpenId(null); setSheet("lists"); }}
+                  className="shrink-0 rounded-full border border-dashed border-brand-500/60 px-3.5 py-1.5 text-sm font-semibold text-brand-600">
+                  + Tạo danh sách
+                </button>
+              </div>
             </section>
           )}
 
@@ -1327,7 +1397,7 @@ export default function App() {
                 <span className="text-sm font-semibold text-stone-400">{shown.length}</span>
               </h2>
               <div className="space-y-3">
-                {shown.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} highlight={flash === e.key} />)}
+                {shown.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} lists={myLists} onListsChanged={loadLists} onCreateList={() => { setListsOpenId(null); setSheet("lists"); }} onToast={setToast} highlight={flash === e.key} />)}
               </div>
             </section>
           )}
@@ -1379,7 +1449,11 @@ export default function App() {
       </Sheet>
 
       <Sheet open={sheet === "friends"} onClose={() => setSheet(null)} title="Bạn bè">
-        {sheet === "friends" && <FriendsPanel onToast={setToast} onChanged={() => { loadFriendsSummary(); loadLibrary(); }} />}
+        {sheet === "friends" && <FriendsPanel onToast={setToast} onSaved={loadLibrary} onChanged={() => { loadFriendsSummary(); loadLibrary(); }} />}
+      </Sheet>
+
+      <Sheet open={sheet === "lists"} onClose={() => { setSheet(null); loadLists(); }} title="Danh sách của tôi">
+        {sheet === "lists" && <ListsPanel places={places} initialId={listsOpenId} onToast={setToast} onChanged={loadLists} />}
       </Sheet>
 
       {user.is_admin && (

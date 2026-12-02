@@ -11,6 +11,7 @@ Nhận diện chỉ dựa trên tên + địa chỉ (chưa có place_id/toạ đ
 """
 import json
 import re
+import secrets
 import sqlite3
 
 from rapidfuzz import fuzz
@@ -154,23 +155,34 @@ def on_video_removed(user_id: int, item_id: int) -> None:
                 "SELECT 1 FROM user_place_sources s JOIN user_videos v ON v.id=s.user_video_id "
                 "WHERE s.user_place_id=? AND v.deleted_at IS NULL AND v.id<>? LIMIT 1",
                 (r["user_place_id"], item_id)).fetchone()
-            if not left:
+            borrowed = conn.execute("SELECT 1 FROM user_place_borrowed WHERE user_place_id=?",
+                                    (r["user_place_id"],)).fetchone()
+            if not left and not borrowed:
                 conn.execute("UPDATE user_places SET deleted_at=?, updated_at=? WHERE id=? AND deleted_at IS NULL",
                              (now, now, r["user_place_id"]))
 
 
 # ---------- đọc ----------
-def list_places(user_id: int) -> list[dict]:
-    """Quán đã lưu của user, đã gộp qua các video. Dữ liệu chi tiết lấy từ video mới nhất còn trong thư viện."""
+def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool = True) -> list[dict]:
+    """Quán đã lưu của user, đã gộp qua các video. Dữ liệu chi tiết lấy từ video mới nhất còn trong thư viện;
+    quán lưu từ list/link của người khác (không có video riêng) lấy từ nguồn của người chia sẻ."""
+    id_filter = f" AND up.id IN ({','.join('?' * len(ids))})" if ids is not None else ""
+    if ids is not None and not ids:
+        return []
     with db.connect() as conn:
         ups = conn.execute(
             "SELECT up.id, up.shared_place_id, up.stars, up.comment, up.rated_at, up.created_at, up.updated_at, "
-            "up.visibility, sp.name FROM user_places up JOIN shared_places sp ON sp.id=up.shared_place_id "
-            "WHERE up.user_id=? AND up.deleted_at IS NULL", (user_id,)).fetchall()
+            "up.visibility, up.share_token, sp.name FROM user_places up "
+            "JOIN shared_places sp ON sp.id=up.shared_place_id "
+            "WHERE up.user_id=? AND up.deleted_at IS NULL" + id_filter, [user_id, *(ids or [])]).fetchall()
         src = conn.execute(
             "SELECT s.user_place_id, s.job_id, s.idx, v.id AS item_id, v.url, v.updated_at "
             "FROM user_place_sources s JOIN user_videos v ON v.id=s.user_video_id "
             "WHERE v.user_id=? AND v.deleted_at IS NULL", (user_id,)).fetchall()
+        borrowed = {r["user_place_id"]: r for r in conn.execute(
+            "SELECT b.user_place_id, b.job_id, b.idx, b.from_user_id FROM user_place_borrowed b "
+            "JOIN user_places up ON up.id=b.user_place_id WHERE up.user_id=?", (user_id,))}
+    from_profiles = users.public_profiles([b["from_user_id"] for b in borrowed.values() if b["from_user_id"]])
     default_vis = social.get_default_visibility(user_id)
     by_place: dict[int, list] = {}
     for s in src:
@@ -185,7 +197,8 @@ def list_places(user_id: int) -> list[dict]:
     out = []
     for up in ups:
         srcs = sorted(by_place.get(up["id"], []), key=lambda s: s["updated_at"], reverse=True)
-        if not srcs:
+        bor = borrowed.get(up["id"])
+        if not srcs and not bor:
             continue
         sources, place = [], None
         for s in srcs:
@@ -197,13 +210,26 @@ def list_places(user_id: int) -> list[dict]:
             sources.append({"item_id": s["item_id"], "job_id": s["job_id"], "index": s["idx"], "url": s["url"],
                             "title": j.result.title, "thumbnail": j.result.thumbnail,
                             "saved_at": s["updated_at"]})
+        if place is None and bor:  # chỉ có nguồn mượn: dùng vị trí (job_id, idx) của người chia sẻ
+            j = job(bor["job_id"])
+            if j and j.result and bor["idx"] < len(j.result.places):
+                place = j.result.places[bor["idx"]]
+                sources.append({"item_id": None, "job_id": bor["job_id"], "index": bor["idx"], "url": j.url,
+                                "title": j.result.title, "thumbnail": j.result.thumbnail,
+                                "saved_at": up["created_at"]})
         if place is None:
             continue
         out.append({"id": up["id"], "shared_place_id": up["shared_place_id"], "place": json.loads(place.model_dump_json()),
                     "stars": up["stars"], "comment": up["comment"], "rated_at": up["rated_at"],
-                    "saved_at": up["created_at"], "updated_at": srcs[0]["updated_at"], "sources": sources,
-                    "visibility": up["visibility"], "effective_visibility": up["visibility"] or default_vis})
-    _attach_friends(user_id, out)
+                    "saved_at": up["created_at"], "updated_at": srcs[0]["updated_at"] if srcs else up["updated_at"],
+                    "sources": sources, "visibility": up["visibility"],
+                    "effective_visibility": up["visibility"] or default_vis, "share_token": up["share_token"],
+                    "saved_from": from_profiles.get(bor["from_user_id"]) if bor and not srcs else None})
+    if with_friends:
+        _attach_friends(user_id, out)
+    else:
+        for p in out:
+            p["friends"], p["friends_avg"], p["friends_rated"] = [], None, 0
     out.sort(key=lambda x: x["updated_at"], reverse=True)
     return out
 
@@ -228,7 +254,7 @@ def _attach_friends(user_id: int, places: list[dict]) -> None:
     prof = users.public_profiles(friends)
     by_sid: dict[int, list] = {}
     for r in rows:
-        if (r["visibility"] or ("private" if r["user_id"] in hidden else "friends")) != "friends":
+        if (r["visibility"] or ("private" if r["user_id"] in hidden else "friends")) not in ("friends", "link"):
             continue  # bạn này để quán đó ở chế độ riêng tư
         by_sid.setdefault(r["shared_place_id"], []).append(r)
     for p in places:
@@ -261,14 +287,113 @@ def remove_place(user_id: int, user_place_id: int) -> bool:
             (now, now, user_place_id, user_id)).rowcount)
 
 
+PLACE_VISIBILITIES = (*social.VISIBILITIES, "link")
+
+
+def _token() -> str:
+    return secrets.token_urlsafe(16)
+
+
 def set_visibility(user_id: int, user_place_id: int, visibility: str | None) -> bool:
-    """Ghi đè mức hiển thị của một quán đã lưu (None = theo cài đặt chung của tài khoản)."""
-    if visibility is not None and visibility not in social.VISIBILITIES:
-        raise ValueError(f"visibility phải thuộc {list(social.VISIBILITIES)} hoặc null")
+    """Ghi đè mức hiển thị của một quán đã lưu (None = theo cài đặt chung). 'link' = bạn bè thấy và ai có link
+    cũng xem được thẻ quán; rời khỏi 'link' thì link cũ chết."""
+    if visibility is not None and visibility not in PLACE_VISIBILITIES:
+        raise ValueError(f"visibility phải thuộc {list(PLACE_VISIBILITIES)} hoặc null")
     with db._lock, db.connect() as conn:
-        return bool(conn.execute(
-            "UPDATE user_places SET visibility=?, updated_at=? WHERE id=? AND user_id=? AND deleted_at IS NULL",
-            (visibility, db.now(), user_place_id, user_id)).rowcount)
+        row = conn.execute("SELECT share_token FROM user_places WHERE id=? AND user_id=? AND deleted_at IS NULL",
+                           (user_place_id, user_id)).fetchone()
+        if not row:
+            return False
+        token = (row["share_token"] or _token()) if visibility == "link" else None
+        conn.execute("UPDATE user_places SET visibility=?, share_token=?, updated_at=? WHERE id=?",
+                     (visibility, token, db.now(), user_place_id))
+    return True
+
+
+def regenerate_place_token(user_id: int, user_place_id: int) -> str | None:
+    """Đổi link xem công khai của quán (chỉ khi đang ở mức 'link'). Link cũ vô hiệu."""
+    token = _token()
+    with db._lock, db.connect() as conn:
+        n = conn.execute("UPDATE user_places SET share_token=?, updated_at=? WHERE id=? AND user_id=? "
+                         "AND deleted_at IS NULL AND visibility='link'",
+                         (token, db.now(), user_place_id, user_id)).rowcount
+    return token if n else None
+
+
+def owned_ids(user_id: int, ids: list[int]) -> set[int]:
+    """Trong các id này, cái nào là quán đang lưu (chưa bỏ) của user."""
+    if not ids:
+        return set()
+    with db.connect() as conn:
+        return {r[0] for r in conn.execute(
+            f"SELECT id FROM user_places WHERE user_id=? AND deleted_at IS NULL AND id IN ({','.join('?' * len(ids))})",
+            [user_id, *ids])}
+
+
+# ---------- thẻ quán để người khác xem ----------
+_PUBLIC_FIELDS = ("name", "address", "district", "city", "dishes", "price_range", "price_min", "price_max",
+                  "category", "vibe_tags", "review", "opening_hours", "maps_url", "resolved_name",
+                  "resolved_address", "lat", "lon")
+
+
+def public_card(entry: dict, with_rating: bool) -> dict:
+    """Chỉ những trường an toàn để người khác thấy: không ghi chú riêng, không bằng chứng/transcript/độ tin cậy."""
+    src = entry["sources"][0] if entry["sources"] else None
+    card = {"ref": entry["id"], "place": {k: entry["place"].get(k) for k in _PUBLIC_FIELDS},
+            "source": {"url": src["url"], "title": src["title"], "thumbnail": src["thumbnail"]} if src else None}
+    if with_rating:
+        card.update(stars=entry["stars"], comment=entry["comment"])
+    return card
+
+
+def public_place(token: str) -> dict | None:
+    """Thẻ quán qua link công khai: {owner, card}. None nếu link sai/đã tắt hoặc chủ đã bị khoá."""
+    if not token:
+        return None
+    with db.connect() as conn:
+        r = conn.execute("SELECT id, user_id FROM user_places WHERE share_token=? AND visibility='link' "
+                         "AND deleted_at IS NULL", (token,)).fetchone()
+    if not r:
+        return None
+    owner = users.public_profiles([r["user_id"]]).get(r["user_id"])
+    entries = list_places(r["user_id"], [r["id"]], with_friends=False)
+    if not owner or not entries or not users.find_by_username(owner["username"]):
+        return None
+    return {"owner": owner, "card": public_card(entries[0], with_rating=True)}
+
+
+def save_borrowed(viewer_id: int, owner_user_place_id: int) -> str | None:
+    """Lưu quán của người khác vào thư viện của viewer (không cần video). Quyền xem do nơi gọi kiểm tra.
+    Trả 'saved' | 'already' | None (quán không còn / chưa có nguồn)."""
+    now = db.now()
+    with db._lock, db.connect() as conn:
+        o = conn.execute("SELECT user_id, shared_place_id FROM user_places WHERE id=? AND deleted_at IS NULL",
+                         (owner_user_place_id,)).fetchone()
+        if not o:
+            return None
+        src = conn.execute(
+            "SELECT s.job_id, s.idx FROM user_place_sources s JOIN user_videos v ON v.id=s.user_video_id "
+            "WHERE s.user_place_id=? AND v.deleted_at IS NULL ORDER BY v.updated_at DESC LIMIT 1",
+            (owner_user_place_id,)).fetchone() or conn.execute(
+            "SELECT job_id, idx FROM user_place_borrowed WHERE user_place_id=?", (owner_user_place_id,)).fetchone()
+        if not src:
+            return None
+        mine = conn.execute("SELECT id, deleted_at FROM user_places WHERE user_id=? AND shared_place_id=?",
+                            (viewer_id, o["shared_place_id"])).fetchone()
+        if mine:
+            if not mine["deleted_at"]:
+                return "already"
+            conn.execute("UPDATE user_places SET deleted_at=NULL, updated_at=? WHERE id=?", (now, mine["id"]))
+            upid = mine["id"]
+        else:
+            upid = conn.execute("INSERT INTO user_places(user_id,shared_place_id,created_at,updated_at) VALUES(?,?,?,?)",
+                                (viewer_id, o["shared_place_id"], now, now)).lastrowid
+        has_source = conn.execute("SELECT 1 FROM user_place_sources s JOIN user_videos v ON v.id=s.user_video_id "
+                                  "WHERE s.user_place_id=? AND v.deleted_at IS NULL LIMIT 1", (upid,)).fetchone()
+        if not has_source:  # chưa có video nào của chính viewer: mượn nguồn của người chia sẻ
+            conn.execute("INSERT OR REPLACE INTO user_place_borrowed(user_place_id,job_id,idx,from_user_id,created_at) "
+                         "VALUES(?,?,?,?,?)", (upid, src["job_id"], src["idx"], o["user_id"], now))
+    return "saved"
 
 
 # ---------- xoá tài khoản / xuất dữ liệu ----------
@@ -277,6 +402,12 @@ def delete_user_places(user_id: int) -> None:
     with db._lock, db.connect() as conn:
         conn.execute("DELETE FROM user_place_sources WHERE user_place_id IN "
                      "(SELECT id FROM user_places WHERE user_id=?)", (user_id,))
+        conn.execute("DELETE FROM user_place_borrowed WHERE user_place_id IN "
+                     "(SELECT id FROM user_places WHERE user_id=?)", (user_id,))
+        # người khác đã lưu quán từ list của user này vẫn giữ bản của họ, chỉ bỏ liên kết tới user đã xoá
+        conn.execute("UPDATE user_place_borrowed SET from_user_id=NULL WHERE from_user_id=?", (user_id,))
+        conn.execute("DELETE FROM list_places WHERE user_place_id IN (SELECT id FROM user_places WHERE user_id=?)",
+                     (user_id,))
         conn.execute("DELETE FROM user_places WHERE user_id=?", (user_id,))
 
 

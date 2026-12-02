@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from ..core import appsettings, mailer, ratelimit
 from ..core.config import get_settings
 from ..core.events import delete_user_events, export_events, log_event
+from ..lists import service as lists
 from ..places import library
 from ..social import service as social
 from . import users
@@ -172,7 +173,7 @@ def reset_password(req: ResetRequest, request: Request) -> None:
 @router.get("/me/export")
 def export_data(user: users.User = Depends(logged_in)) -> JSONResponse:
     data = {"exported_at": datetime.now().isoformat(timespec="seconds"), "account": users.export_profile(user.id),
-            **library.export_user_data(user.id), "social": social.export_data(user.id), "events": export_events(user.id)}
+            **library.export_user_data(user.id), "social": social.export_data(user.id), "lists": lists.export_data(user.id), "events": export_events(user.id)}
     return JSONResponse(data, headers={
         "Content-Disposition": f'attachment; filename="mealmeal-{user.username}-{datetime.now():%Y%m%d}.json"'})
 
@@ -188,6 +189,7 @@ def delete_account(req: DeleteAccountRequest, response: Response, user: users.Us
         raise HTTPException(403, "Mật khẩu không đúng")
     if user.is_admin and users.count_admins() <= 1:
         raise HTTPException(409, "Đây là admin cuối cùng, hãy cấp quyền admin cho người khác trước khi xoá.")
+    lists.delete_user_data(user.id)
     library.delete_user_data(user.id)
     social.delete_user_data(user.id)
     delete_user_events(user.id)

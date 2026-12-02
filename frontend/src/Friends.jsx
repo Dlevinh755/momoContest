@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, Loader2, Search, UserMinus, X } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { inviteUrl } from "./authLinks.js";
+import { FriendLists } from "./Lists.jsx";
 
 const field =
   "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900";
@@ -77,7 +78,7 @@ function ReportForm({ user, onDone, onToast }) {
   );
 }
 
-export default function FriendsPanel({ onToast, onChanged }) {
+export default function FriendsPanel({ onToast, onChanged, onSaved }) {
   const [data, setData] = useState(null);
   const [blocks, setBlocks] = useState([]);
   const [code, setCode] = useState("");
@@ -86,6 +87,7 @@ export default function FriendsPanel({ onToast, onChanged }) {
   const [searching, setSearching] = useState(false);
   const [reporting, setReporting] = useState(null);
   const [confirm, setConfirm] = useState(null); // {kind: "remove"|"block", user}
+  const [viewFriend, setViewFriend] = useState(null); // xem danh sách của một người bạn
   const changed = useRef(onChanged); // App truyền hàm mới mỗi lần render: giữ trong ref để không tải lại liên tục
   changed.current = onChanged;
 
@@ -148,6 +150,8 @@ export default function FriendsPanel({ onToast, onChanged }) {
   };
 
   if (!data) return <div className="grid place-items-center py-10"><Loader2 className="size-6 animate-spin text-brand-500" /></div>;
+
+  if (viewFriend) return <FriendLists friend={viewFriend} onBack={() => setViewFriend(null)} onToast={onToast} onSaved={onSaved} />;
 
   return (
     <div className="space-y-6 pb-4">
@@ -218,6 +222,7 @@ export default function FriendsPanel({ onToast, onChanged }) {
                 </li>
               ) : (
                 <Person key={f.id} user={f}>
+                  <button onClick={() => setViewFriend(f)} className="text-xs font-bold text-brand-600 hover:underline">Danh sách</button>
                   <button onClick={() => setConfirm({ kind: "remove", user: f })} className="p-1.5 text-stone-400 hover:text-rose-600"
                     title="Huỷ kết bạn" aria-label={`Huỷ kết bạn với ${label(f)}`}><UserMinus className="size-4" /></button>
                   <button onClick={() => setConfirm({ kind: "block", user: f })} className="text-xs font-semibold text-stone-400 hover:text-rose-600">Chặn</button>

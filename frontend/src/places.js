@@ -11,6 +11,8 @@ export function toEntries(places) {
       stars: p.stars ?? null,
       comment: p.comment ?? null,
       sources: p.sources || [],
+      shareToken: p.share_token ?? null, // link xem công khai của riêng quán này (khi visibility = "link")
+      savedFrom: p.saved_from ?? null, // lưu từ danh sách/link của ai
       visibility: p.visibility ?? null, // ghi đè riêng quán này; null = theo cài đặt chung
       effectiveVisibility: p.effective_visibility || "friends",
       friends: p.friends || [],
