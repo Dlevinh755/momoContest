@@ -10,6 +10,7 @@ Quy tắc:
 import json
 import secrets
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 from ..accounts import users
 from ..core import db
@@ -74,15 +75,22 @@ def _profile(uid: int | None, profiles: dict[int, dict]) -> dict | None:
 
 def _message(row: sqlite3.Row, profiles: dict[int, dict]) -> dict:
     deleted = bool(row["deleted_at"])
-    payload = json.loads(row["payload"]) if row["payload"] and not deleted else None
+    payload = json.loads(row["payload"]) if row["payload"] and not deleted else {}
     return {"id": row["id"], "conversation_id": row["conversation_id"], "kind": row["kind"],
             "sender": _profile(row["sender_id"], profiles), "text": None if deleted else row["body"],
-            "card": payload["card"] if payload else None, "created_at": row["created_at"], "deleted": deleted}
+            "card": payload.get("card"), "poll_id": payload.get("poll_id"), "poll_draft": payload.get("poll_draft"),
+            "created_at": row["created_at"], "deleted": deleted}
 
 
 def _messages(rows: list[sqlite3.Row]) -> list[dict]:
     profiles = users.public_profiles([r["sender_id"] for r in rows if r["sender_id"]])
     return [_message(r, profiles) for r in rows]
+
+
+def _card_name(payload: str | None) -> str | None:
+    """Tên quán của một thẻ quán (payload có thể là của tin khác: bình chọn, bản nháp của bot)."""
+    card = json.loads(payload).get("card") if payload else None
+    return ((card or {}).get("place") or {}).get("name")
 
 
 def _insert(conn: sqlite3.Connection, conv_id: int, sender_id: int | None, kind: str, body: str | None,
@@ -306,107 +314,327 @@ def send_text(user_id: int, conv_id: int, text: str) -> dict:
     return _publish_message(mid)
 
 
-def send_assistant_reply(user_id: int, conv_id: int, text: str) -> dict:
-    """Persist a MealMeal reply as a public bot message after the caller has authorized the request."""
-    with db._lock, db.connect() as conn:
+# ---------- thẻ quán trong cuộc trò chuyện (dùng cho bình chọn và MealMeal AI) ----------
+def _place_messages(conn: sqlite3.Connection, conv_id: int, hidden: set[int]) -> list[dict]:
+    """Mọi thẻ quán chưa xoá của cuộc trò chuyện, mới nhất trước (tin của người mà người xem đã chặn bị ẩn)."""
+    marks = ",".join("?" * len(hidden))
+    extra = f" AND COALESCE(sender_id,-1) NOT IN ({marks})" if hidden else ""
+    rows = conn.execute("SELECT id, sender_id, payload FROM messages WHERE conversation_id=? AND kind='place' "
+                        f"AND deleted_at IS NULL{extra} ORDER BY id DESC", [conv_id, *hidden]).fetchall()
+    out = []
+    for r in rows:
+        p = json.loads(r["payload"] or "{}")
+        if p.get("card"):
+            out.append({"ref": r["id"], "shared_place_id": p.get("shared_place_id"), "card": p["card"],
+                        "sender_id": r["sender_id"]})
+    return out
+
+
+def _distinct(places: list[dict]) -> list[dict]:
+    """Mỗi quán một lần (lấy thẻ gửi gần nhất), dù được gửi nhiều lần."""
+    seen, out = set(), []
+    for p in places:
+        key = p["shared_place_id"] if p["shared_place_id"] is not None else ("m", p["ref"])
+        if key not in seen:
+            seen.add(key)
+            out.append(p)
+    return out
+
+
+def group_places(user_id: int, conv_id: int) -> list[dict]:
+    """Các quán đã gửi vào cuộc trò chuyện (để chọn vào bình chọn). `ref` = id tin nhắn chứa thẻ quán."""
+    hidden = social.blocked_ids(user_id)
+    with db.connect() as conn:
         _require_member(conn, conv_id, user_id)
-        mid = _insert(conn, conv_id, None, "system", text[:MAX_TEXT])
+        places = _distinct(_place_messages(conn, conv_id, hidden))
+    profiles = users.public_profiles([p["sender_id"] for p in places if p["sender_id"]])
+    return [{"ref": p["ref"], "card": p["card"],
+             "sent_by": (profiles[p["sender_id"]]["display_name"] or profiles[p["sender_id"]]["username"])
+             if p["sender_id"] in profiles else None} for p in places]
+
+
+# ---------- MealMeal AI (tin của bot) ----------
+BOT_MAX_PLACES = 40
+BOT_MAX_TEXTS = 30
+_BOT_FIELDS = ("name", "address", "district", "city", "category", "dishes", "price_range", "vibe_tags", "opening_hours")
+
+
+def bot_context(user_id: int, conv_id: int) -> dict:
+    """Dữ liệu MealMeal AI được đọc khi `user_id` gọi: thẻ quán của cuộc trò chuyện và ~30 tin chữ gần nhất.
+    Không có gì ngoài cuộc trò chuyện này (không thư viện riêng, không ghi chú). Tin của người mà người gọi đã chặn bị ẩn."""
+    hidden = social.blocked_ids(user_id)
+    marks = ",".join("?" * len(hidden))
+    extra = f" AND COALESCE(sender_id,-1) NOT IN ({marks})" if hidden else ""
+    with db.connect() as conn:
+        conv, _ = _require_member(conn, conv_id, user_id)
+        places = _distinct(_place_messages(conn, conv_id, hidden))[:BOT_MAX_PLACES]
+        texts = conn.execute("SELECT sender_id, body FROM messages WHERE conversation_id=? AND kind='text' "
+                             f"AND deleted_at IS NULL{extra} ORDER BY id DESC LIMIT ?",
+                             [conv_id, *hidden, BOT_MAX_TEXTS]).fetchall()
+    profiles = users.public_profiles([x["sender_id"] for x in [*places, *texts] if x["sender_id"]])
+
+    def who(uid: int | None) -> str:
+        p = profiles.get(uid) if uid else None
+        return (p["display_name"] or p["username"]) if p else "Ai đó"
+
+    cards = []
+    for p in places:
+        c = p["card"]
+        place = {k: c["place"].get(k) for k in _BOT_FIELDS if c["place"].get(k)}
+        if c["place"].get("review"):
+            place["review"] = c["place"]["review"][:300]
+        cards.append({"ref": p["ref"], "sent_by": who(p["sender_id"]), "place": place,
+                      **({"stars": c["stars"], "comment": c.get("comment")} if c.get("stars") else {})})
+    return {"kind": conv["kind"], "name": conv["name"], "places": cards,
+            "messages": [{"from": who(x["sender_id"]), "text": x["body"]} for x in reversed(texts)]}
+
+
+def post_bot(conv_id: int, text: str, poll_draft: dict | None = None) -> dict:
+    """Đăng một tin của MealMeal AI (công khai cho cả cuộc trò chuyện). Nơi gọi chịu trách nhiệm kiểm tra quyền và hạn mức.
+    `poll_draft` = {question, refs, names}: bản nháp bình chọn, cần một thành viên bấm xác nhận mới thành bình chọn thật."""
+    with db._lock, db.connect() as conn:
+        _conv(conn, conv_id)
+        mid = _insert(conn, conv_id, None, "bot", (text or "").strip()[:MAX_TEXT],
+                      {"poll_draft": poll_draft} if poll_draft else None)
     return _publish_message(mid)
 
 
-def create_poll(user_id: int, conv_id: int, question: str, options: list[int]) -> dict:
-    question = (question or "").strip()[:160]
-    ids = list(dict.fromkeys(options))
-    if not question or not 2 <= len(ids) <= 10:
-        raise ChatError(400, "Bình chọn cần câu hỏi và từ 2 đến 10 quán.")
+# ---------- bình chọn ----------
+MAX_OPEN_POLLS = 5
+MAX_QUESTION = 160
+MAX_POLL_MINUTES = 7 * 24 * 60
+
+
+def _parse_time(iso: str | None) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(iso) if iso else None
+    except ValueError:
+        return None
+    return t.replace(tzinfo=timezone.utc) if t and t.tzinfo is None else t
+
+
+def _tally(conn: sqlite3.Connection, poll: sqlite3.Row) -> dict[int, int]:
+    """Số phiếu từng lựa chọn. Người đã rời nhóm thì phiếu không còn được tính."""
+    return {r["option_index"]: r["n"] for r in conn.execute(
+        "SELECT v.option_index, COUNT(*) n FROM poll_votes v JOIN conversation_members m "
+        "ON m.conversation_id=? AND m.user_id=v.user_id WHERE v.poll_id=? GROUP BY v.option_index",
+        (poll["conversation_id"], poll["id"]))}
+
+
+def _winners(options: list[dict], counts: dict[int, int]) -> list[int]:
+    top = max(counts.values(), default=0)
+    return [i for i in range(len(options)) if top and counts.get(i, 0) == top]
+
+
+def _option_name(o: dict) -> str:
+    return (o.get("card") or {}).get("place", {}).get("name") or "Quán"
+
+
+def _close_locked(conn: sqlite3.Connection, poll: sqlite3.Row) -> int:
+    """Đóng bình chọn (đang giữ db._lock) và ghi kết quả vào nhóm. Trả id tin hệ thống để phát sau khi commit."""
+    conn.execute("UPDATE polls SET status='closed', closed_at=? WHERE id=?", (db.now(), poll["id"]))
+    options = json.loads(poll["options"])
+    counts = _tally(conn, poll)
+    won = _winners(options, counts)
+    top = counts.get(won[0], 0) if won else 0
+    if not won:
+        result = "Chưa có ai bình chọn."
+    elif len(won) == 1:
+        result = f"{_option_name(options[won[0]])} được chọn nhiều nhất ({top} phiếu)."
+    else:
+        result = (f"Hoà giữa {' và '.join(_option_name(options[i]) for i in won)} ({top} phiếu mỗi quán). "
+                  "Cả nhóm cùng quyết nhé, hoặc bình chọn lại giữa các quán hoà.")
+    detail = " · ".join(f"{_option_name(o)}: {counts.get(i, 0)}" for i, o in enumerate(options))
+    return _system(conn, poll["conversation_id"], f"Bình chọn “{poll['question']}” đã đóng. {result} ({detail})")
+
+
+def _close_due(conn: sqlite3.Connection, conv_id: int) -> list[tuple[int, int]]:
+    """Đóng các bình chọn đã tới hạn giờ của cuộc trò chuyện (đang giữ db._lock). Trả [(id bình chọn, id tin hệ thống mới)]."""
+    now = datetime.now(timezone.utc)
+    mids = []
+    for p in conn.execute("SELECT * FROM polls WHERE conversation_id=? AND status='open' AND closes_at IS NOT NULL",
+                          (conv_id,)).fetchall():
+        due = _parse_time(p["closes_at"])
+        if due and due <= now:
+            mids.append((p["id"], _close_locked(conn, p)))
+    return mids
+
+
+def _expire(conv_id: int) -> None:
+    with db._lock, db.connect() as conn:
+        mids = _close_due(conn, conv_id)
+    for pid, mid in mids:
+        _publish_message(mid)
+        _notify_poll(conv_id, pid)
+
+
+def _notify_poll(conv_id: int, poll_id: int) -> None:
+    """Phát trạng thái mới của bình chọn tới cả nhóm ngay trong sự kiện (không kèm `my_vote`: client tự suy ra từ danh
+    sách phiếu, vì ai chọn gì là công khai). Nhờ vậy mỗi lượt bỏ phiếu không bắt mọi thành viên phải tải lại."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT * FROM polls WHERE id=?", (poll_id,)).fetchone()
+        poll = _poll_dict(conn, row, 0) if row else None
+    if poll:
+        realtime.broker.publish(_member_ids(conv_id), {"type": "poll_updated", "conversation_id": conv_id, "poll": poll})
+
+
+def _get_poll_row(conn: sqlite3.Connection, conv_id: int, poll_id: int) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM polls WHERE id=? AND conversation_id=?", (poll_id, conv_id)).fetchone()
+    if not row:
+        raise ChatError(404, "Không tìm thấy bình chọn")
+    return row
+
+
+def _poll_dict(conn: sqlite3.Connection, poll: sqlite3.Row, user_id: int) -> dict:
+    members = {m["user_id"] for m in _member_rows(conn, poll["conversation_id"])}
+    votes = [v for v in conn.execute("SELECT option_index, user_id FROM poll_votes WHERE poll_id=? ORDER BY created_at",
+                                     (poll["id"],)).fetchall() if v["user_id"] in members]
+    profiles = users.public_profiles([v["user_id"] for v in votes] + [poll["created_by"]])
+    options = json.loads(poll["options"])
+    counts = _tally(conn, poll)
+    won = _winners(options, counts) if poll["status"] != "open" else []
+    creator = profiles.get(poll["created_by"])
+    return {"id": poll["id"], "conversation_id": poll["conversation_id"], "created_by": poll["created_by"],
+            "creator": (creator["display_name"] or creator["username"]) if creator else None,
+            "question": poll["question"], "options": options, "status": poll["status"],
+            "created_at": poll["created_at"], "closed_at": poll["closed_at"], "closes_at": poll["closes_at"],
+            "draft_message_id": poll["draft_message_id"],
+            "counts": [counts.get(i, 0) for i in range(len(options))], "winners": won, "tie": len(won) > 1,
+            "votes": [{"option_index": v["option_index"], "user": profiles[v["user_id"]]}
+                      for v in votes if v["user_id"] in profiles],
+            "my_vote": next((v["option_index"] for v in votes if v["user_id"] == user_id), None)}
+
+
+def create_poll(user_id: int, conv_id: int, question: str, refs: list[int], closes_in_minutes: int | None = None,
+                draft_message_id: int | None = None) -> dict:
+    """Tạo bình chọn trong nhóm từ 2–10 quán đã gửi vào nhóm (`refs` = id tin chứa thẻ quán, xem group_places).
+    `draft_message_id`: bản nháp của MealMeal AI mà người này đang xác nhận (mỗi bản nháp chỉ dùng một lần)."""
+    question = (question or "").strip()
+    if not 1 <= len(question) <= MAX_QUESTION:
+        raise ChatError(400, f"Câu hỏi bình chọn 1–{MAX_QUESTION} ký tự.")
+    if closes_in_minutes is not None and not 1 <= closes_in_minutes <= MAX_POLL_MINUTES:
+        raise ChatError(400, "Hạn bình chọn từ 1 phút đến 7 ngày.")
+    hidden = social.blocked_ids(user_id)
     with db._lock, db.connect() as conn:
         conv, _ = _require_member(conn, conv_id, user_id)
         if conv["kind"] != "group":
             raise ChatError(400, "Bình chọn chỉ dùng trong nhóm.")
-        rows = conn.execute(
-            "SELECT m.id,m.payload FROM messages m WHERE m.conversation_id=? AND m.kind='place' AND m.deleted_at IS NULL",
-            (conv_id,)).fetchall()
-        by_ref = {}
-        for row in rows:
-            payload = json.loads(row["payload"] or "{}")
-            by_ref[payload.get("card", {}).get("ref")] = payload.get("card")
-        cards = [by_ref.get(i) for i in ids]
-        if any(not c for c in cards):
-            raise ChatError(400, "Chỉ chọn quán đã gửi vào nhóm.")
-        pid = conn.execute("INSERT INTO polls(conversation_id,created_by,question,options,created_at) VALUES(?,?,?,?,?)",
-                           (conv_id, user_id, question, json.dumps(cards, ensure_ascii=False), db.now())).lastrowid
-        mid = _system(conn, conv_id, f"{_name_of(user_id)} đã tạo bình chọn: {question}")
+        due = _close_due(conn, conv_id)
+        by_ref = {p["ref"]: p for p in _place_messages(conn, conv_id, hidden)}
+        options, seen = [], set()
+        for ref in dict.fromkeys(refs):
+            p = by_ref.get(ref)
+            if not p:
+                raise ChatError(400, "Chỉ chọn được quán đã gửi vào nhóm.")
+            key = p["shared_place_id"] if p["shared_place_id"] is not None else ("m", ref)
+            if key not in seen:
+                seen.add(key)
+                options.append({"ref": ref, "shared_place_id": p["shared_place_id"], "card": p["card"]})
+        if not 2 <= len(options) <= 10:
+            raise ChatError(400, "Bình chọn cần từ 2 đến 10 quán khác nhau.")
+        if conn.execute("SELECT COUNT(*) FROM polls WHERE conversation_id=? AND status='open'",
+                        (conv_id,)).fetchone()[0] >= MAX_OPEN_POLLS:
+            raise ChatError(409, f"Nhóm đang có {MAX_OPEN_POLLS} bình chọn mở, hãy đóng bớt trước.")
+        if draft_message_id is not None:
+            d = conn.execute("SELECT payload FROM messages WHERE id=? AND conversation_id=? AND kind='bot' "
+                             "AND deleted_at IS NULL", (draft_message_id, conv_id)).fetchone()
+            if not d or not json.loads(d["payload"] or "{}").get("poll_draft"):
+                raise ChatError(404, "Không tìm thấy bản nháp bình chọn.")
+            if conn.execute("SELECT 1 FROM polls WHERE draft_message_id=?", (draft_message_id,)).fetchone():
+                raise ChatError(409, "Bản nháp này đã được dùng để tạo bình chọn.")
+        closes_at = ((datetime.now(timezone.utc) + timedelta(minutes=closes_in_minutes)).isoformat()
+                     if closes_in_minutes else None)
+        pid = conn.execute(
+            "INSERT INTO polls(conversation_id,created_by,question,options,created_at,closes_at,draft_message_id) "
+            "VALUES(?,?,?,?,?,?,?)", (conv_id, user_id, question, json.dumps(options, ensure_ascii=False), db.now(),
+                                      closes_at, draft_message_id)).lastrowid
+        mid = _insert(conn, conv_id, None, "system", f"{_name_of(user_id)} đã tạo bình chọn: {question}", {"poll_id": pid})
+    for _, m in due:
+        _publish_message(m)
     _publish_message(mid)
-    _notify(conv_id)
+    for p in [*(pid for pid, _ in due), pid]:
+        _notify_poll(conv_id, p)
+    log_event(user_id, "poll_created", data={"conversation_id": conv_id, "options": len(options),
+                                             "from_draft": draft_message_id is not None})
     return get_poll(user_id, conv_id, pid)
-
-
-def _poll_dict(conn: sqlite3.Connection, poll: sqlite3.Row, user_id: int) -> dict:
-    votes = conn.execute("SELECT v.option_index,v.user_id,u.username,u.display_name FROM poll_votes v JOIN users u ON u.id=v.user_id WHERE v.poll_id=? ORDER BY v.created_at",
-                         (poll["id"],)).fetchall()
-    return {"id": poll["id"], "conversation_id": poll["conversation_id"], "created_by": poll["created_by"],
-            "question": poll["question"], "options": json.loads(poll["options"]), "status": poll["status"],
-            "created_at": poll["created_at"], "closed_at": poll["closed_at"],
-            "votes": [{"option_index": v["option_index"], "user": {"id": v["user_id"], "username": v["username"], "display_name": v["display_name"]}} for v in votes],
-            "my_vote": next((v["option_index"] for v in votes if v["user_id"] == user_id), None)}
 
 
 def list_polls(user_id: int, conv_id: int) -> list[dict]:
     with db.connect() as conn:
         _require_member(conn, conv_id, user_id)
-        rows = conn.execute("SELECT * FROM polls WHERE conversation_id=? ORDER BY id DESC", (conv_id,)).fetchall()
+    _expire(conv_id)
+    with db.connect() as conn:
+        rows = conn.execute("SELECT * FROM polls WHERE conversation_id=? ORDER BY id DESC LIMIT 50", (conv_id,)).fetchall()
         return [_poll_dict(conn, r, user_id) for r in rows]
 
 
 def get_poll(user_id: int, conv_id: int, poll_id: int) -> dict:
     with db.connect() as conn:
         _require_member(conn, conv_id, user_id)
-        row = conn.execute("SELECT * FROM polls WHERE id=? AND conversation_id=?", (poll_id, conv_id)).fetchone()
-        if not row:
-            raise ChatError(404, "Không tìm thấy bình chọn")
-        return _poll_dict(conn, row, user_id)
+    _expire(conv_id)
+    with db.connect() as conn:
+        return _poll_dict(conn, _get_poll_row(conn, conv_id, poll_id), user_id)
 
 
 def vote_poll(user_id: int, conv_id: int, poll_id: int, option_index: int) -> dict:
-    with db._lock, db.connect() as conn:
+    """Mỗi người một phiếu; đổi phiếu được cho đến khi bình chọn đóng. Ai chọn gì là công khai trong nhóm."""
+    with db.connect() as conn:
         _require_member(conn, conv_id, user_id)
-        poll = conn.execute("SELECT * FROM polls WHERE id=? AND conversation_id=?", (poll_id, conv_id)).fetchone()
-        if not poll:
-            raise ChatError(404, "Không tìm thấy bình chọn")
+    _expire(conv_id)
+    with db._lock, db.connect() as conn:
+        poll = _get_poll_row(conn, conv_id, poll_id)
         if poll["status"] != "open":
             raise ChatError(409, "Bình chọn đã đóng.")
         if not 0 <= option_index < len(json.loads(poll["options"])):
             raise ChatError(400, "Lựa chọn không hợp lệ.")
-        conn.execute("INSERT INTO poll_votes(poll_id,user_id,option_index,created_at) VALUES(?,?,?,?) ON CONFLICT(poll_id,user_id) DO UPDATE SET option_index=excluded.option_index,created_at=excluded.created_at",
+        conn.execute("INSERT INTO poll_votes(poll_id,user_id,option_index,created_at) VALUES(?,?,?,?) "
+                     "ON CONFLICT(poll_id,user_id) DO UPDATE SET option_index=excluded.option_index, created_at=excluded.created_at",
                      (poll_id, user_id, option_index, db.now()))
-    _notify(conv_id)
+    _notify_poll(conv_id, poll_id)
     return get_poll(user_id, conv_id, poll_id)
 
 
 def close_poll(user_id: int, conv_id: int, poll_id: int) -> dict:
+    """Người tạo hoặc chủ nhóm đóng bình chọn; kết quả (người thắng hoặc hoà) được ghi vào nhóm."""
+    with db.connect() as conn:
+        _require_member(conn, conv_id, user_id)
+    _expire(conv_id)
+    mid = None
     with db._lock, db.connect() as conn:
         _, me = _require_member(conn, conv_id, user_id)
-        poll = conn.execute("SELECT * FROM polls WHERE id=? AND conversation_id=?", (poll_id, conv_id)).fetchone()
-        if not poll:
-            raise ChatError(404, "Không tìm thấy bình chọn")
+        poll = _get_poll_row(conn, conv_id, poll_id)
         if poll["created_by"] != user_id and me["role"] != "owner":
             raise ChatError(403, "Chỉ người tạo hoặc chủ nhóm được đóng bình chọn.")
         if poll["status"] == "open":
-            conn.execute("UPDATE polls SET status='closed',closed_at=? WHERE id=?", (db.now(), poll_id))
-            totals = conn.execute("SELECT option_index,COUNT(*) n FROM poll_votes WHERE poll_id=? GROUP BY option_index", (poll_id,)).fetchall()
-            options = json.loads(poll["options"])
-            counts = {r["option_index"]: r["n"] for r in totals}
-            max_votes = max(counts.values(), default=0)
-            leaders = [o.get("place", {}).get("name", "Quán") for i, o in enumerate(options) if counts.get(i, 0) == max_votes and max_votes]
-            result = ("Chưa có phiếu." if not max_votes else
-                      (f"Hoà giữa {' và '.join(leaders)} ({max_votes} phiếu). Nhóm cùng quyết nhé." if len(leaders) > 1 else
-                       f"{leaders[0]} được chọn nhiều nhất ({max_votes} phiếu)."))
-            breakdown = " · ".join(f"{o.get('place', {}).get('name', 'Quán')}: {counts.get(i, 0)}" for i, o in enumerate(options))
-            mid = _system(conn, conv_id, f"Bình chọn đã đóng. {result} {breakdown}")
-        else:
-            mid = None
-    if mid: _publish_message(mid)
+            mid = _close_locked(conn, poll)
+    if mid:
+        _publish_message(mid)
+        _notify_poll(conv_id, poll_id)
     return get_poll(user_id, conv_id, poll_id)
+
+
+def revote_poll(user_id: int, conv_id: int, poll_id: int) -> dict:
+    """Hoà thì bất kỳ thành viên nào cũng tạo được bình chọn mới chỉ giữa các quán hoà."""
+    with db.connect() as conn:
+        _require_member(conn, conv_id, user_id)
+    _expire(conv_id)
+    with db._lock, db.connect() as conn:
+        poll = _get_poll_row(conn, conv_id, poll_id)
+        options = json.loads(poll["options"])
+        won = _winners(options, _tally(conn, poll)) if poll["status"] != "open" else []
+        if len(won) < 2:
+            raise ChatError(400, "Chỉ bình chọn lại được khi đã đóng và có từ 2 quán hoà.")
+        if conn.execute("SELECT COUNT(*) FROM polls WHERE conversation_id=? AND status='open'",
+                        (conv_id,)).fetchone()[0] >= MAX_OPEN_POLLS:
+            raise ChatError(409, f"Nhóm đang có {MAX_OPEN_POLLS} bình chọn mở, hãy đóng bớt trước.")
+        question = f"{poll['question'][:MAX_QUESTION - 20]} (bình chọn lại)"
+        pid = conn.execute("INSERT INTO polls(conversation_id,created_by,question,options,created_at) VALUES(?,?,?,?,?)",
+                           (conv_id, user_id, question, json.dumps([options[i] for i in won], ensure_ascii=False),
+                            db.now())).lastrowid
+        mid = _insert(conn, conv_id, None, "system", f"{_name_of(user_id)} đã tạo bình chọn: {question}", {"poll_id": pid})
+    _publish_message(mid)
+    _notify_poll(conv_id, pid)
+    return get_poll(user_id, conv_id, pid)
 
 
 def send_place(user_id: int, conv_id: int, user_place_id: int, with_rating: bool = False) -> dict:
@@ -608,7 +836,7 @@ def report_message(reporter: int, conv_id: int, msg_id: int, reason: str, detail
         before = conn.execute("SELECT * FROM messages WHERE conversation_id=? AND id<=? AND deleted_at IS NULL "
                               "ORDER BY id DESC LIMIT 6", (conv_id, msg_id)).fetchall()
         ctx = [{"id": m["id"], "sender": (m["sender_id"] or None), "kind": m["kind"], "text": m["body"],
-                "card": (json.loads(m["payload"])["card"]["place"]["name"] if m["payload"] else None),
+                "card": _card_name(m["payload"]),
                 "created_at": m["created_at"]} for m in reversed(before)]
         rid = conn.execute(
             "INSERT INTO message_reports(reporter_id,conversation_id,message_id,reported_id,reason,detail,context,created_at) "
@@ -710,7 +938,7 @@ def export_data(user_id: int) -> dict:
     return {"conversations": [{"id": c["id"], "kind": c["kind"], "name": c["name"], "joined_at": c["joined_at"]}
                               for c in convs],
             "messages_sent": [{"conversation_id": m["conversation_id"], "kind": m["kind"], "text": m["body"],
-                               "place": json.loads(m["payload"])["card"]["place"]["name"] if m["payload"] else None,
+                               "place": _card_name(m["payload"]),
                                "created_at": m["created_at"]} for m in sent],
             "polls": [{"id": p["id"], "conversation_id": p["conversation_id"], "question": p["question"],
                        "options": json.loads(p["options"]), "status": p["status"], "my_vote": p["option_index"],

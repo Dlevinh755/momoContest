@@ -1511,7 +1511,7 @@ export default function App() {
       </Sheet>
 
       <Sheet open={sheet === "discover"} onClose={() => setSheet(null)} title="Khám phá quán bạn bè">
-        {sheet === "discover" && <DiscoverPanel onToast={setToast} />}
+        {sheet === "discover" && <DiscoverPanel onToast={setToast} onSaved={loadLibrary} onOpenFriends={() => setSheet("friends")} />}
       </Sheet>
 
       <Sheet open={sheet === "chat"} onClose={() => { setSheet(null); loadChatSummary(); }} title="Trò chuyện">

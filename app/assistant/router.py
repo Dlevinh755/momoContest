@@ -18,18 +18,6 @@ class SearchRequest(BaseModel):
     q: str = Field(min_length=2, max_length=300)
 
 
-class DiscoverRequest(BaseModel):
-    city: str | None = Field(default=None, max_length=80)
-    district: str | None = Field(default=None, max_length=80)
-    limit: int = Field(default=30, ge=1, le=50)
-
-
-@router.post("/me/discover")
-def discover_places(req: DiscoverRequest, user: users.User = Depends(logged_in)) -> list[dict]:
-    """Gợi ý quán bạn bè đang chia sẻ, có thể lọc theo khu vực do người dùng chọn."""
-    return search.discover(user.id, req.city, req.district, req.limit)
-
-
 @router.post("/me/search")
 def search_places(req: SearchRequest, user: users.User = Depends(logged_in)) -> dict:
     """Tìm quán trong thư viện bằng câu hỏi tự nhiên (lọc cứng + embedding + LLM rerank)."""

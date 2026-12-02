@@ -45,6 +45,7 @@ export function previewText(msg, meId) {
   if (msg.deleted) return "Tin nhắn đã xoá";
   const who = msg.kind === "system" ? "" : msg.sender?.id === meId ? "Bạn: " : "";
   if (msg.kind === "place") return `${who}📍 ${msg.card?.place?.name || "Một quán ăn"}`;
+  if (msg.kind === "bot") return `MealMeal AI: ${msg.text || ""}`;
   return `${who}${msg.text || ""}`;
 }
 
@@ -74,3 +75,36 @@ export function notMembers(friends, members) {
 // Quán gửi được vào chat: phải có địa chỉ (cùng quy tắc server)
 export const sendablePlaces = (entries) =>
   entries.filter((e) => (e.place.resolved_address || e.place.address || "").trim());
+
+// Tin có gọi MealMeal AI không (cùng quy tắc server: "@MealMeal" đúng cả từ, không phân biệt hoa thường)
+export const hasMention = (text) => /@mealmeal(?![\p{L}\p{N}_])/iu.test(text || "");
+
+// Bình chọn: tin hệ thống thông báo bình chọn mới mang `poll_id`; tin bot mang `poll_draft` (bản nháp chờ xác nhận)
+export const pollById = (polls) => new Map(polls.map((p) => [p.id, p]));
+
+// Bản nháp của bot còn xác nhận được không: chưa có bình chọn nào được tạo từ nó
+export const draftUsed = (msg, polls) => polls.some((p) => p.draft_message_id === msg.id);
+
+// Phần trăm phiếu của từng lựa chọn (để vẽ thanh); không có phiếu thì 0
+export function pollShares(poll) {
+  const total = poll.counts.reduce((a, b) => a + b, 0);
+  return poll.counts.map((n) => (total ? Math.round((n / total) * 100) : 0));
+}
+
+// Nhãn trạng thái: "Còn 25 phút" / "Đã đóng" / "Đang mở"; `now` truyền vào để test được
+export function pollStatus(poll, now = Date.now()) {
+  if (poll.status !== "open") return poll.tie ? "Đã đóng · hoà" : "Đã đóng";
+  if (!poll.closes_at) return "Đang mở";
+  const mins = Math.ceil((new Date(poll.closes_at).getTime() - now) / 60000);
+  if (Number.isNaN(mins)) return "Đang mở";
+  if (mins <= 0) return "Sắp đóng";
+  if (mins < 60) return `Còn ${mins} phút`;
+  if (mins < 24 * 60) return `Còn ${Math.ceil(mins / 60)} giờ`;
+  return `Còn ${Math.ceil(mins / (24 * 60))} ngày`;
+}
+
+// Ai đóng được: người tạo hoặc chủ nhóm
+export const canClosePoll = (poll, conv, meId) => poll.status === "open" && (poll.created_by === meId || conv.role === "owner");
+
+// Sự kiện poll_updated không kèm phiếu của riêng mình: suy ra từ danh sách phiếu công khai
+export const withMyVote = (poll, meId) => ({ ...poll, my_vote: poll.votes.find((v) => v.user.id === meId)?.option_index ?? null });

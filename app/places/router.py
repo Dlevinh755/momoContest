@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from ..accounts import users
 from ..accounts.deps import logged_in, polling_user
 from ..core.events import CLIENT_EVENTS, log_event
-from . import library, shared
+from . import discover, library, shared
 
 router = APIRouter()
 
@@ -101,3 +101,24 @@ def unsave_place(place_id: int, user: users.User = Depends(logged_in)) -> None:
     if not shared.remove_place(user.id, place_id):
         raise HTTPException(404, "không tìm thấy")
     log_event(user.id, "place_removed", data={"user_place_id": place_id})
+
+
+# ---------- khám phá quán bạn bè ----------
+@router.get("/me/discover")
+def discover_places(city: str | None = Query(default=None, max_length=80), district: str | None = Query(default=None, max_length=80),
+                    limit: int = Query(default=30, ge=1, le=discover.MAX_LIMIT), user: users.User = Depends(logged_in)) -> dict:
+    """Quán bạn bè đang chia sẻ (chưa có trong thư viện của mình), lọc theo khu vực nhập tay, kèm lý do gợi ý."""
+    return discover.discover(user.id, (city or "").strip() or None, (district or "").strip() or None, limit)
+
+
+class DiscoverSave(BaseModel):
+    shared_place_id: int
+
+
+@router.post("/me/discover/save")
+def discover_save(req: DiscoverSave, user: users.User = Depends(logged_in)) -> dict:
+    outcome = discover.save(user.id, req.shared_place_id)
+    if not outcome:
+        raise HTTPException(404, "Quán này không còn được bạn bè chia sẻ.")
+    log_event(user.id, "discover_saved", data={"shared_place_id": req.shared_place_id, "outcome": outcome})
+    return {"outcome": outcome}

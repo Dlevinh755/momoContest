@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, Copy, Loader2, MessageCircle, MoreHorizontal, Plus, Send, Settings, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, Copy, ListChecks, Loader2, MessageCircle, MoreHorizontal, Plus, Send, Settings, Sparkles, Users } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { onChatEvent } from "./chatStream.js";
 import {
-  applyMessage, canDelete, canReport, joinUrl, markConversationRead, markDeleted, mergeMessages, notMembers,
-  previewText, senderName, sendablePlaces, sortConversations,
+  applyMessage, canDelete, canReport, draftUsed, hasMention, joinUrl, markConversationRead, markDeleted, mergeMessages,
+  notMembers, pollById, withMyVote, previewText, senderName, sendablePlaces, sortConversations,
 } from "./chatLogic.js";
 import { PlaceMini } from "./Lists.jsx";
+import { PollCard, PollComposer } from "./Polls.jsx";
 
 const field =
   "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900";
@@ -61,39 +62,69 @@ function PlacePicker({ places, onPick, onClose }) {
   );
 }
 
+/* ---------- Bản nháp bình chọn do MealMeal AI soạn: cần một thành viên bấm xác nhận ---------- */
+function DraftBox({ msg, used, onConfirm }) {
+  const d = msg.poll_draft;
+  return (
+    <div className="mt-2 rounded-xl bg-white/80 p-2.5 text-sm dark:bg-stone-900/60">
+      <p className="font-semibold">Bản nháp bình chọn: {d.question}</p>
+      <p className="mt-0.5 text-xs text-stone-500">{d.names.join(" · ")}</p>
+      {used ? (
+        <p className="mt-1.5 text-xs text-stone-400">Đã tạo bình chọn từ bản nháp này.</p>
+      ) : (
+        <button onClick={() => onConfirm(msg)} className={`${primary} mt-1.5`}>Tạo bình chọn này</button>
+      )}
+    </div>
+  );
+}
+
 /* ---------- Một tin nhắn ---------- */
-function Bubble({ msg, conv, meId, onDelete, onReport, onSaveCard }) {
+function Bubble({ msg, conv, meId, polls, onDelete, onReport, onSaveCard }) {
   const [menu, setMenu] = useState(false);
-  if (msg.kind === "system")
-    return <li className="py-1 text-center text-xs text-stone-400">{msg.text}</li>;
+  if (msg.kind === "system") {
+    const poll = msg.poll_id ? polls.map.get(msg.poll_id) : null;
+    return (
+      <li className="py-1">
+        <p className="text-center text-xs text-stone-400">{msg.text}</p>
+        {poll && <div className="mt-1.5"><PollCard poll={poll} conv={conv} meId={meId} onVote={polls.onVote} onClose={polls.onClose} onRevote={polls.onRevote} /></div>}
+      </li>
+    );
+  }
+  const bot = msg.kind === "bot";
   const mine = msg.sender?.id === meId;
-  const showName = conv.kind === "group" && !mine;
+  const showName = bot || (conv.kind === "group" && !mine);
   const del = canDelete(msg, conv, meId);
   const rep = canReport(msg, meId);
+  const menuBtn = (
+    <button onClick={() => setMenu((v) => !v)} aria-label="Tuỳ chọn tin nhắn" className="p-1 text-stone-300 opacity-60 hover:text-stone-500 group-hover:opacity-100">
+      <MoreHorizontal className="size-4" />
+    </button>
+  );
   return (
     <li className={`flex ${mine ? "justify-end" : "justify-start"}`}>
       <div className={`group max-w-[85%] ${mine ? "items-end" : "items-start"} flex flex-col`}>
-        {showName && <span className="mb-0.5 px-1 text-xs font-semibold text-stone-500">{senderName(msg.sender)}</span>}
+        {showName && (
+          <span className="mb-0.5 flex items-center gap-1 px-1 text-xs font-semibold text-stone-500">
+            {bot && <Sparkles className="size-3 text-brand-500" />}{bot ? "MealMeal AI" : senderName(msg.sender)}
+          </span>
+        )}
         <div className="flex items-end gap-1">
-          {mine && (del || rep) && !msg.deleted && (
-            <button onClick={() => setMenu((v) => !v)} aria-label="Tuỳ chọn tin nhắn" className="p-1 text-stone-300 opacity-60 hover:text-stone-500 group-hover:opacity-100">
-              <MoreHorizontal className="size-4" />
-            </button>
-          )}
+          {mine && (del || rep) && !msg.deleted && menuBtn}
           {msg.deleted ? (
             <p className="rounded-2xl border border-dashed border-stone-300 px-3 py-1.5 text-sm italic text-stone-400 dark:border-stone-700">Tin nhắn đã xoá</p>
           ) : msg.kind === "place" ? (
             <ul className="w-72 max-w-full"><PlaceMini card={msg.card} onSave={mine ? undefined : () => onSaveCard(msg)} /></ul>
+          ) : bot ? (
+            <div className="rounded-2xl rounded-bl-md border border-brand-200 bg-brand-50 px-3.5 py-2 text-[0.95rem] text-stone-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-stone-100">
+              <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+              {msg.poll_draft && <DraftBox msg={msg} used={draftUsed(msg, polls.list)} onConfirm={polls.onConfirmDraft} />}
+            </div>
           ) : (
             <p className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[0.95rem] ${mine ? "rounded-br-md bg-brand-500 text-white" : "rounded-bl-md bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-100"}`}>
               {msg.text}
             </p>
           )}
-          {!mine && (del || rep) && !msg.deleted && (
-            <button onClick={() => setMenu((v) => !v)} aria-label="Tuỳ chọn tin nhắn" className="p-1 text-stone-300 opacity-60 hover:text-stone-500 group-hover:opacity-100">
-              <MoreHorizontal className="size-4" />
-            </button>
-          )}
+          {!mine && (del || rep) && !msg.deleted && menuBtn}
         </div>
         <span className="px-1 text-[0.65rem] text-stone-400">{timeOf(msg.created_at)}</span>
         {menu && (
@@ -263,9 +294,10 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
   const [settings, setSettings] = useState(false);
   const [reporting, setReporting] = useState(null);
   const [polls, setPolls] = useState([]);
-  const [polling, setPolling] = useState(false);
-  const [pollQuestion, setPollQuestion] = useState("");
-  const [pollPlaces, setPollPlaces] = useState([]);
+  const [composer, setComposer] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [aiPending, setAiPending] = useState(false);
+  const aiTimer = useRef(null);
   const bottomRef = useRef(null);
   const lastRead = useRef(0);
   const nearBottom = useRef(true);
@@ -299,6 +331,17 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
   }, [convId, markRead]);
 
   const loadPolls = useCallback(() => api.polls(convId).then(setPolls).catch(() => {}), [convId]);
+  const putPoll = useCallback((poll) => setPolls((ps) => (ps.some((p) => p.id === poll.id) ? ps.map((p) => (p.id === poll.id ? poll : p)) : [poll, ...ps])), []);
+  const pollCall = useCallback(async (fn) => {
+    try {
+      putPoll(await fn());
+    } catch (e) {
+      cb.current.onToast(e.message);
+      loadPolls();
+    }
+  }, [putPoll, loadPolls]);
+  const stopAiPending = useCallback(() => { clearTimeout(aiTimer.current); setAiPending(false); }, []);
+  useEffect(() => () => clearTimeout(aiTimer.current), []);
 
   useEffect(() => {
     loadConv();
@@ -317,6 +360,7 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
         } else if (ev.conversation_id !== convId) {
           return;
         } else if (ev.type === "message") {
+          if (ev.message.kind === "bot") stopAiPending();
           setMessages((m) => {
             const merged = mergeMessages(m, [ev.message]);
             markRead(merged);
@@ -324,12 +368,13 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
           });
         } else if (ev.type === "message_deleted") {
           setMessages((m) => markDeleted(m, ev.message_id));
+        } else if (ev.type === "poll_updated") {
+          putPoll(withMyVote(ev.poll, meId));
         } else if (ev.type === "conversation_updated") {
           loadConv();
-          loadPolls();
         }
       }),
-    [convId, load, loadConv, loadPolls, markRead],
+    [convId, meId, load, loadConv, loadPolls, putPoll, markRead, stopAiPending],
   );
 
   // Cuộn xuống khi có tin mới, trừ khi người dùng đang đọc tin cũ
@@ -363,6 +408,11 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
       setText("");
       nearBottom.current = true;
       setMessages((x) => mergeMessages(x, [m]));
+      if (hasMention(t)) {
+        setAiPending(true);
+        clearTimeout(aiTimer.current);
+        aiTimer.current = setTimeout(() => setAiPending(false), 45000);
+      }
     } catch (err) {
       onToast(err instanceof ApiError && err.status === 429 ? "Bạn gửi quá nhanh, chậm lại một chút." : err.message);
     } finally {
@@ -400,6 +450,17 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
     }
   };
 
+  const pollHandlers = {
+    onVote: (poll, i) => pollCall(() => api.votePoll(convId, poll.id, i)),
+    onClose: (poll) => pollCall(() => api.closePoll(convId, poll.id)),
+    onRevote: (poll) => pollCall(() => api.revotePoll(convId, poll.id)),
+  };
+  const pollCtx = {
+    list: polls, map: useMemo(() => pollById(polls), [polls]), ...pollHandlers,
+    onConfirmDraft: (msg) => pollCall(() => api.createPoll(convId, { ...msg.poll_draft, draft_message_id: msg.id, closes_in_minutes: null })),
+  };
+  const openPolls = polls.filter((p) => p.status === "open");
+
   if (!conv) return <div className="grid place-items-center py-10"><Loader2 className="size-6 animate-spin text-brand-500" /></div>;
 
   if (settings)
@@ -418,28 +479,33 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
           <p className="text-xs text-stone-500">{conv.kind === "group" ? `${conv.members.length} thành viên` : "Nhắn riêng"}</p>
         </div>
         {conv.kind === "group" && (
+          <button onClick={() => setComposer((v) => !v)} aria-label="Tạo bình chọn" title="Tạo bình chọn" className="p-1.5 text-stone-500 hover:text-brand-600"><ListChecks className="size-5" /></button>
+        )}
+        {conv.kind === "group" && (
           <button onClick={() => setSettings(true)} aria-label="Cài đặt nhóm" className="p-1.5 text-stone-500 hover:text-brand-600"><Settings className="size-5" /></button>
         )}
       </header>
-      <p className="mb-1 text-[0.68rem] text-stone-400">{conv.kind === "group" ? "MealMeal AI chỉ đọc khoảng 30 tin gần đây khi được gọi @MealMeal; tin chữ sẽ được gửi đến nhà cung cấp AI." : "Gọi @MealMeal để hỏi về các quán đã gửi trong cuộc trò chuyện."}</p>
-
-      {conv.kind === "group" && <div className="mb-2 space-y-2">
-        <button className={ghost} onClick={() => setPolling((v) => !v)}>Bình chọn{polls.length ? ` (${polls.filter((p) => p.status === "open").length} đang mở)` : ""}</button>
-        {polling && <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl bg-orange-50 p-3 dark:bg-stone-900">
-          <input className={field} placeholder="Câu hỏi, ví dụ: Tối nay ăn đâu?" value={pollQuestion} onChange={(e) => setPollQuestion(e.target.value)} />
-          <p className="text-xs text-stone-500">Chọn từ 2 đến 10 quán đã gửi trong nhóm:</p>
-          {[...new Map(messages.filter((m) => m.card && !m.deleted).map((m) => [m.card.ref, m.card])).values()].map((card) => <label key={card.ref} className="flex gap-2 text-sm"><input type="checkbox" checked={pollPlaces.includes(card.ref)} onChange={() => setPollPlaces((xs) => xs.includes(card.ref) ? xs.filter((x) => x !== card.ref) : [...xs, card.ref])} />{card.place?.name}</label>)}
-          <button className={primary} disabled={!pollQuestion.trim() || pollPlaces.length < 2} onClick={async () => { try { await api.createPoll(convId, pollQuestion, pollPlaces); setPollQuestion(""); setPollPlaces([]); await loadPolls(); onToast("Đã tạo bình chọn."); } catch (e) { onToast(e.message); } }}>Tạo bình chọn</button>
-          {polls.map((p) => <section key={p.id} className="rounded-lg bg-white p-2 text-sm dark:bg-stone-800"><b>{p.question}</b>{p.options.map((o, i) => { const voters = p.votes.filter((v) => v.option_index === i); return <button key={i} disabled={p.status !== "open"} onClick={async () => { try { await api.votePoll(convId, p.id, i); await loadPolls(); } catch (e) { onToast(e.message); } }} className={`mt-1 flex w-full justify-between rounded-lg border p-2 text-left ${p.my_vote === i ? "border-brand-500" : "border-stone-200 dark:border-stone-700"}`}><span>{o.place?.name} · {voters.length} phiếu{voters.length > 0 && <small className="block text-stone-500">{voters.map((v) => v.user.display_name || v.user.username).join(", ")}</small>}</span>{p.my_vote === i && "✓"}</button>; })}<div className="mt-1 flex justify-between text-xs text-stone-500"><span>{p.status === "open" ? "Đang mở" : "Đã đóng"}</span>{p.status === "open" && (p.created_by === meId || conv.role === "owner") && <button onClick={async () => { try { await api.closePoll(convId, p.id); await loadPolls(); } catch (e) { onToast(e.message); } }}>Đóng</button>}</div></section>)}
-        </div>}
-      </div>}
+      <p className="mb-1 text-[0.68rem] text-stone-400">MealMeal AI đọc khoảng 30 tin gần đây và các quán đã gửi ở đây khi được gọi bằng @MealMeal; tin chữ sẽ được gửi tới nhà cung cấp AI.</p>
+      {openPolls.length > 0 && (
+        <div className="mb-1">
+          <button onClick={() => setPinned((v) => !v)} aria-expanded={pinned} className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+            <ListChecks className="size-3.5" /> {openPolls.length} bình chọn đang mở
+          </button>
+          {pinned && (
+            <div className="mt-1.5 max-h-72 space-y-2 overflow-y-auto">
+              {openPolls.map((p) => <PollCard key={p.id} poll={p} conv={conv} meId={meId} {...pollHandlers} />)}
+            </div>
+          )}
+        </div>
+      )}
 
       <div ref={scroller} onScroll={onScroll} className="-mx-1 flex-1 space-y-2 overflow-y-auto px-1 py-2">
         {hasMore && <button onClick={older} className="mx-auto block text-xs font-semibold text-brand-600 hover:underline">Tải tin cũ hơn</button>}
         <ul className="space-y-2">
           {messages.map((m) => (
-            <Bubble key={m.id} msg={m} conv={conv} meId={meId} onDelete={del} onReport={setReporting} onSaveCard={saveCard} />
+            <Bubble key={m.id} msg={m} conv={conv} meId={meId} polls={pollCtx} onDelete={del} onReport={setReporting} onSaveCard={saveCard} />
           ))}
+          {aiPending && <li className="flex items-center gap-1.5 px-1 text-xs italic text-stone-400"><Sparkles className="size-3 animate-pulse text-brand-500" /> MealMeal AI đang trả lời…</li>}
         </ul>
         {reporting && (
           <ReportBox msg={reporting} onCancel={() => setReporting(null)}
@@ -456,6 +522,12 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
         <div ref={bottomRef} />
       </div>
 
+      {composer && conv.kind === "group" && (
+        <div className="mb-2">
+          <PollComposer convId={convId} onToast={onToast} onClose={() => setComposer(false)}
+            onCreated={(poll) => { putPoll(poll); setComposer(false); nearBottom.current = true; }} />
+        </div>
+      )}
       {picker && <div className="mb-2"><PlacePicker places={places} onPick={sendPlace} onClose={() => setPicker(false)} /></div>}
       <form onSubmit={send} className="flex items-end gap-2 pt-2">
         <button type="button" onClick={() => setPicker((v) => !v)} aria-label="Gửi quán" title="Gửi một quán"

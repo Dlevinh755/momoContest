@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyMessage, canDelete, canReport, joinUrl, markConversationRead, markDeleted, mergeMessages, notMembers,
-  parseGroupPath, previewText, sendablePlaces, sortConversations, totalUnread,
+  canClosePoll, draftUsed, withMyVote, hasMention, parseGroupPath, pollShares, pollStatus, previewText, sendablePlaces, sortConversations, totalUnread,
 } from "../src/chatLogic.js";
 
 const msg = (id, sender, extra = {}) => ({ id, kind: "text", text: `t${id}`, sender: sender ? { id: sender } : null, ...extra });
@@ -93,4 +93,47 @@ test("notMembers / sendablePlaces", () => {
   assert.deepEqual(notMembers([{ id: 1 }, { id: 2 }], [{ id: 2 }]).map((f) => f.id), [1]);
   const entries = [{ place: { address: "1 A" } }, { place: { resolved_address: "2 B" } }, { place: { address: "  " } }, { place: {} }];
   assert.equal(sendablePlaces(entries).length, 2);
+});
+
+test("hasMention nhận @MealMeal đúng cả từ", () => {
+  assert.equal(hasMention("@MealMeal tối nay ăn gì?"), true);
+  assert.equal(hasMention("ê @mealmeal, chọn giúp"), true);
+  assert.equal(hasMention("alo@mealmeal"), true);
+  assert.equal(hasMention("@mealmeal_x"), false);
+  assert.equal(hasMention("@mealmealơi"), false);
+  assert.equal(hasMention("mealmeal ơi"), false);
+  assert.equal(hasMention(null), false);
+});
+
+test("previewText cho tin của MealMeal AI", () => {
+  assert.equal(previewText({ kind: "bot", text: "Đi ốc nhé" }, 1), "MealMeal AI: Đi ốc nhé");
+});
+
+test("pollShares / pollStatus / canClosePoll / draftUsed", () => {
+  assert.deepEqual(pollShares({ counts: [2, 1, 1] }), [50, 25, 25]);
+  assert.deepEqual(pollShares({ counts: [0, 0] }), [0, 0]);
+  const now = Date.parse("2026-12-03T10:00:00Z");
+  const open = { status: "open", closes_at: null };
+  assert.equal(pollStatus(open, now), "Đang mở");
+  assert.equal(pollStatus({ ...open, closes_at: "2026-12-03T10:25:00Z" }, now), "Còn 25 phút");
+  assert.equal(pollStatus({ ...open, closes_at: "2026-12-03T13:00:00Z" }, now), "Còn 3 giờ");
+  assert.equal(pollStatus({ ...open, closes_at: "2026-12-05T10:00:00Z" }, now), "Còn 2 ngày");
+  assert.equal(pollStatus({ ...open, closes_at: "2026-12-03T09:59:00Z" }, now), "Sắp đóng");
+  assert.equal(pollStatus({ status: "closed", tie: true }, now), "Đã đóng · hoà");
+  assert.equal(pollStatus({ status: "closed", tie: false }, now), "Đã đóng");
+  const poll = { status: "open", created_by: 5 };
+  assert.equal(canClosePoll(poll, { role: "member" }, 5), true);
+  assert.equal(canClosePoll(poll, { role: "owner" }, 9), true);
+  assert.equal(canClosePoll(poll, { role: "member" }, 9), false);
+  assert.equal(canClosePoll({ ...poll, status: "closed" }, { role: "owner" }, 5), false);
+  assert.equal(draftUsed({ id: 7 }, [{ draft_message_id: 7 }]), true);
+  assert.equal(draftUsed({ id: 8 }, [{ draft_message_id: 7 }, { draft_message_id: null }]), false);
+});
+
+test("withMyVote suy ra phiếu của mình từ danh sách công khai", () => {
+  const poll = { id: 1, my_vote: null, votes: [{ option_index: 2, user: { id: 7 } }, { option_index: 0, user: { id: 9 } }] };
+  assert.equal(withMyVote(poll, 9).my_vote, 0);
+  assert.equal(withMyVote(poll, 7).my_vote, 2);
+  assert.equal(withMyVote(poll, 1).my_vote, null);
+  assert.equal(poll.my_vote, null); // không sửa object gốc
 });

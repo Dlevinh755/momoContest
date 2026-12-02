@@ -7,6 +7,7 @@ Kết quả tra cứu được cache trong SQLite (bảng geo_cache) để khôn
 """
 import json
 import logging
+import re
 import threading
 import time
 from typing import Protocol
@@ -26,6 +27,20 @@ NAME_W, ADDR_W = 0.6, 0.4
 
 def norm(s: str | None) -> str:
     return " ".join(unidecode(s or "").lower().replace(",", " ").split())
+
+
+_DISTRICT_NUM = re.compile(r"\b(?:quan|q|district|d)\s*\.?\s*0*(\d{1,2})\b")
+
+
+def district_matches(wanted: str, place_text: str) -> bool:
+    """'Quận 10' / 'Q10' / 'District 10' / 'Bình Thạnh' so với địa chỉ của quán (bỏ dấu)."""
+    w = norm(wanted)
+    hay = norm(place_text)
+    m = _DISTRICT_NUM.search(w) or re.fullmatch(r"0*(\d{1,2})", w)
+    if m:
+        return m.group(1) in {x.group(1) for x in _DISTRICT_NUM.finditer(hay)}
+    w = re.sub(r"^(quan|huyen|tp|thanh pho|phuong)\s+", "", w)
+    return bool(w) and w in hay
 
 
 def match_score(place: Place, cand_name: str | None, cand_address: str | None) -> float:
