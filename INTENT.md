@@ -31,7 +31,7 @@ Người Việt hay lưu video ẩm thực trên mạng xã hội. **Đăng ký 
 ## Mô hình dữ liệu và nhận diện quán
 Mọi tính năng xã hội cần "một quán là một thứ duy nhất": rating phải cộng được, list phải trỏ về cùng một quán, gợi ý không được lặp.
 
-- **Quán dùng chung** có id riêng của MealMeal. Các cột `lat`, `lon` và `external_ids` (id Google/OSM nếu có) là tuỳ chọn, **để trống ở bản đầu**: chưa có bản đồ và chưa phụ thuộc vào Google Places (đang hạn chế ở VN; môi trường hiện tại chạy `RESOLVER=none`). Khi nào dùng được resolver nào thì điền vào mà không phải đổi cấu trúc.
+- **Quán dùng chung** có id riêng của MealMeal. Các cột `lat`, `lon` và `external_ids` (id Google/OSM nếu có) là tuỳ chọn. Toạ độ và `place_id` hiện nằm trong kết quả của resolver (mặc định Google Places) và trong dữ liệu quán thêm thủ công (xem dưới); `external_ids` vẫn chưa dùng. Dedupe vẫn chỉ dựa trên tên + địa chỉ, không dựa vào `place_id`.
 - **Dedupe chỉ dựa trên tên + địa chỉ đã chuẩn hoá** (bỏ dấu, bỏ từ thừa như "quán", "nhà hàng", lấy quận từ địa chỉ; tái dùng `match_score` trong `app/places.py`). Quy tắc an toàn, vì gộp nhầm nghiêm trọng hơn tách đôi (rating của quán này đổ sang quán khác):
   1. Chỉ tự gộp khi cùng quận và tên rất giống.
   2. Địa chỉ thiếu số nhà hoặc tên quá chung ("Phở", "Cà phê") thì không tự gộp.
@@ -39,6 +39,8 @@ Mọi tính năng xã hội cần "một quán là một thứ duy nhất": rati
   Bảng **alias** ghi lại mọi lần gộp để rating, list và `user_places` luôn theo sang quán đích.
 - **`user_places`:** quán đã lưu của từng người, sinh ra từ các video họ lưu (tham chiếu video nguồn qua `user_videos`, vẫn giữ làm nguồn gốc) hoặc lưu từ quán người khác chia sẻ. Bỏ lưu là soft delete: rating bị ẩn và khôi phục khi lưu lại.
 - **Quán chưa đủ thông tin:** thiếu tên thì không vào thư viện quán; thiếu địa chỉ hoặc `needs_review` thì lưu và **chấm sao riêng tư được** (rating là việc cá nhân, chặn lại sẽ khoá rating của gần như mọi quán khi chưa có resolver), nhưng chưa chia sẻ hay gửi vào chat được cho đến khi người dùng xác nhận (áp dụng từ bước 3).
+- **Xác nhận và chọn chi nhánh (đã làm):** resolver giữ top-3 ứng viên chi nhánh. Quán chưa đạt ngưỡng tin cậy hiện nhãn "Chưa xác nhận"; người dùng chọn chi nhánh đúng, sửa tay tên/địa chỉ hoặc giữ nguyên kết quả của AI (nhãn "Bạn đã xác nhận"). Lựa chọn lưu **theo từng người** (`user_places.correction`), không đổi quán dùng chung hay thư viện của người khác. Khi chia sẻ, lựa chọn đi kèm để người nhận thấy đúng chi nhánh (nhãn "Bạn bè đã chọn chi nhánh"), trừ khi người nhận có video riêng của quán đó.
+- **Quán không có video (P3):** người dùng thêm quán ngoài đời không có link bằng GPS hoặc địa chỉ gõ tay, hoặc dán link Google Maps của **một** quán (không nhận link danh sách đã lưu). Dữ liệu (tên có thể để trống, địa chỉ, toạ độ, ghi chú, nguồn "Bạn tự thêm" / "Từ Google Maps") nằm ở bảng riêng cho quán không có nguồn video, không giả làm dữ liệu AI trích xuất. Tra cứu địa chỉ dùng **OSM (Nominatim)**: miễn phí, chỉ tra khi người dùng bấm xác nhận (không gợi ý khi đang gõ, theo chính sách của Nominatim). Trích xuất video vẫn dùng Google vì độ khớp tên quán cao hơn. Quán chỉ có toạ độ mà chưa có địa chỉ thì riêng tư (chưa gửi vào chat/list được); có địa chỉ thì chia sẻ như quán khác và người nhận nhận một bản sao dữ liệu (không sao chép sao/ghi chú).
 - **Thay đổi cấu trúc:** server chưa có dữ liệu thật, nhưng thiết kế sẽ đổi nên mọi thay đổi cấu trúc DB dùng **migration SQL đánh số** (`schema_migrations`, chạy một lần, chạy lại an toàn) để dữ liệu người dùng thật chuyển được khi thiết kế đổi.
 
 ## Tài khoản, an toàn và quyền riêng tư
@@ -73,6 +75,7 @@ Mọi tính năng xã hội cần "một quán là một thứ duy nhất": rati
   - Mỗi lần được gọi, bot đọc câu hỏi, các thẻ quán của nhóm và khoảng 30 tin chữ gần nhất. Nhóm hiện một dòng cố định "MealMeal AI đọc tin gần đây khi được gọi". Nội dung chat là dữ liệu, không phải lệnh (chống prompt injection).
   - Chi phí trừ vào hạn mức của người gọi (`USER_DAILY_SEARCHES`), thêm giới hạn theo nhóm (khoảng 1 lần gọi/10 giây), vẫn chịu `DAILY_BUDGET_USD`. Hết hạn mức thì bot báo rõ lý do thay vì im lặng.
   - Chế độ "gợi ý chủ động" (bot tự chen vào) để chỗ cho sau.
+- **Danh sách quán của nhóm (đã làm):** các thẻ quán đã gửi vào nhóm gom thành một danh sách (mỗi quán một lần, kèm người gửi và giờ gửi). **Mọi thành viên gỡ được** một quán khỏi danh sách (không xoá tin nhắn, có tin hệ thống "X đã gỡ quán"); gửi lại thẻ thì quán hiện lại. Chỉ áp dụng cho nhóm, không cho chat 1-1. Bình chọn và `@MealMeal` chỉ thấy các quán còn trong danh sách; bình chọn đang mở không đổi. Đây là cách cộng tác trên một tập quán, **thay cho list đồng sở hữu** (list vẫn thuộc một người, người khác chỉ xem và lưu về).
 - **Bình chọn (nhóm):** thành viên nào cũng tạo được, từ 2–10 quán đã có trong nhóm. Mỗi người một phiếu, đổi phiếu được cho đến khi đóng, công khai ai chọn gì. Đóng bởi người tạo hoặc owner, hoặc khi tới hạn giờ tuỳ chọn. Hoà thì hiện "hoà" và để nhóm quyết (có thể tạo bình chọn lại giữa các quán hoà). Kết quả là tin hệ thống. Chưa bình chọn giờ giấc.
 - **Thời gian thực:** SSE + `POST` (server đẩy tin xuống qua SSE, client gửi tin bằng `POST`). Sự kiện dùng một định dạng thống nhất để sau này đổi sang WebSocket chỉ đổi lớp truyền; client luôn có đường "lấy tin sau id N" để bù khi rớt kết nối. Chạy **một instance** (bộ phát tin trong tiến trình, nằm sau một giao diện để thay bằng Redis khi cần nhiều instance). Chưa có thông báo đẩy; chỉ có huy hiệu tin chưa đọc khi mở app.
 - **An toàn tin nhắn:** chặn một người thì họ không nhắn 1-1 được và tin của họ trong nhóm chung bị ẩn với bạn; báo cáo tin gửi cho admin (và owner nhóm với tin trong nhóm) kèm vài tin xung quanh; xoá tin của mình được ("tin đã xoá"); lưu cho đến khi nhóm bị xoá; xoá tài khoản thì tin thành "Người dùng đã xoá tài khoản" còn nội dung chữ do người đó viết xoá theo yêu cầu.
@@ -110,6 +113,16 @@ Quy tắc:
 7. ✅ **Bình chọn:** trong nhóm, từ 2–10 quán đã gửi vào nhóm (tối đa 5 bình chọn mở); mỗi thành viên một phiếu, đổi phiếu được đến khi đóng, danh sách người chọn công khai (phiếu của người đã rời nhóm không tính). Người tạo hoặc chủ nhóm đóng; có thể đặt hạn giờ tự đóng (1 phút – 7 ngày). Kết quả (thắng hoặc hoà) ghi vào nhóm bằng tin hệ thống; hoà thì bất kỳ thành viên nào cũng bình chọn lại giữa các quán hoà. Bình chọn hiện ngay trong khung chat và cập nhật theo thời gian thực.
 8. ✅ **Khám phá:** quán bạn bè đang chia sẻ (theo đúng mức hiển thị của từng bạn, cần có địa chỉ), loại quán mình đã lưu và quán bạn bè chấm trung bình dưới 3 sao, lọc theo thành phố/quận nhập tay, xếp hạng đơn giản (sao bạn bè, độ mới, số bạn đã lưu); mỗi kết quả ghi lý do ("Minh chấm 5 sao"), kèm sao/nhận xét của bạn bè và nút lưu về thư viện. Chỉ trả thẻ công khai (không ghi chú riêng, bằng chứng, transcript); chưa gợi ý người lạ.
 
+### Giai đoạn sau khi rà soát backlog (so với code, xem `docs/backlog-status.md`)
+Backlog sản phẩm xếp social vào "R2", nhưng bước 3–8 ở trên đã xong; phần thiếu nằm ở lưu quán, độ chính xác, minh bạch, đo lường. Thứ tự đã chốt:
+- **P1 ✅ Lưu quán và minh bạch:** lỗi video có lý do dễ hiểu và nút "Thử lại" (gửi lại không tạo video trùng); báo và làm nổi quán khi video xử lý xong; ô "Lưu quán mới" chặn link ngoài TikTok/YouTube/Facebook (cả phía server); nút dán từ clipboard; thẻ quán có logo nền tảng nhỏ, nhãn "Nội dung trong video" cho phần review và một dòng giải thích MealMeal không xác minh chất lượng quán hay độ thật của review; badge "đã nới điều kiện nào" khi tìm kiếm; PWA nhận "Chia sẻ" từ Android (manifest `share_target`, không làm app native; iOS chỉ có clipboard); event đo phễu `extraction_finished`, `result_viewed`.
+- **P2 ✅ Xác nhận quán và chi nhánh** (xem "Mô hình dữ liệu").
+- **P3 ✅ Quán không có video** (xem "Mô hình dữ liệu"): tab "Tại chỗ" (GPS hoặc địa chỉ, tên/ghi chú để trống được) và dán link Google Maps của một quán vào ô lưu; quán tìm được bằng ô hỏi như quán từ video.
+- **P4 ✅ Danh sách quán của nhóm chat** (xem "Chat").
+- **P5 Đo lường và tìm lại:** giám sát chi phí theo nền tảng/tier, tỷ lệ thành công, độ trễ, cảnh báo trước trần (✅ đã làm); dashboard phễu; bộ kiểm thử 25 video thật và bộ truy vấn tiếng Việt; trạng thái "Muốn thử / Đã đi"; bộ lọc theo quận, giá (chỉ bật cho trường đủ độ phủ dữ liệu).
+- **P6 ✅ Bản đồ quán đã lưu:** Leaflet + OSM, chỉ thư viện của chính người dùng. Ghim đặc = vị trí chính xác (resolver, GPS, link Maps, chi nhánh đã chọn); ghim viền đứt = ước lượng tra từ địa chỉ bằng OSM, nói rõ có thể lệch; quán chưa có vị trí không bị vẽ như ghim mà được đếm riêng, kèm nút "Tìm vị trí cho N quán" (tra OSM theo nhóm nhỏ, kết quả ngoài Việt Nam bị bỏ).
+- **Cắt/hoãn có chủ đích:** list đồng sở hữu và "AI trong list chung" (thay bằng danh sách quán của nhóm + `@MealMeal`); guest bỏ phiếu ẩn danh trên link chia sẻ (guest chỉ xem, tương tác thì đăng nhập); thu thập tiêu chí đi ăn (DEF-01), phản hồi thích/không thích từng quán (SOC-05), tín hiệu quảng bá/tài trợ (TRU-02) vì còn là giả thuyết chưa kiểm chứng. Ra mắt là mốc nội bộ, không có cổng cứng; ba ngưỡng trích xuất ở dưới chỉ là mục tiêu đo.
+
 ## Tiêu chí thành công
 **Trích xuất (giữ nguyên):** bộ test 30 video tự gán nhãn, đa dạng (có lời / chỉ nhạc nền, chữ trên màn hình, nhiều quán, đủ 3 nền tảng). Đạt ≥ 90% đúng tên quán và ≥ 80% đúng địa chỉ; chi phí model trung bình ≤ 0,001 USD mỗi video (chưa tính resolver); có báo cáo so sánh chi phí và độ chính xác giữa các model.
 
@@ -122,9 +135,9 @@ Quy tắc:
 ## Ngoài phạm vi (để sau)
 - Người lạ trong gợi ý và mức `công khai`; rating công khai và bảng xếp hạng toàn app.
 - Gợi ý chủ động trong chat; gợi ý theo "gu giống nhau"; thông báo đẩy.
-- GPS và bản đồ; Google Places hoặc OSM làm resolver chính thức.
+- Ghim vị trí trên bản đồ khi thêm quán thủ công; gợi ý địa chỉ khi gõ; link danh sách đã lưu của Google Maps; dùng OSM làm resolver chính cho trích xuất video. (GPS để lưu quán thủ công và bản đồ xem quán đã lưu **đã đưa vào phạm vi**: P3 và P6.)
 - 2FA; chuyển Postgres; nhiều instance (Redis cho bộ phát tin).
-- Ảnh/file/gọi trong chat; bình chọn giờ giấc; app di động hoặc share sheet; Instagram.
+- Ảnh/file/gọi trong chat; bình chọn giờ giấc; app di động native (PWA Android nhận "Chia sẻ" đã đưa vào phạm vi); Instagram.
 
 ## Rủi ro
 - Tải TikTok/Facebook dễ hỏng do nền tảng đổi cấu trúc trang, chặn theo vùng hoặc đòi cookie; cloud IP thường bị YouTube chặn. Cần cập nhật yt-dlp thường xuyên và luôn lưu link gốc.

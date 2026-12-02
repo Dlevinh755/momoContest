@@ -21,7 +21,7 @@ from ..core import db, openrouter
 from ..core.config import get_settings
 from ..extraction import jobs
 from ..extraction.schema import Job, Place
-from ..places import library
+from ..places import library, shared
 from ..places.resolver import district_matches, norm  # noqa: F401  (district_matches: dùng lại cho Khám phá)
 
 log = logging.getLogger("uvicorn.error")
@@ -167,14 +167,19 @@ def parse_query(q: str) -> Query:
 # ---------- lọc ----------
 @dataclass
 class Candidate:
-    job: Job
-    index: int
+    job: Job | None          # None = quán không có video (thêm tại chỗ / từ link Google Maps): xác định bằng `upid`
+    index: int | None
     place: Place
     title: str | None
     updated_at: str
     score: float = 0.0
     reason: str | None = None
     relaxed: list[str] = field(default_factory=list)
+    upid: int | None = None
+
+    @property
+    def key(self) -> tuple:
+        return (self.job.id, self.index) if self.job else ("m", self.upid)
 
 
 def _matches(c: Candidate, q: Query, use: set[str]) -> bool:
@@ -211,6 +216,10 @@ def _library(user_id: int) -> list[Candidate]:
         for i, p in enumerate(it.job.result.places):
             if p.name:
                 out.append(Candidate(it.job, i, p, it.job.result.title, it.updated_at))
+    # Quán không có video (thêm tại chỗ / từ link Maps): tìm được theo tên, địa chỉ, khu vực như quán từ video
+    for e in shared.list_places(user_id, with_friends=False):
+        if e.get("origin"):
+            out.append(Candidate(None, None, Place.model_validate(e["place"]), None, e["updated_at"], upid=e["id"]))
     return out
 
 
@@ -271,7 +280,7 @@ def search(user_id: int, q: str, limit: int = 10) -> dict:
     relaxed_labels: list[str] = []
     if len(strict) < 3:
         use = set(full)
-        seen = {(c.job.id, c.index) for c in strict}
+        seen = {c.key for c in strict}
         for key, label in RELAX_ORDER:
             if len(strict) + len(extra) >= 3:
                 break
@@ -282,10 +291,10 @@ def search(user_id: int, q: str, limit: int = 10) -> dict:
             use.discard(key)
             relaxed_labels.append(label)
             for c in lib:
-                if (c.job.id, c.index) not in seen and _matches(c, query, use):
+                if c.key not in seen and _matches(c, query, use):
                     c.relaxed = list(relaxed_labels)
                     extra.append(c)
-                    seen.add((c.job.id, c.index))
+                    seen.add(c.key)
 
     strict.sort(key=lambda c: c.updated_at, reverse=True)
     extra.sort(key=lambda c: c.updated_at, reverse=True)
@@ -303,16 +312,16 @@ def search(user_id: int, q: str, limit: int = 10) -> dict:
     # Câu chỉ gồm điều kiện cứng thì không cần (đã lọc chính xác, tiết kiệm 1 lần gọi).
     if query.semantic_query and s.search_rerank and (strict or extra):
         top = (strict + extra)[: s.rerank_top]
-        strict_ids = {(c.job.id, c.index) for c in strict}
+        strict_ids = {c.key for c in strict}
         top = rerank(q, top)
         reranked = True
-        strict = [c for c in top if (c.job.id, c.index) in strict_ids]
-        extra = [c for c in top if (c.job.id, c.index) not in strict_ids]
+        strict = [c for c in top if c.key in strict_ids]
+        extra = [c for c in top if c.key not in strict_ids]
 
     results = []
     for c in (strict + extra)[:limit]:
         results.append({
-            "job_id": c.job.id, "index": c.index,
+            "job_id": c.job.id if c.job else None, "index": c.index, "user_place_id": c.upid,
             "reason": c.reason or _filter_reason(c, query),
             "score": round(c.score, 3), "relaxed": c.relaxed,
         })

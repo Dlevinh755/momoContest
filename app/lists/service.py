@@ -169,6 +169,8 @@ def remove_place(user_id: int, list_id: int, place_id: int) -> None:
 def _payload(row: sqlite3.Row, viewer_is_owner: bool) -> dict:
     owner = users.public_profiles([row["user_id"]]).get(row["user_id"])
     entries = _visible_entries(row["user_id"], row["id"])
+    if not viewer_is_owner:  # quán thêm tại chỗ chỉ có toạ độ (chưa có địa chỉ) vẫn riêng tư
+        entries = [e for e in entries if shared.is_shareable(e)]
     with_rating = viewer_is_owner or bool(row["show_ratings"])
     return {"list": {**_summary(row, len(entries), viewer_is_owner), "owner": owner},
             "places": [shared.public_card(e, with_rating) for e in entries]}

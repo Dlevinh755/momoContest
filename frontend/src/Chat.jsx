@@ -7,7 +7,7 @@ import {
   notMembers, pollById, withMyVote, previewText, senderName, sendablePlaces, sortConversations,
 } from "./chatLogic.js";
 import { PlaceMini } from "./Lists.jsx";
-import { PollCard, PollComposer } from "./Polls.jsx";
+import { GroupPlaces, PollCard, PollComposer } from "./Polls.jsx";
 
 const field =
   "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900";
@@ -173,7 +173,7 @@ function Page({ title, onBack, children }) {
 }
 
 /* ---------- Cài đặt nhóm ---------- */
-function GroupSettings({ conv, meId, friends, onBack, onToast, onChanged, onLeft }) {
+function GroupSettings({ conv, meId, friends, onBack, onToast, onChanged, onLeft, onOpenPlaces }) {
   const [name, setName] = useState(conv.name);
   const [picked, setPicked] = useState([]);
   const [reports, setReports] = useState([]);
@@ -231,6 +231,12 @@ function GroupSettings({ conv, meId, friends, onBack, onToast, onChanged, onLeft
             </li>
           ))}
         </ul>
+      </section>
+
+      <section>
+        <button onClick={onOpenPlaces} className="flex w-full items-center justify-between rounded-2xl border border-orange-100 px-3 py-2.5 text-left text-sm font-extrabold hover:bg-orange-50 dark:border-stone-800 dark:hover:bg-stone-900">
+          Danh sách quán của nhóm <span className="text-xs font-semibold text-brand-600">Xem · gỡ quán</span>
+        </button>
       </section>
 
       <section>
@@ -307,6 +313,7 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
   const [sending, setSending] = useState(false);
   const [picker, setPicker] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [placesPage, setPlacesPage] = useState(false);
   const [reporting, setReporting] = useState(null);
   const [polls, setPolls] = useState([]);
   const [composer, setComposer] = useState(false);
@@ -478,9 +485,17 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
 
   if (!conv) return <div className="grid place-items-center py-10"><Loader2 className="size-6 animate-spin text-brand-500" /></div>;
 
+  if (settings && placesPage)
+    return (
+      <Page title={`Danh sách quán · ${conv.name}`} onBack={() => setPlacesPage(false)}>
+        <GroupPlaces convId={convId} onToast={onToast}
+          onCreatePoll={() => { setPlacesPage(false); setSettings(false); setComposer(true); }} />
+      </Page>
+    );
+
   if (settings)
     return (
-      <GroupSettings conv={conv} meId={meId} friends={friends} onToast={onToast} onBack={() => setSettings(false)}
+      <GroupSettings conv={conv} meId={meId} friends={friends} onToast={onToast} onBack={() => setSettings(false)} onOpenPlaces={() => setPlacesPage(true)}
         onChanged={() => { loadConv(); onListChanged(); }} onLeft={() => { onListChanged(); onBack(); }} />
     );
 

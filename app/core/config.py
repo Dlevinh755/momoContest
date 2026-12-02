@@ -31,8 +31,10 @@ class Settings(BaseSettings):
     max_concurrent_jobs: int = 2  # số video xử lý cùng lúc (ffmpeg tốn RAM; server nhỏ chỉ có 1 GB)
     max_video_mb: int = 20
     # Tầng 3: chỉ lấy khung hình khi cảnh thay đổi; giới hạn số khung để giữ token thấp
-    video_height: int = 360
+    video_height: int = 720   # 360p đọc sai tên đường trên chữ cách điệu ("Tuệ Tĩnh" → "Tỉnh lộ 10"); 720p đúng, tầng 3 đắt ~2x (vẫn < 0,001 USD/video)
     scene_threshold: float = 0.25
+    frame_gap_s: float = 1.5      # ít nhất một khung mỗi ngần này giây (chữ nổi hay hiện giữa cảnh, không có đổi cảnh để bắt)
+    tail_seconds: float = 3.0     # những giây cuối video (địa chỉ, giờ mở cửa hay hiện ở đó) được lấy dày hơn
     min_frames: int = 4
     max_frames: int = 40
     # Tăng tốc audio trước khi gửi Whisper (tính tiền theo giây audio). 1.0 = tắt
@@ -66,6 +68,10 @@ class Settings(BaseSettings):
     railway_volume_mount_path: str = ""
     railway_project_id: str = ""
     tmp_dir: str = "tmp"
+    # DNS dùng cho tải video (yt-dlp qua curl_cffi). Để trống = theo hệ thống. Cần đặt (vd "8.8.8.8,1.1.1.1") trên máy Windows
+    # có card mạng ảo (VirtualBox, OpenVPN, WSL...) vì libcurl (c-ares) đọc cả các DNS "fec0:0:0:ffff::1" không tồn tại
+    # của chúng và báo "Resolving timed out" ngẫu nhiên, dù trình duyệt và `requests` vẫn vào mạng bình thường.
+    curl_dns_servers: str = ""
 
     # Ngưỡng dừng sớm
     min_confidence: float = 0.8
@@ -76,6 +82,7 @@ class Settings(BaseSettings):
 
     # Chống spam / trần chi phí. Ngày tính theo giờ Việt Nam (UTC+7). 0 = không giới hạn.
     daily_budget_usd: float = 1.0
+    budget_warn_ratio: float = 0.8  # chi tới tỷ lệ này của trần ngày thì cảnh báo admin (banner + một email/ngày)
     user_daily_videos: int = 30
     user_daily_searches: int = 100
     tz_offset_hours: int = 7

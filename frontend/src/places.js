@@ -8,6 +8,13 @@ export function toEntries(places) {
       key: `p${p.id}`,
       id: p.id,
       place: p.place,
+      confirmation: p.confirmation || "auto", // auto | unconfirmed | user | friend
+      correction: p.correction ?? null, // lựa chọn của bạn (hoặc của bạn bè) đè lên kết quả AI
+      geo: p.geo ?? null, // {lat, lon, precision: exact|approx} hoặc null = chưa có vị trí
+      locatable: p.locatable ?? false, // có địa chỉ, chưa có toạ độ, chưa thử tra OSM
+      origin: p.origin ?? null, // null = từ video; manual | maps_link | copied = quán không có video
+      note: p.note ?? null, // ghi chú riêng của quán thêm thủ công
+      sourceUrl: p.source_url ?? null, // link Google Maps đã dùng để thêm
       stars: p.stars ?? null,
       comment: p.comment ?? null,
       sources: p.sources || [],
@@ -32,8 +39,15 @@ export function pendingItems(items, activeStatuses) {
 }
 
 // Kết quả tìm kiếm là (job_id, index) → tìm quán đã lưu có nguồn từ đúng vị trí đó.
-export function entryForResult(entries, jobId, index) {
+// Quán không có video (thêm tại chỗ / từ link Maps) không có (job_id, index): xác định bằng id quán đã lưu.
+export function entryForResult(entries, jobId, index, userPlaceId = null) {
+  if (userPlaceId != null) return entries.find((e) => e.id === userPlaceId) || null;
   return entries.find((e) => e.sources.some((s) => s.job_id === jobId && s.index === index)) || null;
+}
+
+// Nhãn nguồn của quán không có video (null nếu quán đến từ video)
+export function originLabel(origin) {
+  return { manual: "Bạn tự thêm", maps_link: "Từ Google Maps", copied: "Bạn bè chia sẻ" }[origin] || null;
 }
 
 // Cập nhật rating tại chỗ (lạc quan); stars = null là xoá rating.

@@ -75,6 +75,13 @@ def owns_job(user_id: int, job_id: str) -> bool:
                             (user_id, job_id)).fetchone() is not None
 
 
+def job_owner_ids(job_id: str) -> list[int]:
+    """Những user đang có video của job này trong thư viện (để ghi event khi job xong)."""
+    with db.connect() as conn:
+        return [r["user_id"] for r in conn.execute(
+            "SELECT DISTINCT user_id FROM user_videos WHERE job_id=? AND deleted_at IS NULL", (job_id,))]
+
+
 def claim_unowned_jobs(user_id: int) -> int:
     """Gắn các job cũ (trước khi có đăng nhập) vào thư viện một user."""
     with db.connect() as conn:

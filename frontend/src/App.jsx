@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight, ChevronDown, ChevronLeft, Clipboard, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles, Compass,
-  Download, Lock, MessageCircle, ShieldCheck, Star, Trash2, Users, UtensilsCrossed, X, House, UserRound,
+  Download, Lock, MessageCircle, ShieldCheck, Star, Trash2, Users, UtensilsCrossed, X, House, UserRound, RotateCw, Pencil, Map as MapIcon,
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { FOOD_KINDS, FoodIcon } from "./FoodIcons.jsx";
 import { Icon, Mark } from "./Logo.jsx";
-import { readInput } from "./link.js";
+import { readInput, readShareTarget } from "./link.js";
 import AdminPanel from "./Admin.jsx";
 import ChatPanel, { JoinPage } from "./Chat.jsx";
 import { onChatEvent, startChatStream } from "./chatStream.js";
@@ -14,6 +14,11 @@ import { parseGroupPath } from "./chatLogic.js";
 import FriendsPanel from "./Friends.jsx";
 import ListsPanel, { ListMembership } from "./Lists.jsx";
 import DiscoverPanel from "./Discover.jsx";
+import PlatformIcon, { PLATFORM_LABEL } from "./PlatformIcon.jsx";
+import { ConfirmBadge, OriginBadge, PlaceFixBody } from "./PlaceFix.jsx";
+import AddLocal from "./AddLocal.jsx";
+
+const MapView = lazy(() => import("./MapView.jsx")); // Leaflet chỉ nạp khi mở bản đồ
 import SharedPage from "./SharedPage.jsx";
 import { parseSharePath, placeUrl, VISIBILITY_LABEL } from "./shareLinks.js";
 import { readAuthLink, signupProblem, withoutAuthParams } from "./authLinks.js";
@@ -285,7 +290,7 @@ function ResetForm({ token, onDone }) {
 function UrlForm({ onSubmit, busy }) {
   const [url, setUrl] = useState("");
   const link = readInput(url); // dán cả đoạn chia sẻ cũng tách được link
-  const valid = link.kind !== "ask" || /^[\w.-]+\.[a-z]{2,}\/\S+/i.test(url.trim());
+  const valid = link.kind === "video" || link.kind === "maps"; // cùng luật với ô hỏi: TikTok, YouTube, Facebook, Google Maps
 
   const paste = async () => {
     try {
@@ -308,7 +313,7 @@ function UrlForm({ onSubmit, busy }) {
           autoFocus
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="Dán link TikTok, YouTube, Facebook…"
+          placeholder="Dán link TikTok, YouTube, Facebook, Google Maps…"
           aria-label="Link video"
           className="min-w-0 flex-1 bg-transparent py-3.5 outline-none placeholder:text-stone-400"
         />
@@ -317,6 +322,11 @@ function UrlForm({ onSubmit, busy }) {
           {url ? <X className="size-5" /> : <Clipboard className="size-5" />}
         </button>
       </div>
+      <p aria-live="polite" className={cx("min-h-5 px-1 text-sm", link.kind === "other" ? "font-medium text-rose-600" : "text-stone-500")}>
+        {(link.kind === "video" || link.kind === "maps") && `Link ${link.platform}${link.count > 1 ? `, có ${link.count} link, MealMeal lưu link đầu tiên` : ""}.`}
+        {link.kind === "other" && "MealMeal chỉ lưu được link TikTok, YouTube, Facebook hoặc Google Maps (một quán). Bạn có thể dán link khác."}
+        {link.kind === "ask" && url.trim() && "Chưa thấy link video trong đoạn này."}
+      </p>
       <button
         disabled={!valid || busy}
         className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3.5 font-bold text-white shadow-lg shadow-brand-500/30 transition hover:bg-brand-600 disabled:opacity-40 disabled:shadow-none"
@@ -334,13 +344,21 @@ const EXAMPLES = ["cafe sân vườn giá rẻ", "quán ăn quận 1 dưới 50k
 function AskForm({ onAsk, onSave, busy, saving, chips, inputRef }) {
   const [q, setQ] = useState("");
   const link = readInput(q);
-  const isVideo = link.kind === "video";
+  const isVideo = link.kind === "video" || link.kind === "maps"; // link lưu được (video hoặc một quán trên Maps)
   const working = isVideo ? saving : busy;
+  const pasteLink = async () => {
+    try {
+      const t = (await navigator.clipboard.readText()).trim();
+      if (t) setQ(t); // có link video thì ô tự chuyển sang chế độ lưu
+    } catch {
+      /* không có quyền đọc clipboard: người dùng dán tay */
+    }
+  };
   const send = (text) => {
     const t = text.trim();
     const l = readInput(t);
     if (l.kind === "other") return;
-    if (l.kind === "video") {
+    if (l.kind === "video" || l.kind === "maps") {
       if (!saving) onSave(l.url).then((ok) => ok && setQ(""));
     } else if (t.length >= 2 && !busy) onAsk(t).then((ok) => ok && setQ(""));
   };
@@ -362,10 +380,15 @@ function AskForm({ onAsk, onSave, busy, saving, chips, inputRef }) {
           aria-label="Hỏi MealMeal hoặc dán link video"
           className="min-w-0 flex-1 bg-transparent py-2 text-[0.95rem] text-stone-900 outline-none placeholder:text-stone-400 dark:text-stone-100"
         />
-        {link.kind !== "ask" && (
+        {link.kind !== "ask" ? (
           <button type="button" onClick={() => setQ("")} title="Xoá link" aria-label="Xoá link"
             className="shrink-0 rounded-full p-1.5 text-stone-400 hover:text-brand-600">
             <X className="size-4" />
+          </button>
+        ) : !q && (
+          <button type="button" onClick={pasteLink} title="Dán link từ clipboard" aria-label="Dán link từ clipboard"
+            className="shrink-0 rounded-full p-1.5 text-stone-400 hover:text-brand-600">
+            <Clipboard className="size-4" />
           </button>
         )}
         <button disabled={q.trim().length < 2 || working || link.kind === "other"} title={isVideo ? "Lưu quán" : "Tìm"}
@@ -378,7 +401,7 @@ function AskForm({ onAsk, onSave, busy, saving, chips, inputRef }) {
       <p aria-live="polite" className={cx("px-4 text-sm font-semibold text-white [text-shadow:0_1px_6px_rgba(160,60,0,0.55)]", link.kind !== "ask" && "mt-2.5")}>
         {isVideo && `Đây là link ${link.platform}, bấm Lưu để thêm quán.`}
         {isVideo && link.count > 1 && ` Có ${link.count} link, MealMeal lưu link đầu tiên.`}
-        {link.kind === "other" && "MealMeal chỉ lưu được link TikTok, YouTube, Facebook."}
+        {link.kind === "other" && "MealMeal chỉ lưu được link TikTok, YouTube, Facebook hoặc Google Maps (một quán)."}
       </p>
       {chips && link.kind === "ask" && (
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -413,7 +436,7 @@ function Answer({ convo, onClose, onExample, renderPlace }) {
                 : convo.results.length === 0
                   ? "Chưa có quán nào trong danh sách khớp yêu cầu này."
                   : convo.relaxed.length && convo.results.every((r) => r.relaxed.length)
-                    ? `Không có quán khớp hết, đây là ${convo.results.length} quán gần giống nhất:`
+                    ? `Không có quán khớp hết, đây là ${convo.results.length} quán gần giống nhất (đã nới: ${convo.relaxed.join(", ")}):`
                     : `Mình tìm được ${convo.results.length} quán:`}
             </p>
             <button onClick={onClose} title="Đóng kết quả" className="shrink-0 rounded-full bg-stone-100 p-1.5 text-stone-500 hover:text-stone-900 dark:bg-stone-800 dark:hover:text-white">
@@ -450,9 +473,11 @@ function Thumb({ src, seed, cat, className }) {
 }
 
 /* ---------- Video đang xử lý / lỗi ---------- */
-function PendingCard({ item, onRemove }) {
+function PendingCard({ item, onRemove, onRetry }) {
   const j = item.job;
   const active = ACTIVE.has(j?.status);
+  const failed = FAILED.has(j?.status);
+  const [retrying, setRetrying] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!active) return;
@@ -467,19 +492,34 @@ function PendingCard({ item, onRemove }) {
         {active ? <Loader2 className="size-4 animate-spin text-brand-500" /> : <X className="size-4 text-stone-400" />}
       </div>
       <div className="min-w-0 flex-1">
-        <p className={cx("truncate font-medium", active ? "text-stone-700 dark:text-stone-200" : "text-stone-500")}>
+        <p className={cx("font-medium", active ? "truncate text-stone-700 dark:text-stone-200" : "text-stone-500")}>
           {active
             ? `${STAGE_LABEL[j?.stage] || "Đang xử lý"}… ${since(j.created_at).toFixed(0)}s`
-            : FAILED.has(j?.status) ? "Không xử lý được video này" : "Không tìm thấy quán trong video"}
+            : failed ? "Không xử lý được video này" : "Không tìm thấy quán trong video"}
         </p>
+        {!active && j?.error_message && (
+          <p className="mt-0.5 text-xs leading-snug text-stone-500">{j.error_message}</p>
+        )}
         <a href={item.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-stone-400 hover:text-brand-600">
           {item.url}
         </a>
       </div>
       {!active && (
-        <button onClick={() => onRemove(item)} title="Xoá" className="rounded-lg p-1.5 text-stone-400 hover:text-rose-600">
-          <Trash2 className="size-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {onRetry && (
+            <button
+              disabled={retrying}
+              onClick={async () => { setRetrying(true); try { await onRetry(item); } finally { setRetrying(false); } }}
+              title="Thử lại với link này"
+              className="flex items-center gap-1 rounded-full bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700 hover:bg-brand-100 disabled:opacity-50 dark:bg-brand-500/10 dark:text-brand-400"
+            >
+              {retrying ? <Loader2 className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />} Thử lại
+            </button>
+          )}
+          <button onClick={() => onRemove(item)} title="Xoá" className="rounded-lg p-1.5 text-stone-400 hover:text-rose-600">
+            <Trash2 className="size-4" />
+          </button>
+        </div>
       )}
     </div>
   );
@@ -613,19 +653,26 @@ function VisibilityPicker({ entry, onVisibility, onToast }) {
 }
 
 /* ---------- Thẻ quán ---------- */
-function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onListsChanged, onCreateList, onToast, reason, approx, highlight }) {
+function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, onFix, lists, onListsChanged, onCreateList, onToast, reason, relaxed, highlight }) {
   const { place: p, item, job } = entry;
   const [open, setOpen] = useState(false);
+  const [fixing, setFixing] = useState(false); // tờ trượt "Kiểm tra quán"
   const r = job.result || {};
   const where = p.resolved_address || [p.address, p.district, p.city].filter(Boolean).join(", ");
   const cat = catOf(p);
   const price = formatPrice(p);
   const sources = entry.sources || [];
-  const hasDetails = p.review || p.opening_hours || r.title || sources.length > 0;
+  const platform = sources[0]?.platform ? PLATFORM_LABEL[sources[0].platform] || sources[0].platform : null;
+  const partial = sources.some((s) => s.status === "partial");
+  const own = !!entry.origin; // quán thêm tại chỗ / từ link Maps / bạn bè chia sẻ: không có video nguồn
+  const hasDetails = p.review || p.opening_hours || r.title || sources.length > 0 || own;
   const track = (type, data) => api.track(type, job.id, { name: p.name, place_id: p.place_id, ...data });
 
   const toggle = () => {
-    if (!open) track("details_opened");
+    if (!open) {
+      track("details_opened");
+      if (reason) track("result_viewed", { from: "search" }); // mở một kết quả tìm kiếm (không ghi nội dung câu hỏi)
+    }
     setOpen((v) => !v);
   };
 
@@ -634,10 +681,16 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onL
       className={cx("card relative overflow-hidden transition", highlight && "ring-4 ring-brand-500/40")}>
       {cat && <span aria-hidden="true" className={cx("absolute inset-y-0 left-0 w-1", cat.bar)} />}
       <div className="flex gap-3 p-3 pl-4">
-        <a href={item.url} target="_blank" rel="noreferrer" title="Xem video" onClick={() => track("source_opened")}
-          className="shrink-0 self-start overflow-hidden rounded-2xl">
-          <Thumb src={r.thumbnail} seed={p.name || item.url} cat={cat} className="size-20 sm:size-24" />
-        </a>
+        {own ? (
+          <div className="shrink-0 self-start overflow-hidden rounded-2xl">
+            <Thumb seed={p.name || "quan"} cat={cat} className="size-20 sm:size-24" />
+          </div>
+        ) : (
+          <a href={item.url} target="_blank" rel="noreferrer" title="Xem video" onClick={() => track("source_opened")}
+            className="shrink-0 self-start overflow-hidden rounded-2xl">
+            <Thumb src={r.thumbnail} seed={p.name || item.url} cat={cat} className="size-20 sm:size-24" />
+          </a>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
             <h3 className="min-w-0 flex-1 font-bold leading-snug">{p.name || "Chưa rõ tên quán"}</h3>
@@ -646,15 +699,22 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onL
               <MapPin className="size-4" />
             </a>
           </div>
+          {onFix && entry.id != null && <ConfirmBadge entry={entry} onOpen={() => setFixing(true)} />}
+          {own && <OriginBadge entry={entry} />}
           {reason && (
             <p className="mt-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              {approx && <span className="mr-1 rounded bg-amber-100 px-1 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">gần giống</span>}
+              {relaxed?.length > 0 && (
+                <span className="mr-1 rounded bg-amber-100 px-1 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400">
+                  gần giống · đã nới: {relaxed.join(", ")}
+                </span>
+              )}
               {reason}
             </p>
           )}
           {where && <p className="mt-0.5 line-clamp-2 text-sm text-stone-500 dark:text-stone-400">{where}</p>}
-          {(cat || price) && (
+          {(cat || price || platform) && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {platform && <PlatformIcon platform={sources[0].platform} className="size-5" />}
               {cat && (
                 <span className={cx("rounded-full px-2 py-0.5 text-xs font-semibold", cat.chip)}>
                   <FoodIcon kind={cat.icon} className="mr-1 inline size-4 align-[-3px]" />{cat.label}
@@ -691,17 +751,36 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onL
           </button>
           {open && (
             <div className="space-y-2 border-t border-orange-100 bg-orange-50/40 p-4 text-sm dark:border-stone-800 dark:bg-stone-900/40">
-              {p.review && <p className="leading-relaxed text-stone-700 dark:text-stone-300">{p.review}</p>}
+              {p.review && (
+                <div>
+                  <p className="text-xs font-semibold text-stone-400">Nội dung trong video</p>
+                  <p className="leading-relaxed text-stone-700 dark:text-stone-300">{p.review}</p>
+                </div>
+              )}
               {p.opening_hours && <p className="text-stone-500"><span className="font-medium">Giờ mở cửa:</span> {p.opening_hours}</p>}
+              {entry.note && <p className="text-stone-600 dark:text-stone-300"><span className="font-medium">Ghi chú của bạn:</span> {entry.note}</p>}
+              {partial && (
+                <p className="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+                  Video này chỉ xử lý được một phần, có thể còn thiếu quán hoặc thông tin.
+                </p>
+              )}
               <div className="space-y-1.5 pt-1">
                 {entry.savedFrom && (
                   <p className="text-xs text-stone-500">Lưu từ danh sách của {entry.savedFrom.display_name || entry.savedFrom.username}</p>
                 )}
-                {(sources.length ? sources : [{ item_id: item.id, url: item.url, title: r.title }]).map((s) => (
+                {entry.sourceUrl && (
+                  <a href={entry.sourceUrl} target="_blank" rel="noreferrer" onClick={() => track("source_opened")}
+                    className="flex min-w-0 items-center gap-1 text-stone-500 hover:text-brand-600">
+                    <span className="truncate">Mở link Google Maps đã dùng</span>
+                    <ArrowUpRight className="size-4 shrink-0" />
+                  </a>
+                )}
+                {(own ? [] : sources.length ? sources : [{ item_id: item.id, url: item.url, title: r.title }]).map((s) => (
                   <div key={s.item_id ?? s.job_id} className="flex items-center justify-between gap-3">
                     <a href={s.url} target="_blank" rel="noreferrer" onClick={() => track("source_opened")}
                       className="flex min-w-0 items-center gap-1 text-stone-500 hover:text-brand-600">
-                      <span className="truncate">{s.title || "Xem video gốc"}</span>
+                      {s.platform && <PlatformIcon platform={s.platform} className="size-4" />}
+                      <span className="truncate">{s.title || `Xem video gốc${s.platform && PLATFORM_LABEL[s.platform] ? ` trên ${PLATFORM_LABEL[s.platform]}` : ""}`}</span>
                       <ArrowUpRight className="size-4 shrink-0" />
                     </a>
                     {s.item_id != null && (
@@ -713,6 +792,16 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onL
                     )}
                   </div>
                 ))}
+                <p className="text-xs leading-relaxed text-stone-400">
+                  {own
+                    ? "Tên, địa chỉ và ghi chú của quán này do bạn (hoặc người chia sẻ) cung cấp, không phải do AI trích xuất. Địa chỉ tự điền từ vị trí lấy từ OpenStreetMap và có thể lệch vài số nhà. MealMeal không xác minh chất lượng quán."
+                    : "Tên, địa chỉ, món và mô tả do AI trích xuất từ video, có thể chưa chính xác. Sao và nhận xét là của riêng bạn. MealMeal chỉ sắp xếp thông tin từ video bạn lưu, không xác minh chất lượng quán hay độ thật của review."}
+                </p>
+                {onFix && entry.id != null && (
+                  <button onClick={() => setFixing(true)} className="flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-brand-600">
+                    <Pencil className="size-3.5" /> {own ? "Sửa thông tin quán" : "Chọn chi nhánh khác / sửa thông tin quán"}
+                  </button>
+                )}
                 {lists && entry.id != null && (
                   <ListMembership entry={entry} lists={lists} onChanged={onListsChanged} onToast={onToast} onCreate={onCreateList} />
                 )}
@@ -727,6 +816,11 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onL
             </div>
           )}
         </>
+      )}
+      {onFix && entry.id != null && (
+        <Sheet compact open={fixing} onClose={() => setFixing(false)} title="Kiểm tra quán">
+          <PlaceFixBody entry={entry} onAction={(kind, arg) => onFix(entry, kind, arg)} onClose={() => setFixing(false)} />
+        </Sheet>
       )}
     </article>
   );
@@ -1033,6 +1127,9 @@ export default function App() {
   const [wantLogin, setWantLogin] = useState(false); // người xem link bấm "Đăng nhập" để lưu quán
   const [listsOpenId, setListsOpenId] = useState(null); // mở thẳng một danh sách khi vừa tạo
   const [flash, setFlash] = useState(null); // key thẻ vừa được chọn từ dải "Mới lưu"
+  const [addTab, setAddTab] = useState("link"); // tờ "Lưu quán mới": "link" (video / Google Maps) | "here" (tại chỗ)
+  const [incoming, setIncoming] = useState(() => readShareTarget(window.location.pathname, window.location.search)); // nội dung "Chia sẻ" từ Android
+  const placeIdsRef = useRef(new Set()); // id các quán đang hiện, để nhận ra quán mới khi video xử lý xong
   const askRef = useRef(null);
   const tilesRef = useRef(null);
   const sheetTopRef = useRef(null);
@@ -1110,7 +1207,7 @@ export default function App() {
 
   const loadLibrary = useCallback(
     () => Promise.all([api.library(200), api.places(), api.lists()])
-      .then(([xs, ps, ls]) => { setItems(xs); setRawPlaces(ps); setMyLists(ls); setLoaded(true); })
+      .then(([xs, ps, ls]) => { setItems(xs); setRawPlaces(ps); setMyLists(ls); setLoaded(true); return { items: xs, places: ps }; })
       .catch(handleErr),
     [handleErr],
   );
@@ -1139,8 +1236,19 @@ export default function App() {
         try {
           const now = new Map((await api.progress()).map((j) => [j.id, j]));
           if (stop) return;
-          if (ids.some((id) => !now.has(id))) await loadLibrary();
-          else
+          if (ids.some((id) => !now.has(id))) {
+            const before = placeIdsRef.current;
+            const lib = await loadLibrary();
+            if (stop || !lib) return;
+            // Video vừa xong: báo kết quả và làm nổi quán mới (hoặc nói rõ video nào lỗi)
+            const fresh = lib.places.filter((p) => !before.has(p.id));
+            const failedNow = lib.items.filter((it) => ids.includes(it.job?.id) && FAILED.has(it.job.status));
+            if (fresh.length) {
+              setToast(fresh.length === 1 ? `Đã lưu quán: ${fresh[0].place.name || "chưa rõ tên"}` : `Đã lưu ${fresh.length} quán mới từ video.`);
+              setFlash(`p${fresh[0].id}`);
+              setTimeout(() => document.getElementById(`place-p${fresh[0].id}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }), 120);
+            } else if (failedNow.length) setToast("Không xử lý được video. Xem lý do ở thẻ video và bấm Thử lại.");
+          } else
             setItems((xs) => xs.map((it) => {
               const j = now.get(it.job?.id);
               return j && (j.stage !== it.job.stage || j.status !== it.job.status) ? { ...it, job: { ...it.job, ...j } } : it;
@@ -1172,6 +1280,8 @@ export default function App() {
     return () => clearTimeout(t);
   }, [flash]);
 
+  useEffect(() => { placeIdsRef.current = new Set(rawPlaces.map((p) => p.id)); }, [rawPlaces]);
+
   // Quán đã lưu (một quán xuất hiện ở nhiều video chỉ là một thẻ) + video chưa ra quán
   const places = useMemo(() => toEntries(rawPlaces), [rawPlaces]);
   const pending = useMemo(() => pendingItems(items, ACTIVE), [items]);
@@ -1187,7 +1297,29 @@ export default function App() {
   }, [places]);
   const shown = filter ? places.filter((e) => catOf(e.place)?.label === filter) : places;
 
+  // Thêm một quán không có video (tại chỗ hoặc từ link Maps): lưu xong tải lại thư viện, báo và làm nổi quán mới
+  const addPlace = async (call) => {
+    setBusy(true);
+    try {
+      const entry = await call();
+      setSheet(null);
+      setConvo(null);
+      setFilter(null);
+      await loadLibrary();
+      setToast(`Đã lưu quán: ${entry.place.name}`);
+      setFlash(`p${entry.id}`);
+      setTimeout(() => document.getElementById(`place-p${entry.id}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }), 150);
+      return true;
+    } catch (e) {
+      handleErr(e);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submit = async (url) => {
+    if (readInput(url).kind === "maps") return addPlace(() => api.addPlaceFromMapsLink(url));
     setBusy(true);
     try {
       const { cached, processing } = await api.extract(url);
@@ -1204,6 +1336,21 @@ export default function App() {
       setBusy(false);
     }
   };
+
+  // Mở từ "Chia sẻ" của Android: bỏ ?title&text&url khỏi thanh địa chỉ (tải lại trang không lưu lần nữa),
+  // rồi lưu link ngay khi đã đăng nhập (chưa đăng nhập thì nhắc, nội dung được giữ lại trong lúc đăng nhập).
+  useEffect(() => {
+    if (incoming !== null) window.history.replaceState(null, "", "/");
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (incoming === null || user === undefined) return;
+    if (!user) return setNotice("Đăng nhập để lưu quán từ link bạn vừa chia sẻ.");
+    setIncoming(null);
+    setNotice("");
+    const link = readInput(incoming);
+    if (link.kind === "video") submit(link.url);
+    else setToast(link.kind === "other" ? "MealMeal chỉ lưu được link TikTok, YouTube, Facebook." : "Không thấy link video trong nội dung chia sẻ.");
+  }, [user, incoming]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ask = async (q) => {
     setConvo({ q, loading: true, results: [], relaxed: [] });
@@ -1223,7 +1370,7 @@ export default function App() {
     }
   };
 
-  const entryFor = (r) => entryForResult(places, r.job_id, r.index);
+  const entryFor = (r) => entryForResult(places, r.job_id, r.index, r.user_place_id);
 
   // Xoá một video: các quán chỉ có trong video đó cũng biến mất, nên tải lại cả hai danh sách
   const remove = async (it) => {
@@ -1233,6 +1380,22 @@ export default function App() {
       await loadLibrary();
     } catch (e) {
       handleErr(e);
+    }
+  };
+
+  // Xác nhận quán / chọn lại chi nhánh / sửa tay / bỏ lựa chọn. Server trả quán đã cập nhật: thay thẳng vào danh sách.
+  const fixPlace = async (entry, kind, arg) => {
+    try {
+      const upd = kind === "pick" ? await api.correctPlace(entry.id, { candidate_index: arg })
+        : kind === "manual" ? await api.correctPlace(entry.id, arg)
+        : kind === "confirm" ? await api.confirmPlace(entry.id)
+        : await api.clearCorrection(entry.id);
+      setRawPlaces((ps) => ps.map((p) => (p.id === entry.id ? upd : p)));
+      setToast(kind === "clear" ? "Đã quay về kết quả của AI." : kind === "confirm" ? "Đã xác nhận quán." : "Đã cập nhật quán.");
+      return true;
+    } catch (e) {
+      handleErr(e);
+      return false;
     }
   };
 
@@ -1286,6 +1449,15 @@ export default function App() {
     setSheet(null);
     setUser(null);
   };
+
+  // Từ ghim trên bản đồ: đóng bản đồ, làm nổi thẻ quán đó và cuộn tới
+  const openFromMap = useCallback((key) => {
+    setSheet(null);
+    setConvo(null);
+    setFilter(null);
+    setFlash(key);
+    setTimeout(() => document.getElementById(`place-${key}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }), 120);
+  }, []);
 
   const goTop = () => window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
   const pickRecent = (e) => {
@@ -1411,13 +1583,13 @@ export default function App() {
               onExample={ask}
               renderPlace={(r) => {
                 const e = entryFor(r);
-                return e && <div key={e.key} className="mb-3"><PlaceCard entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} lists={myLists} onListsChanged={loadLists} onCreateList={() => { setListsOpenId(null); setSheet("lists"); }} onToast={setToast} reason={r.reason} approx={r.relaxed.length > 0} /></div>;
+                return e && <div key={e.key} className="mb-3"><PlaceCard entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} onFix={fixPlace} lists={myLists} onListsChanged={loadLists} onCreateList={() => { setListsOpenId(null); setSheet("lists"); }} onToast={setToast} reason={r.reason} relaxed={r.relaxed} /></div>;
               }}
             />
           )}
 
           {pending.length > 0 && (
-            <div className="space-y-3">{pending.map((it) => <PendingCard key={it.id} item={it} onRemove={remove} />)}</div>
+            <div className="space-y-3">{pending.map((it) => <PendingCard key={it.id} item={it} onRemove={remove} onRetry={FAILED.has(it.job?.status) ? (x) => submit(x.url) : undefined} />)}</div>
           )}
 
           {!convo && places.length > 0 && cats.length > 0 && (
@@ -1457,12 +1629,16 @@ export default function App() {
 
           {!convo && shown.length > 0 && (
             <section>
-              <h2 className="mb-3 flex items-baseline gap-2 text-base font-extrabold">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-extrabold">
                 {filter || "Tất cả quán"}
                 <span className="text-sm font-semibold text-stone-400">{shown.length}</span>
+                <button onClick={() => setSheet("map")} title="Xem các quán đã lưu trên bản đồ"
+                  className="ml-auto flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-400">
+                  <MapIcon className="size-3.5" /> Bản đồ
+                </button>
               </h2>
               <div className="space-y-3">
-                {shown.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} lists={myLists} onListsChanged={loadLists} onCreateList={() => { setListsOpenId(null); setSheet("lists"); }} onToast={setToast} highlight={flash === e.key} />)}
+                {shown.map((e) => <PlaceCard key={e.key} entry={e} onRemove={remove} onUnsave={unsave} onRate={rate} onVisibility={setVisibility} onFix={fixPlace} lists={myLists} onListsChanged={loadLists} onCreateList={() => { setListsOpenId(null); setSheet("lists"); }} onToast={setToast} highlight={flash === e.key} />)}
               </div>
             </section>
           )}
@@ -1492,8 +1668,37 @@ export default function App() {
       />
 
       <Sheet compact open={sheet === "add"} onClose={() => setSheet(null)} title="Lưu quán mới">
-        <p className="-mt-2 mb-4 text-sm text-stone-500 dark:text-stone-400">Dán link video review quán từ TikTok, YouTube hoặc Facebook.</p>
-        <UrlForm onSubmit={submit} busy={busy} />
+        <div role="tablist" aria-label="Cách lưu quán" className="mb-4 grid grid-cols-2 gap-1 rounded-full bg-stone-100 p-1 text-sm font-bold dark:bg-stone-800">
+          {[["link", "Dán link"], ["here", "Tại chỗ"]].map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={addTab === k} onClick={() => setAddTab(k)}
+              className={cx("rounded-full py-2 transition", addTab === k ? "bg-white text-brand-600 shadow dark:bg-stone-950" : "text-stone-500")}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {addTab === "link" ? (
+          <>
+            <p className="-mt-1 mb-4 text-sm text-stone-500 dark:text-stone-400">
+              Dán link video review quán từ TikTok, YouTube, Facebook, hoặc link một quán trên Google Maps.
+            </p>
+            <UrlForm onSubmit={submit} busy={busy} />
+          </>
+        ) : (
+          <>
+            <p className="-mt-1 mb-4 text-sm text-stone-500 dark:text-stone-400">
+              Thấy quán ngon ngoài đời, không có link? Lưu vị trí ngay, bổ sung tên và ghi chú sau.
+            </p>
+            <AddLocal busy={busy} onSubmit={(data) => addPlace(() => api.addManualPlace(data))} />
+          </>
+        )}
+      </Sheet>
+
+      <Sheet flush open={sheet === "map"} onClose={() => setSheet(null)} title="Bản đồ quán đã lưu">
+        {sheet === "map" && (
+          <Suspense fallback={<div className="grid flex-1 place-items-center"><Loader2 className="size-6 animate-spin text-brand-500" /></div>}>
+            <MapView entries={places} onReload={loadLibrary} onToast={setToast} onOpenEntry={openFromMap} />
+          </Suspense>
+        )}
       </Sheet>
 
       <Sheet open={sheet === "account"} onClose={() => setSheet(null)} title="Tài khoản">

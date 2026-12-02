@@ -8,6 +8,17 @@ Evidence = Literal["caption", "speech", "onscreen"]
 JobStatus = Literal["queued", "running", "done", "partial", "download_failed", "error"]
 
 
+class PlaceCandidate(BaseModel):
+    """Một ứng viên chi nhánh do resolver tìm được (người dùng chọn lại khi không chắc). Không do LLM trả về."""
+    place_id: str | None = None
+    name: str = ""
+    address: str | None = None
+    lat: float | None = None
+    lon: float | None = None
+    maps_url: str | None = None
+    score: float = 0.0
+
+
 class Place(BaseModel):
     name: str | None = None
     address: str | None = None
@@ -33,6 +44,7 @@ class Place(BaseModel):
     lon: float | None = None
     maps_url: str | None = None
     match: float | None = None
+    candidates: list[PlaceCandidate] = Field(default_factory=list)   # tối đa 3, tốt nhất trước (xem resolver.resolve)
 
 
 class LLMExtraction(BaseModel):
@@ -64,5 +76,6 @@ class Job(BaseModel):
     stage: str | None = None   # metadata | tier1 | download | asr | tier2 | tier3
     result: Extraction | None = None
     error: str | None = None
+    error_message: str | None = None   # câu thông báo dễ hiểu cho người dùng (xem messages.friendly_error)
     created_at: datetime
     updated_at: datetime

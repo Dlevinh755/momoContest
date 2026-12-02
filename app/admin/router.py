@@ -8,9 +8,10 @@ from ..chat import service as chat
 from ..core import appsettings, budget
 from ..core.config import get_settings
 from ..core.events import log_event
-from ..extraction import jobs
+from ..extraction import jobs, stats
 from ..places import library
 from ..social import service as social
+from . import alerts  # noqa: F401  (đăng ký budget.spend_hook)
 
 router = APIRouter(prefix="/admin")
 
@@ -18,8 +19,14 @@ router = APIRouter(prefix="/admin")
 @router.get("/overview")
 def overview(days: int = 7, _: users.User = Depends(admin_user)) -> dict:
     s = get_settings()
+    days = min(max(days, 1), 31)
+    spend = budget.spend_summary(days, platform_of=stats.platform_of)
+    spend["jobs"] = stats.status_counts(budget.window_start(days))
+    alerts.check()  # admin mở trang mà chưa có mail hôm nay (vd. vừa thêm email) thì gửi luôn
     return {
-        "spend": budget.spend_summary(min(max(days, 1), 31)),
+        "spend": spend,
+        "warn": spend["warn"],
+        "over_budget": spend["over"],
         "signup_open": appsettings.signup_enabled(),
         "signup_mode": appsettings.signup_mode(),
         "open_reports": len(social.list_reports(resolved=False)),

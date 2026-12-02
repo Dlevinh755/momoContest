@@ -21,6 +21,8 @@ from pydantic import ValidationError
 
 from ..core import openrouter, urls
 from ..core.config import get_settings
+from ..core.events import log_event
+from ..places import library
 from ..places import resolver as places
 from ..places import shared
 from . import fetch, jobs, prompts
@@ -228,6 +230,7 @@ def run(job_id: str, url: str) -> None:
         out = run_tiers(url, job_id=job_id)
     except Exception as e:  # noqa: BLE001 — job nền phải luôn ghi lại lỗi
         jobs.update_job(job_id, "error", error=f"{type(e).__name__}: {e}"[:1000])
+        _log_finished(job_id, url, "error", None, round(time.monotonic() - t0, 1))
         return
     ex = out.extraction
     ex.duration_s = round(time.monotonic() - t0, 1)
@@ -240,3 +243,19 @@ def run(job_id: str, url: str) -> None:
         shared.sync_job(job_id)
     except Exception:  # noqa: BLE001
         log.exception("Không đồng bộ được quán đã lưu của job %s", job_id)
+    _log_finished(job_id, url, out.status, ex, ex.duration_s)
+
+
+def _log_finished(job_id: str, url: str, status: str, ex: Extraction | None, duration_s: float | None) -> None:
+    """Event `extraction_finished` cho mọi người đang giữ video này (đo phễu: gửi link → trích xuất xong).
+    Chỉ ghi khi job thật sự chạy; video có sẵn kết quả đã có `video_submitted` với cached=true."""
+    data = {"status": status, "platform": (ex.platform if ex else None) or urls.platform_of(url),
+            "latency_s": duration_s}
+    if ex:
+        data.update(stopped_at_tier=ex.stopped_at_tier, needs_review=ex.needs_review, places=len(ex.places),
+                    reused=bool(ex.reused_from))
+    try:
+        for uid in library.job_owner_ids(job_id):
+            log_event(uid, "extraction_finished", job_id, data)
+    except Exception:  # noqa: BLE001 — đo lường không được làm hỏng job
+        log.exception("Không ghi được event extraction_finished của job %s", job_id)

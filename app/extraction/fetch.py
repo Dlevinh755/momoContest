@@ -34,6 +34,50 @@ def _platform(url: str, extractor: str | None) -> str:
     return "other"
 
 
+_curl_dns_lock = threading.Lock()
+_curl_dns_checked = False
+
+
+def configure_curl_dns(servers: str) -> bool:
+    """Ép mọi kết nối của curl_cffi (yt-dlp dùng nó cho TikTok và các link cần giả trình duyệt) dùng DNS này thay vì
+    danh sách DNS của hệ thống. Chỉ làm khi `servers` không rỗng và libcurl có c-ares. Trả True nếu đã áp dụng."""
+    servers = ",".join(p.strip() for p in (servers or "").split(",") if p.strip())
+    if not servers:
+        return False
+    try:
+        from curl_cffi import curl as _curl
+        from curl_cffi.const import CurlOpt
+    except ImportError:
+        return False
+    cls = _curl.Curl
+    base = getattr(cls.__init__, "_dns_base", cls.__init__)   # gọi lại không bọc chồng nhiều lớp
+
+    def init(self, *a, **kw):
+        base(self, *a, **kw)
+        try:
+            self.setopt(CurlOpt.DNS_SERVERS, servers)
+        except Exception as e:  # noqa: BLE001 — libcurl không hỗ trợ: giữ DNS hệ thống
+            log.warning("Không đặt được DNS cho curl_cffi (%s): %s", servers, e)
+
+    init._dns_base = base
+    cls.__init__ = init
+    return True
+
+
+def _apply_curl_dns() -> None:
+    """Đọc CURL_DNS_SERVERS một lần (lười, để test và .env không bị đọc sớm khi import)."""
+    global _curl_dns_checked
+    if _curl_dns_checked:
+        return
+    with _curl_dns_lock:
+        if _curl_dns_checked:
+            return
+        _curl_dns_checked = True
+        servers = get_settings().curl_dns_servers
+        if configure_curl_dns(servers):
+            log.info("curl_cffi dùng DNS %s (CURL_DNS_SERVERS)", servers.strip())
+
+
 def _with_retry(fn, attempts: int = 3, delay: float = 2.0, cancel: threading.Event | None = None):
     """TikTok/Facebook hay trả lỗi tạm thời; thử lại vài lần trước khi bỏ cuộc."""
     for i in range(attempts):
@@ -52,6 +96,7 @@ def _with_retry(fn, attempts: int = 3, delay: float = 2.0, cancel: threading.Eve
 
 def fetch_metadata(url: str) -> dict:
     """Metadata của video. Khoá `_info` là kết quả thô của yt-dlp, để bước tải khỏi phải hỏi nền tảng lần hai."""
+    _apply_curl_dns()
     opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True}
 
     def go():
@@ -81,6 +126,7 @@ def _files(workdir: Path, name: str) -> list[Path]:
 
 def _download(url: str, workdir: Path, name: str, fmt: str, info: dict | None,
               cancel: threading.Event | None) -> Path:
+    _apply_curl_dns()
     workdir.mkdir(parents=True, exist_ok=True)
 
     def hook(_):
@@ -173,24 +219,50 @@ def count_frames(video: Path) -> int:
         return 0
 
 
-def shrink_video(video: Path, duration: float | None) -> Path:
-    """Chỉ giữ khung hình khi cảnh thay đổi (+ khung đầu), hạ độ phân giải, bỏ tiếng.
+def probe_duration(video: Path) -> float | None:
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
+                         capture_output=True, text=True)
+    try:
+        return float(out.stdout.strip())
+    except ValueError:
+        return None
 
-    Video review thường cắt cảnh liên tục nên lấy theo cảnh ít khung hơn nhiều so với 1 khung/giây.
-    Ít khung quá (video quay liền một cảnh) hoặc nhiều quá thì dùng bản lấy mẫu đều theo thời gian.
-    Hai bản được ghi trong MỘT lần giải mã (giải mã là phần tốn thời gian nhất).
+
+TAIL_GAP = 0.75   # trong những giây cuối video, cứ ~0.75 giây lấy một khung
+
+
+def _select(gap: float, tail_from: float, scene: float | None = None) -> str:
+    """Biểu thức `select` của ffmpeg: khung đầu + (đổi cảnh) + ít nhất một khung mỗi `gap` giây + khung dày ở đuôi."""
+    parts = ["eq(n\\,0)"]
+    if scene is not None:
+        parts.append(f"gt(scene\\,{scene})")
+    parts.append(f"gte(t-prev_selected_t\\,{gap:.3f})")
+    parts.append(f"gte(t\\,{tail_from:.3f})*gte(t-prev_selected_t\\,{TAIL_GAP})")
+    return "+".join(parts)
+
+
+def shrink_video(video: Path, duration: float | None) -> Path:
+    """Chọn các khung hình đáng xem, hạ độ phân giải, bỏ tiếng.
+
+    Chỉ lấy khung lúc đổi cảnh là KHÔNG đủ: chữ nổi (tên quán, địa chỉ, giờ mở cửa) thường hiện giữa một cảnh hoặc ở
+    mấy giây cuối, nơi không có đổi cảnh nào để bắt. Vì vậy mỗi bản đều có: khung đầu, ít nhất một khung mỗi vài giây,
+    và các khung dày ở đuôi video. Bản `scene.mp4` thêm cả khung đổi cảnh (video review cắt cảnh liên tục nên vẫn gọn).
+    Quá ít / quá nhiều khung thì dùng bản `even.mp4` (chỉ đều + đuôi). Hai bản được ghi trong MỘT lần giải mã.
     """
     s = get_settings()
     scene, even = video.with_name("scene.mp4"), video.with_name("even.mp4")
-    dur = duration or 60
+    dur = duration or probe_duration(video) or 60
     target = min(max(int(dur / 2), s.min_frames), s.max_frames)
+    tail_from = max(dur - s.tail_seconds, 0)
+    scene_gap = max(s.frame_gap_s, dur / s.max_frames)   # riêng khung theo thời gian không vượt max_frames
+    scale = f"scale=-2:{s.video_height}"
     graph = (f"[0:v:0]split[a][b];"
-             f"[a]select='eq(n\\,0)+gt(scene\\,{s.scene_threshold})',scale=-2:{s.video_height}[s];"
-             f"[b]fps={target / dur:.4f},scale=-2:{s.video_height}[e]")
+             f"[a]select='{_select(scene_gap, tail_from, s.scene_threshold)}',{scale}[s];"
+             f"[b]select='{_select(dur / target, tail_from)}',{scale}[e]")
     enc = ["-an", "-fps_mode", "vfr", "-c:v", "libx264", "-preset", "veryfast", "-crf", "32"]
     _ffmpeg("-i", str(video), "-filter_complex", graph,
             "-map", "[s]", *enc, "-frames:v", str(s.max_frames + 1), str(scene),
-            "-map", "[e]", *enc, str(even))
+            "-map", "[e]", *enc, "-frames:v", str(s.max_frames + 8), str(even))
     if s.min_frames <= count_frames(scene) <= s.max_frames and scene.stat().st_size <= s.max_video_mb * 1024 * 1024:
         return scene
     return even

@@ -47,6 +47,14 @@ def _headers() -> dict:
     return {"Authorization": f"Bearer {key}", "X-Title": "MealMeal"}
 
 
+def _log_failed(job_id: str | None, kind: str, model: str, tier: int, t0: float) -> None:
+    """Ghi cuộc gọi lỗi (cost 0) để tính tỷ lệ lỗi; không bao giờ che lỗi gốc."""
+    try:
+        budget.log_call(job_id, kind, model, tier, 0.0, int((time.monotonic() - t0) * 1000), ok=False)
+    except Exception:
+        pass
+
+
 def _cost(data: dict) -> float:
     usage = data.get("usage") or {}
     try:
@@ -71,13 +79,17 @@ def chat(system: str, user_text: str, *, video_path: Path | None = None, model: 
     }
     if s.llm_reasoning_effort:
         body["reasoning"] = {"effort": s.llm_reasoning_effort}
+    kind = "video" if video_path else "text"
     t0 = time.monotonic()
-    data = _post("/chat/completions", body)
-    if "error" in data:
-        raise RuntimeError(f"OpenRouter error: {data['error']}")
+    try:
+        data = _post("/chat/completions", body)
+        if "error" in data:
+            raise RuntimeError(f"OpenRouter error: {data['error']}")
+    except Exception:
+        _log_failed(job_id, kind, model, tier, t0)
+        raise
     res = CallResult(text=data["choices"][0]["message"]["content"] or "", cost_usd=_cost(data))
-    budget.log_call(job_id, "video" if video_path else "text", model, tier, res.cost_usd,
-                int((time.monotonic() - t0) * 1000))
+    budget.log_call(job_id, kind, model, tier, res.cost_usd, int((time.monotonic() - t0) * 1000))
     return res
 
 
@@ -92,7 +104,11 @@ def transcribe(audio_path: Path, *, model: str | None = None, job_id: str | None
         "language": "vi",
     }
     t0 = time.monotonic()
-    data = _post("/audio/transcriptions", body)
+    try:
+        data = _post("/audio/transcriptions", body)
+    except Exception:
+        _log_failed(job_id, "asr", model, tier, t0)
+        raise
     res = CallResult(text=(data.get("text") or "").strip(), cost_usd=_cost(data))
     budget.log_call(job_id, "asr", model, tier, res.cost_usd, int((time.monotonic() - t0) * 1000))
     return res
@@ -103,7 +119,11 @@ def embed(texts: list[str], *, model: str | None = None, job_id: str | None = No
     s = get_settings()
     model = model or s.embed_model
     t0 = time.monotonic()
-    data = _post("/embeddings", {"model": model, "input": texts})
+    try:
+        data = _post("/embeddings", {"model": model, "input": texts})
+    except Exception:
+        _log_failed(job_id, "embed", model, 0, t0)
+        raise
     vecs = [d["embedding"] for d in sorted(data["data"], key=lambda d: d["index"])]
     cost = _cost(data)
     budget.log_call(job_id, "embed", model, 0, cost, int((time.monotonic() - t0) * 1000))

@@ -9,7 +9,7 @@ export const onChatEvent = (fn) => {
 };
 const emit = (ev) => listeners.forEach((fn) => fn(ev));
 
-const TYPES = ["message", "message_deleted", "conversation_updated", "poll_updated", "ready", "resync"];
+const TYPES = ["message", "message_deleted", "conversation_updated", "poll_updated", "places_updated", "ready", "resync"];
 
 export function startChatStream() {
   if (typeof EventSource === "undefined") return () => {};

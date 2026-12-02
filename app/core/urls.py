@@ -37,13 +37,40 @@ def canonicalize(url: str) -> str:
     return urlunsplit(("https", host, path, urlencode(kept), ""))
 
 
-_VIDEO_HOSTS = r"tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|fb\.com"
+# (kèm link Google Maps rút gọn: câu hỏi chứa link Maps cũng không được gửi cho AI tìm kiếm)
+_VIDEO_HOSTS = r"tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|fb\.com|maps\.app\.goo\.gl"
 _LINK = re.compile(rf"https?://\S+|(?<![\w.-])(?:[\w-]+\.)*(?:{_VIDEO_HOSTS})/\S+", re.I)
+
+# Nền tảng được hỗ trợ: giữ khớp với HOSTS trong frontend/src/link.js
+_PLATFORM_HOSTS = {
+    "tiktok": ("tiktok.com",),
+    "youtube": ("youtube.com", "youtu.be"),
+    "facebook": ("facebook.com", "fb.watch", "fb.com"),
+}
 
 
 def has_link(text: str) -> bool:
     """Câu gửi vào ô hỏi có chứa link không (cùng quy tắc với frontend/src/link.js)."""
     return bool(_LINK.search(text))
+
+
+def platform_of(url: str) -> str | None:
+    """'tiktok' | 'youtube' | 'facebook' nếu là link video của nền tảng được hỗ trợ, ngược lại None.
+    Trang chủ (không có đường dẫn) không phải video."""
+    u = url.strip()
+    if not re.match(r"^https?://", u, re.I):
+        u = "https://" + u
+    try:
+        parts = urlsplit(u)
+    except ValueError:
+        return None
+    host = (parts.hostname or "").lower()
+    if (parts.path or "/") == "/" and not parts.query:
+        return None
+    for name, hosts in _PLATFORM_HOSTS.items():
+        if any(host == h or host.endswith("." + h) for h in hosts):
+            return name
+    return None
 
 
 def url_hash(url: str) -> str:

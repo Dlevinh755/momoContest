@@ -152,6 +152,13 @@ def chat_places(conv_id: int, user: users.User = Depends(logged_in)) -> list[dic
     return _call(service.group_places, user.id, conv_id)
 
 
+@router.delete("/me/chats/{conv_id}/places/{ref}")
+def remove_chat_place(conv_id: int, ref: int, user: users.User = Depends(logged_in)) -> dict:
+    """Gỡ một quán khỏi danh sách quán của nhóm (mọi thành viên; tin nhắn thẻ quán vẫn còn)."""
+    ratelimit.check(f"chat-place-remove:{user.id}", 30, window=60)
+    return _call(service.remove_place, user.id, conv_id, ref)
+
+
 class PollBody(BaseModel):
     question: str = Field(min_length=1, max_length=service.MAX_QUESTION)
     refs: list[int] = Field(min_length=2, max_length=10)          # id tin chứa thẻ quán (GET .../places)

@@ -18,11 +18,12 @@ from unidecode import unidecode
 
 from ..core import db
 from ..core.config import get_settings
-from ..extraction.schema import Place
+from ..extraction.schema import Place, PlaceCandidate
 
 log = logging.getLogger("uvicorn.error")
 
 NAME_W, ADDR_W = 0.6, 0.4
+MAX_CANDIDATES = 3
 
 
 def norm(s: str | None) -> str:
@@ -117,6 +118,58 @@ class NominatimResolver:
         ]
 
 
+# ---------- OSM cho quán thêm thủ công (luôn dùng Nominatim, bất kể RESOLVER) ----------
+# Chỉ tra khi người dùng bấm xác nhận (không gợi ý khi đang gõ): chính sách Nominatim công cộng cho phép tối đa
+# 1 request/giây, không dùng cho tự hoàn thành. Lỗi mạng chỉ làm mất phần địa chỉ/toạ độ tự điền, không làm hỏng việc lưu.
+_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse"
+_ADDR_TAIL = re.compile(r",\s*(?:\d{5,6}|Việt Nam|Vietnam)\s*(?=,|$)", re.I)
+
+
+def _tidy_address(display_name: str | None) -> str | None:
+    """Bỏ mã bưu chính và ', Việt Nam' ở cuối địa chỉ OSM cho gọn."""
+    if not display_name:
+        return None
+    s = display_name
+    for _ in range(3):
+        s = _ADDR_TAIL.sub("", s)
+    return s.strip(", ") or None
+
+
+def reverse_geocode(lat: float, lon: float) -> str | None:
+    """Toạ độ → địa chỉ (OSM). None nếu không tra được hoặc lỗi mạng."""
+    key = f"osm-reverse|{round(lat, 5)},{round(lon, 5)}"
+    hit = geo_cache_get(key)
+    if hit is not None:
+        return json.loads(hit) or None
+    try:
+        with NominatimResolver._lock:
+            wait = 1.05 - (time.monotonic() - NominatimResolver._last)
+            if wait > 0:
+                time.sleep(wait)
+            r = httpx.get(_REVERSE_URL, params={"lat": lat, "lon": lon, "format": "jsonv2", "zoom": 18,
+                                                "accept-language": "vi"},
+                          headers={"User-Agent": "mealmeal-food-extractor/0.1"}, timeout=15)
+            NominatimResolver._last = time.monotonic()
+        r.raise_for_status()
+        addr = _tidy_address(r.json().get("display_name"))
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("Tra địa chỉ từ toạ độ lỗi (%s, %s): %s", lat, lon, e)
+        return None
+    geo_cache_put(key, json.dumps(addr or ""))
+    return addr
+
+
+def geocode_address(address: str) -> tuple[float, float] | None:
+    """Địa chỉ gõ tay → toạ độ (OSM). None nếu không tra được hoặc lỗi mạng."""
+    q = f"{address.strip()}, Việt Nam"
+    try:
+        cands = _search_cached(NominatimResolver(), q)
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("Tra toạ độ từ địa chỉ '%s' lỗi: %s", address, e)
+        return None
+    return (cands[0]["lat"], cands[0]["lon"]) if cands else None
+
+
 def get_resolver(name: str) -> Resolver | None:
     """None = tắt chuẩn hoá (RESOLVER=none)."""
     if name in ("", "none", "off"):
@@ -153,16 +206,18 @@ def resolve(place: Place, resolver: Resolver) -> Place:
         # Lỗi tra cứu không được làm hỏng job: để quán ở trạng thái chưa chuẩn hoá
         log.warning("Resolver %s lỗi với '%s': %s", resolver.name, place.name, e)
         return place
-    best, best_score = None, 0.0
-    for c in cands:
-        sc = match_score(place, c["name"], c["address"])
-        if sc > best_score:
-            best, best_score = c, sc
-    if best is None:
+    scored = sorted(((match_score(place, c["name"], c["address"]), c) for c in cands), key=lambda t: -t[0])
+    scored = [(sc, c) for sc, c in scored if sc > 0]
+    if not scored:
         return place
+    best_score, best = scored[0]
+    # Giữ top-3 để người dùng chọn lại chi nhánh khi không chắc (dữ liệu đã có sẵn trong cache, không tốn thêm tiền)
+    top = [PlaceCandidate(place_id=c["place_id"], name=c["name"], address=c["address"], lat=c["lat"], lon=c["lon"],
+                          maps_url=c.get("maps_url"), score=sc) for sc, c in scored[:MAX_CANDIDATES]]
     return place.model_copy(update={
         "place_id": best["place_id"], "resolved_name": best["name"], "resolved_address": best["address"],
         "lat": best["lat"], "lon": best["lon"], "maps_url": best.get("maps_url"), "match": best_score,
+        "candidates": top,
     })
 
 

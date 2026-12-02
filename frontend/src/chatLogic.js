@@ -108,3 +108,17 @@ export const canClosePoll = (poll, conv, meId) => poll.status === "open" && (pol
 
 // Sự kiện poll_updated không kèm phiếu của riêng mình: suy ra từ danh sách phiếu công khai
 export const withMyVote = (poll, meId) => ({ ...poll, my_vote: poll.votes.find((v) => v.user.id === meId)?.option_index ?? null });
+
+// Danh sách quán của nhóm: nhãn "người gửi · 12/03 18:30" (giờ địa phương)
+export function sentLabel(place, now = new Date()) {
+  const d = new Date(place.sent_at);
+  const by = place.sent_by ? `${place.sent_by} gửi` : "";
+  if (Number.isNaN(+d)) return by;
+  const hm = d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+  const sameDay = d.toDateString() === now.toDateString();
+  const when = sameDay ? `hôm nay ${hm}` : `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${hm}`;
+  return [by, when].filter(Boolean).join(" · ");
+}
+
+// Gỡ quán khỏi danh sách (cập nhật lạc quan): bỏ quán có ref đó
+export const withoutPlace = (places, ref) => places.filter((p) => p.ref !== ref);

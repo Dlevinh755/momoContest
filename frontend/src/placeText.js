@@ -17,6 +17,9 @@ export function placeAddress(p) {
 
 export function mapsUrl(p) {
   if (p.maps_url) return p.maps_url;
+  // Quán thêm tại chỗ (không có place_id) mà có toạ độ: mở đúng điểm đã lưu, chính xác hơn tìm theo tên
+  if (!p.place_id && Number.isFinite(p.lat) && Number.isFinite(p.lon))
+    return `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
   const q = [p.resolved_name || p.name, p.resolved_address || p.address, p.district, p.city].filter(Boolean).join(", ");
   const id = p.place_id?.startsWith("google:") ? `&query_place_id=${p.place_id.slice(7)}` : "";
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}${id}`;

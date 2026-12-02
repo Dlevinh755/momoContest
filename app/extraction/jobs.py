@@ -3,6 +3,7 @@ import json
 import uuid
 
 from ..core import db, urls
+from .messages import friendly_error
 from .schema import Extraction, Job
 
 
@@ -62,6 +63,7 @@ def get_job(job_id: str) -> Job | None:
         return None
     d = dict(row)
     d["result"] = Extraction.model_validate_json(d["result"]) if d["result"] else None
+    d["error_message"] = friendly_error(d["status"], d["error"], bool(d["result"] and d["result"].needs_review))
     return Job.model_validate(d)
 
 

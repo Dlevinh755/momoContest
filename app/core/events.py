@@ -1,7 +1,9 @@
 """Nhật ký hành vi người dùng (user_events) và các bộ đếm hạn mức đọc từ đó.
 
 Thêm loại event mới vào CLIENT_EVENTS (nếu client được gửi) thay vì thêm bảng mới.
-Hình dạng event `video_submitted` ({"cached": bool}) là hợp đồng với `new_videos_today`.
+Hình dạng event `video_submitted` ({"cached": bool, "platform": ...}) là hợp đồng với `new_videos_today`.
+Event đo phễu Capture → Retrieval: `video_submitted` → `extraction_finished` (pipeline, mỗi người giữ video) →
+`details_opened` / `result_viewed` (client; result_viewed = mở một kết quả tìm kiếm) → `maps_opened` / `source_opened`.
 """
 import json
 

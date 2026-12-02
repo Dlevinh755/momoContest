@@ -57,6 +57,82 @@ function Spend({ spend }) {
   );
 }
 
+const PLATFORM = { tiktok: "TikTok", youtube: "YouTube", facebook: "Facebook", khac: "Khác", khong_gan_video: "Tìm kiếm / không gắn video" };
+const pct = (v) => (v == null ? "—" : `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`);
+const ms = (v) => (v == null ? "—" : v >= 1000 ? `${(v / 1000).toFixed(1)}s` : `${v}ms`);
+
+function Th({ children, right }) {
+  return <th className={`font-semibold ${right ? "text-right" : ""}`}>{children}</th>;
+}
+
+function Quality({ spend }) {
+  const j = spend.jobs;
+  return (
+    <Card title={`Chất lượng & chi phí chi tiết (${spend.days} ngày)`}>
+      <p className="text-xs text-stone-500">Video xử lý xong: <b className="tabular-nums">{j.total}</b>
+        {j.total > 0 && (
+          <> · thành công {pct(j.done_rate)} · <span>done {j.done}</span> · <span>partial {j.partial}</span> · <span>tải lỗi {j.failed}</span> · <span>lỗi {j.error}</span></>
+        )}
+      </p>
+      <p className="mt-1 text-xs text-stone-500">Cuộc gọi AI: <b className="tabular-nums">{spend.calls}</b> · lỗi {spend.errors} ({pct(spend.error_rate)})</p>
+
+      {spend.by_platform?.length > 0 && (
+        <table className="mt-3 w-full text-sm">
+          <thead className="text-left text-xs text-stone-400"><tr><Th>Nền tảng</Th><Th right>Video</Th><Th right>Chi phí</Th><Th right>/video</Th></tr></thead>
+          <tbody>
+            {spend.by_platform.map((p) => (
+              <tr key={p.platform} className="border-t border-orange-50 dark:border-stone-800">
+                <td className="py-1">{PLATFORM[p.platform] || p.platform}</td>
+                <td className="py-1 text-right tabular-nums">{p.jobs || "—"}</td>
+                <td className="py-1 text-right font-semibold tabular-nums">{usd(p.cost)}</td>
+                <td className="py-1 text-right tabular-nums text-stone-500">{p.jobs ? usd(p.cost / p.jobs) : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {spend.by_tier.length > 0 && (
+        <p className="mt-2 flex flex-wrap gap-x-3 text-xs text-stone-500">
+          {spend.by_tier.map((t) => (
+            <span key={t.tier}>{t.tier ? `Tầng ${t.tier}` : "Khác"}: <b className="tabular-nums">{usd(t.cost)}</b> ({t.calls})</span>
+          ))}
+        </p>
+      )}
+
+      {spend.by_kind.length > 0 && (
+        <table className="mt-3 w-full text-sm">
+          <thead className="text-left text-xs text-stone-400"><tr><Th>Loại</Th><Th right>Lỗi</Th><Th right>TB</Th><Th right>p95</Th></tr></thead>
+          <tbody>
+            {spend.by_kind.map((k) => (
+              <tr key={k.kind} className="border-t border-orange-50 dark:border-stone-800">
+                <td className="py-1">{k.kind}</td>
+                <td className="py-1 text-right tabular-nums">{pct(k.error_rate)}</td>
+                <td className="py-1 text-right tabular-nums">{ms(k.avg_ms)}</td>
+                <td className="py-1 text-right tabular-nums">{ms(k.p95_ms)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
+  );
+}
+
+function BudgetBanner({ spend }) {
+  if (!spend.warn && !spend.over) return null;
+  const p = spend.daily_cap > 0 ? Math.round((spend.today / spend.daily_cap) * 100) : 0;
+  return (
+    <div role="alert" className={`rounded-2xl border p-3 text-sm font-semibold ${spend.over
+      ? "border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-200"
+      : "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"}`}>
+      {spend.over
+        ? `Đã chạm trần chi phí hôm nay (${usd(spend.today)} / ${usd(spend.daily_cap)}): video mới và tìm kiếm đang bị chặn.`
+        : `Chi phí hôm nay đã ${p}% trần (${usd(spend.today)} / ${usd(spend.daily_cap)}), vượt ngưỡng cảnh báo ${Math.round(spend.warn_ratio * 100)}%.`}
+    </div>
+  );
+}
+
 function CreateUser({ onCreated, onError }) {
   const [f, setF] = useState({ username: "", password: "", email: "", is_admin: false });
   const [busy, setBusy] = useState(false);
@@ -180,7 +256,9 @@ export default function AdminPanel({ meId, onToast }) {
 
   return (
     <div className="space-y-4 pb-4">
+      <BudgetBanner spend={ov.spend} />
       <Spend spend={ov.spend} />
+      <Quality spend={ov.spend} />
 
       <Card title="Đăng ký tài khoản mới">
         <div role="radiogroup" aria-label="Chế độ đăng ký" className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-800">

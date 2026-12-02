@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   applyMessage, canDelete, canReport, joinUrl, markConversationRead, markDeleted, mergeMessages, notMembers,
-  canClosePoll, draftUsed, withMyVote, hasMention, parseGroupPath, pollShares, pollStatus, previewText, sendablePlaces, sortConversations, totalUnread,
+  canClosePoll, draftUsed, withMyVote, hasMention, parseGroupPath, pollShares, pollStatus, previewText, sendablePlaces, sortConversations, totalUnread, sentLabel, withoutPlace,
 } from "../src/chatLogic.js";
 
 const msg = (id, sender, extra = {}) => ({ id, kind: "text", text: `t${id}`, sender: sender ? { id: sender } : null, ...extra });
@@ -136,4 +136,14 @@ test("withMyVote suy ra phiếu của mình từ danh sách công khai", () => {
   assert.equal(withMyVote(poll, 7).my_vote, 2);
   assert.equal(withMyVote(poll, 1).my_vote, null);
   assert.equal(poll.my_vote, null); // không sửa object gốc
+});
+
+test("sentLabel ghép người gửi và giờ gửi; withoutPlace bỏ đúng quán", () => {
+  const now = new Date(2026, 2, 12, 20, 0);
+  const today = new Date(2026, 2, 12, 18, 30).toISOString();
+  const old = new Date(2026, 2, 3, 9, 5).toISOString();
+  assert.match(sentLabel({ sent_by: "Anh", sent_at: today }, now), /^Anh gửi · hôm nay /);
+  assert.match(sentLabel({ sent_by: "Anh", sent_at: old }, now), /^Anh gửi · 03\/03 /);
+  assert.equal(sentLabel({ sent_by: null, sent_at: "hỏng" }, now), "");
+  assert.deepEqual(withoutPlace([{ ref: 1 }, { ref: 2 }], 1), [{ ref: 2 }]);
 });

@@ -6,7 +6,24 @@ const HOSTS = [
   ["YouTube", ["youtube.com", "youtu.be"]],
   ["Facebook", ["facebook.com", "fb.watch", "fb.com"]],
 ];
-const KNOWN = HOSTS.flatMap(([, hs]) => hs).map((h) => h.replace(".", "\\.")).join("|");
+// Link Google Maps rút gọn cũng được nhận ra khi không có http:// (giữ khớp với urls._VIDEO_HOSTS)
+const KNOWN = [...HOSTS.flatMap(([, hs]) => hs), "maps.app.goo.gl"].map((h) => h.replaceAll(".", "\\.")).join("|");
+
+// Link Google Maps của MỘT quán (đầy đủ hoặc rút gọn). Giữ khớp với maps_link.is_maps_link ở server.
+function isMapsUrl(url) {
+  let u;
+  try {
+    u = new URL(/^https?:/i.test(url) ? url : `https://${url}`);
+  } catch {
+    return false;
+  }
+  const h = u.hostname.toLowerCase();
+  const p = (u.pathname || "/").toLowerCase();
+  if (h === "maps.app.goo.gl") return p !== "/";
+  if (h === "goo.gl") return p.startsWith("/maps");
+  if (h === "maps.google.com") return true;
+  return ["google.com", "www.google.com", "google.com.vn", "www.google.com.vn"].includes(h) && p.startsWith("/maps");
+}
 
 // Có http(s):// thì mọi trang đều là link; không có thì chỉ nhận tên miền quen (tránh hiểu nhầm "tp.hcm/hà nội").
 // (?<![\w.-]) để "nottiktok.com/x" không bị coi là tiktok.com.
@@ -24,11 +41,24 @@ function platformOf(url) {
   return hit ? hit[0] : null;
 }
 
-/** → { kind: "ask" } | { kind: "video", url, platform, count } | { kind: "other", url } */
+/** Nội dung "Chia sẻ" của Android (manifest share_target) → một chuỗi để đưa vào readInput.
+ *  null nếu không phải trang /share-target; "" nếu có mở nhưng không mang nội dung gì. */
+export function readShareTarget(pathname, search) {
+  if (pathname !== "/share-target") return null;
+  const p = new URLSearchParams(search);
+  return ["title", "text", "url"].map((k) => p.get(k) || "").filter(Boolean).join(" ").trim();
+}
+
+/** → { kind: "ask" } | { kind: "video", url, platform, count } | { kind: "maps", url, platform, count }
+ *    | { kind: "other", url }. Có cả video lẫn link Maps thì ưu tiên video. */
 export function readInput(text) {
   const links = (text.match(LINK) || []).map((s) => s.replace(/[),.!?;:\]]+$/, ""));
   if (!links.length) return { kind: "ask" };
   const videos = [...new Set(links.filter(platformOf))];
-  if (!videos.length) return { kind: "other", url: links[0] };
+  if (!videos.length) {
+    const maps = [...new Set(links.filter(isMapsUrl))];
+    if (maps.length) return { kind: "maps", url: maps[0], platform: "Google Maps", count: maps.length };
+    return { kind: "other", url: links[0] };
+  }
   return { kind: "video", url: videos[0], platform: platformOf(videos[0]), count: videos.length };
 }

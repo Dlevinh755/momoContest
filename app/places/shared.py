@@ -17,10 +17,12 @@ import sqlite3
 from rapidfuzz import fuzz
 
 from ..core import db
+from ..core.config import get_settings
 from ..extraction import jobs
 from ..accounts import users
 from ..extraction.schema import Job, Place
 from ..social import service as social
+from . import resolver
 from .resolver import norm
 
 NAME_MERGE_RATIO = 92          # fuzz.ratio trên tên đã chuẩn hoá (0-100)
@@ -162,6 +164,267 @@ def on_video_removed(user_id: int, item_id: int) -> None:
                              (now, now, r["user_place_id"]))
 
 
+# ---------- quán không có video (thêm tại chỗ / từ link Google Maps / sao chép từ người khác) ----------
+MANUAL_ORIGINS = ("manual", "maps_link", "copied")
+DEFAULT_MANUAL_NAME = "Quán chưa đặt tên"
+
+
+def _clip(s: str | None, n: int) -> str | None:
+    return (s or "").strip()[:n] or None
+
+
+def _valid_pos(lat, lon) -> bool:
+    return (isinstance(lat, (int, float)) and isinstance(lon, (int, float))
+            and -90 <= lat <= 90 and -180 <= lon <= 180)
+
+
+def create_manual(user_id: int, *, name: str | None = None, address: str | None = None, lat: float | None = None,
+                  lon: float | None = None, note: str | None = None, origin: str = "manual",
+                  source_url: str | None = None, address_source: str = "user", geo_source: str | None = None) -> int:
+    """Lưu một quán không có video; trả id của `user_places`. Cần toạ độ hoặc địa chỉ (tên có thể để trống).
+    Dữ liệu do người dùng cung cấp nên nằm riêng (user_place_manual), không giả làm kết quả AI."""
+    name, address, note = _clip(name, 120), _clip(address, 250), _clip(note, 500)
+    if (lat is None) != (lon is None) or (lat is not None and not _valid_pos(lat, lon)):
+        raise ValueError("Toạ độ không hợp lệ.")
+    if lat is None and not address:
+        raise ValueError("Cần vị trí hoặc địa chỉ để lưu quán.")
+    now = db.now()
+    data = {"name": name, "address": address, "lat": lat, "lon": lon, "note": note, "source_url": source_url,
+            "address_source": address_source if address else None,
+            "geo_source": geo_source if lat is not None else None}   # 'osm' = toạ độ ước lượng tra từ địa chỉ
+    shown = name or DEFAULT_MANUAL_NAME
+    with db._lock, db.connect() as conn:
+        # Quán thủ công luôn là quán dùng chung mới (không có quận để gộp an toàn): gộp nhầm nặng hơn tách đôi
+        sid = conn.execute(
+            "INSERT INTO shared_places(name,norm_name,address,district,norm_district,house_number,city,lat,lon,created_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (shown, norm(shown), address, None, "", house_number(address), None, lat, lon, now)).lastrowid
+        upid = conn.execute("INSERT INTO user_places(user_id,shared_place_id,created_at,updated_at) VALUES(?,?,?,?)",
+                            (user_id, sid, now, now)).lastrowid
+        conn.execute("INSERT INTO user_place_manual(user_place_id,data,origin,from_user_id,created_at) VALUES(?,?,?,?,?)",
+                     (upid, json.dumps(data, ensure_ascii=False), origin, None, now))
+    return upid
+
+
+def find_manual_by_source(user_id: int, source_url: str) -> int | None:
+    """Quán đang lưu của user đã tạo từ đúng link Google Maps này (để dán lại không tạo bản trùng)."""
+    with db.connect() as conn:
+        r = conn.execute(
+            "SELECT m.user_place_id FROM user_place_manual m JOIN user_places up ON up.id=m.user_place_id "
+            "WHERE up.user_id=? AND up.deleted_at IS NULL AND m.origin='maps_link' "
+            "AND json_extract(m.data, '$.source_url')=?", (user_id, source_url)).fetchone()
+    return r["user_place_id"] if r else None
+
+
+def update_manual(user_id: int, user_place_id: int, name: str | None, address: str | None, note: str | None) -> bool:
+    """Sửa tên / địa chỉ / ghi chú của quán thêm thủ công; toạ độ giữ nguyên. None = không đổi, "" = xoá (ghi chú)."""
+    with db._lock, db.connect() as conn:
+        r = conn.execute(
+            "SELECT m.data, up.shared_place_id FROM user_place_manual m JOIN user_places up ON up.id=m.user_place_id "
+            "WHERE up.id=? AND up.user_id=? AND up.deleted_at IS NULL", (user_place_id, user_id)).fetchone()
+        if not r:
+            return False
+        d = json.loads(r["data"])
+        if name is not None and name.strip():
+            d["name"] = _clip(name, 120)
+        if address is not None and address.strip():
+            d["address"], d["address_source"] = _clip(address, 250), "user"
+        if note is not None:
+            d["note"] = _clip(note, 500)
+        now = db.now()
+        conn.execute("UPDATE user_place_manual SET data=? WHERE user_place_id=?", (json.dumps(d, ensure_ascii=False), user_place_id))
+        conn.execute("UPDATE user_places SET updated_at=? WHERE id=?", (now, user_place_id))
+        # quán dùng chung chỉ được điền thêm địa chỉ còn trống (để bạn bè thấy được); không đổi dữ liệu người khác đang dùng
+        if d.get("address"):
+            conn.execute("UPDATE shared_places SET address=?, house_number=? WHERE id=? AND COALESCE(address,'')=''",
+                         (d["address"], house_number(d["address"]), r["shared_place_id"]))
+    return True
+
+
+def is_shareable(entry: dict) -> bool:
+    """Quán thêm tại chỗ chỉ có toạ độ (chưa có địa chỉ) thì chưa chia sẻ được; quán từ video giữ luật cũ."""
+    if not entry.get("origin"):
+        return True
+    p = entry["place"]
+    return bool((p.get("resolved_address") or p.get("address") or "").strip())
+
+
+def _manual_copy(conn: sqlite3.Connection, viewer_id: int, shared_place_id: int, data: dict, from_user_id: int | None) -> str:
+    """Người nhận lưu quán thêm thủ công của người khác: nhận một BẢN SAO dữ liệu (tên, địa chỉ, toạ độ), không kèm
+    sao/ghi chú. 'saved' | 'already'."""
+    now = db.now()
+    mine = conn.execute("SELECT id, deleted_at FROM user_places WHERE user_id=? AND shared_place_id=?",
+                        (viewer_id, shared_place_id)).fetchone()
+    if mine and not mine["deleted_at"]:
+        return "already"
+    if mine:
+        conn.execute("UPDATE user_places SET deleted_at=NULL, updated_at=? WHERE id=?", (now, mine["id"]))
+        upid = mine["id"]
+    else:
+        upid = conn.execute("INSERT INTO user_places(user_id,shared_place_id,created_at,updated_at) VALUES(?,?,?,?)",
+                            (viewer_id, shared_place_id, now, now)).lastrowid
+    lat, lon = data.get("lat"), data.get("lon")
+    clean = {"name": _clip(data.get("name") if isinstance(data.get("name"), str) else None, 120),
+             "address": _clip(data.get("address") if isinstance(data.get("address"), str) else None, 250),
+             "lat": lat if _valid_pos(lat, lon) else None, "lon": lon if _valid_pos(lat, lon) else None,
+             "note": None, "source_url": None, "address_source": "user",
+             "geo_source": "osm" if data.get("geo_source") == "osm" and _valid_pos(lat, lon) else None}
+    conn.execute("INSERT OR REPLACE INTO user_place_manual(user_place_id,data,origin,from_user_id,created_at) VALUES(?,?,?,?,?)",
+                 (upid, json.dumps(clean, ensure_ascii=False), "copied", from_user_id, now))
+    return "saved"
+
+
+# ---------- xác nhận / sửa quán (theo từng người) ----------
+# Người dùng chọn lại chi nhánh hoặc sửa tên/địa chỉ: kết quả ghi đè lên dữ liệu của job CHỈ trong thư viện của họ
+# (user_places.correction), không đổi shared_places hay quán của người khác.
+_CORRECTION_FIELDS = ("name", "resolved_name", "address", "resolved_address", "district", "city", "lat", "lon",
+                      "place_id", "maps_url")
+
+
+def _clean_correction(c: dict | None, source: str) -> dict | None:
+    """Chỉ giữ các trường được phép (dữ liệu nhận từ người khác hoặc từ DB không được mang trường lạ)."""
+    if not isinstance(c, dict):
+        return None
+    out = {k: c[k] for k in _CORRECTION_FIELDS if k in c and (c[k] is None or isinstance(c[k], (str, int, float)))}
+    out["source"] = source
+    return out
+
+
+def confirmation(raw: dict, correction: dict | None, confirmed_at: str | None) -> str:
+    """'user' (bạn đã xác nhận/sửa) | 'friend' (lấy kèm lựa chọn của bạn bè) | 'auto' (đạt ngưỡng tin cậy)
+    | 'unconfirmed' (chưa chắc: nên cho người dùng chọn lại chi nhánh). Cùng ngưỡng với pipeline.is_done."""
+    if correction or confirmed_at:
+        return "friend" if (correction or {}).get("source") == "friend" else "user"
+    s = get_settings()
+    need_place = s.resolver not in ("", "none", "off")
+    ok = bool(raw.get("name")) and (raw.get("confidence") or 0) >= s.min_confidence and (
+        not need_place or (bool(raw.get("place_id")) and (raw.get("match") or 0) >= s.min_match))
+    return "auto" if ok else "unconfirmed"
+
+
+def _own_entry(user_id: int, user_place_id: int) -> dict | None:
+    entries = list_places(user_id, [user_place_id], with_friends=False)
+    return entries[0] if entries else None
+
+
+def correct_place(user_id: int, user_place_id: int, candidate_index: int | None = None,
+                  name: str | None = None, address: str | None = None, note: str | None = None) -> bool:
+    """Chọn một trong các ứng viên chi nhánh (candidate_index) hoặc sửa tay tên/địa chỉ; đánh dấu 'bạn đã xác nhận'.
+    Quán thêm thủ công: sửa thẳng dữ liệu của nó (tên/địa chỉ/ghi chú), toạ độ giữ nguyên.
+    False nếu không có quán; ValueError nếu dữ liệu không hợp lệ."""
+    e = _own_entry(user_id, user_place_id)
+    if not e:
+        return False
+    if e.get("origin"):
+        if candidate_index is not None:
+            raise ValueError("Quán này không có gợi ý chi nhánh.")
+        if not ((name or "").strip() or (address or "").strip() or note is not None):
+            raise ValueError("Nhập tên, địa chỉ hoặc ghi chú.")
+        return update_manual(user_id, user_place_id, name, address, note)
+    if candidate_index is not None:
+        cands = e["place"].get("candidates") or []
+        if not 0 <= candidate_index < len(cands):
+            raise ValueError("Không có chi nhánh này trong danh sách gợi ý.")
+        c = cands[candidate_index]
+        corr = {"name": c.get("name") or e["place"].get("name"), "resolved_name": c.get("name"),
+                "address": c.get("address"), "resolved_address": c.get("address"), "district": None, "city": None,
+                "lat": c.get("lat"), "lon": c.get("lon"), "place_id": c.get("place_id"), "maps_url": c.get("maps_url")}
+    else:
+        name, address = (name or "").strip()[:120], (address or "").strip()[:250]
+        if not name and not address:
+            raise ValueError("Nhập tên hoặc địa chỉ quán.")
+        corr = {}
+        if name:
+            corr.update(name=name, resolved_name=name)
+        if address:  # địa chỉ mới thì vị trí cũ không còn đúng: bỏ để bản đồ tìm lại theo tên + địa chỉ
+            corr.update(address=address, resolved_address=address, district=None, city=None, lat=None, lon=None,
+                        place_id=None, maps_url=None)
+    return _store_correction(user_id, user_place_id, _clean_correction(corr, "self"))
+
+
+def confirm_place(user_id: int, user_place_id: int) -> bool:
+    """Giữ nguyên dữ liệu của AI nhưng đánh dấu bạn đã kiểm tra."""
+    e = _own_entry(user_id, user_place_id)
+    if not e:
+        return False
+    if e.get("origin"):   # quán do chính người dùng nhập: không có kết quả AI để xác nhận
+        return True
+    return _store_correction(user_id, user_place_id, e["correction"] or {"source": "self"})
+
+
+def clear_correction(user_id: int, user_place_id: int) -> bool:
+    """Bỏ lựa chọn của bạn, quay về dữ liệu của AI (và trạng thái tự đánh giá)."""
+    now = db.now()
+    with db._lock, db.connect() as conn:
+        return bool(conn.execute(
+            "UPDATE user_places SET correction=NULL, confirmed_at=NULL, updated_at=? "
+            "WHERE id=? AND user_id=? AND deleted_at IS NULL", (now, user_place_id, user_id)).rowcount)
+
+
+def _store_correction(user_id: int, user_place_id: int, corr: dict) -> bool:
+    now = db.now()
+    with db._lock, db.connect() as conn:
+        return bool(conn.execute(
+            "UPDATE user_places SET correction=?, confirmed_at=?, updated_at=? "
+            "WHERE id=? AND user_id=? AND deleted_at IS NULL",
+            (json.dumps(corr, ensure_ascii=False), now, now, user_place_id, user_id)).rowcount)
+
+
+# ---------- vị trí trên bản đồ ----------
+# precision: "exact" = toạ độ từ resolver (place_id), GPS, link Google Maps hoặc chi nhánh người dùng đã chọn;
+#            "approx" = ước lượng tra từ địa chỉ bằng OSM (có thể lệch cả khu phố): bản đồ vẽ khác và nói rõ.
+LOCATE_BATCH = 8   # số quán tra mỗi lần gọi (Nominatim công cộng: 1 request/giây)
+
+
+def in_vietnam(lat: float, lon: float) -> bool:
+    """Kết quả tra địa chỉ nằm ngoài Việt Nam thì bỏ (thị trường của app; tránh ghim nhầm sang nước khác)."""
+    return 8.0 <= lat <= 23.8 and 102.0 <= lon <= 110.0
+
+
+def geo_query(place: dict) -> str | None:
+    """Chuỗi địa chỉ dùng để tra toạ độ; None nếu chưa có địa chỉ."""
+    addr = (place.get("resolved_address") or place.get("address") or "").strip()
+    if not addr:
+        return None
+    extra = [x.strip() for x in (place.get("district"), place.get("city")) if x and x.strip()
+             and x.strip().lower() not in addr.lower()]
+    return ", ".join([addr, *extra])
+
+
+def _geo_of(place: dict, origin: str | None, mdata: dict | None, row) -> tuple[dict | None, bool, bool]:
+    """(geo, đã thử mà không ra, còn tra được) của một quán đã gộp mọi lựa chọn của người dùng."""
+    lat, lon = place.get("lat"), place.get("lon")
+    if _valid_pos(lat, lon):
+        approx = bool(origin and mdata and mdata.get("geo_source") == "osm")
+        return {"lat": lat, "lon": lon, "precision": "approx" if approx else "exact"}, False, False
+    query = geo_query(place)
+    if not query:
+        return None, False, False
+    if row is not None and row["address_key"] == norm(query):   # kết quả cũ chỉ đúng với địa chỉ cũ
+        if _valid_pos(row["lat"], row["lon"]):
+            return {"lat": row["lat"], "lon": row["lon"], "precision": "approx"}, False, False
+        return None, True, False
+    return None, False, True
+
+
+def locate_missing(user_id: int, limit: int = LOCATE_BATCH) -> dict:
+    """Tra toạ độ ước lượng (OSM) cho các quán có địa chỉ nhưng chưa có toạ độ. Chỉ tra tối đa `limit` quán mỗi lần.
+    Trả {located, missed, remaining}. Quán OSM không tìm ra được ghi nhận (không tự thử lại với cùng địa chỉ)."""
+    todo = [e for e in list_places(user_id, with_friends=False) if e["locatable"]]
+    batch = todo[:limit]
+    located = missed = 0
+    for e in batch:                       # gọi mạng ngoài khoá DB (mỗi lần có thể mất ~1 giây)
+        query = geo_query(e["place"])
+        pos = resolver.geocode_address(query)
+        ok = bool(pos) and in_vietnam(*pos)
+        with db._lock, db.connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO user_place_geo(user_place_id,lat,lon,address_key,source,created_at) "
+                "VALUES(?,?,?,?,?,?)", (e["id"], pos[0] if ok else None, pos[1] if ok else None, norm(query), "osm", db.now()))
+        located, missed = located + ok, missed + (not ok)
+    return {"located": located, "missed": missed, "remaining": len(todo) - len(batch)}
+
+
 # ---------- đọc ----------
 def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool = True) -> list[dict]:
     """Quán đã lưu của user, đã gộp qua các video. Dữ liệu chi tiết lấy từ video mới nhất còn trong thư viện;
@@ -172,7 +435,7 @@ def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool =
     with db.connect() as conn:
         ups = conn.execute(
             "SELECT up.id, up.shared_place_id, up.stars, up.comment, up.rated_at, up.created_at, up.updated_at, "
-            "up.visibility, up.share_token, sp.name FROM user_places up "
+            "up.visibility, up.share_token, up.correction, up.confirmed_at, sp.name FROM user_places up "
             "JOIN shared_places sp ON sp.id=up.shared_place_id "
             "WHERE up.user_id=? AND up.deleted_at IS NULL" + id_filter, [user_id, *(ids or [])]).fetchall()
         src = conn.execute(
@@ -182,7 +445,14 @@ def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool =
         borrowed = {r["user_place_id"]: r for r in conn.execute(
             "SELECT b.user_place_id, b.job_id, b.idx, b.from_user_id FROM user_place_borrowed b "
             "JOIN user_places up ON up.id=b.user_place_id WHERE up.user_id=?", (user_id,))}
-    from_profiles = users.public_profiles([b["from_user_id"] for b in borrowed.values() if b["from_user_id"]])
+        manual = {r["user_place_id"]: r for r in conn.execute(
+            "SELECT m.user_place_id, m.data, m.origin, m.from_user_id FROM user_place_manual m "
+            "JOIN user_places up ON up.id=m.user_place_id WHERE up.user_id=?", (user_id,))}
+        geo_rows = {r["user_place_id"]: r for r in conn.execute(
+            "SELECT g.user_place_id, g.lat, g.lon, g.address_key FROM user_place_geo g "
+            "JOIN user_places up ON up.id=g.user_place_id WHERE up.user_id=?", (user_id,))}
+    from_profiles = users.public_profiles([x["from_user_id"] for x in [*borrowed.values(), *manual.values()]
+                                           if x["from_user_id"]])
     default_vis = social.get_default_visibility(user_id)
     by_place: dict[int, list] = {}
     for s in src:
@@ -198,7 +468,8 @@ def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool =
     for up in ups:
         srcs = sorted(by_place.get(up["id"], []), key=lambda s: s["updated_at"], reverse=True)
         bor = borrowed.get(up["id"])
-        if not srcs and not bor:
+        man = manual.get(up["id"])
+        if not srcs and not bor and not man:
             continue
         sources, place = [], None
         for s in srcs:
@@ -209,6 +480,7 @@ def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool =
                 place = j.result.places[s["idx"]]
             sources.append({"item_id": s["item_id"], "job_id": s["job_id"], "index": s["idx"], "url": s["url"],
                             "title": j.result.title, "thumbnail": j.result.thumbnail,
+                            "platform": j.result.platform, "status": j.status, "needs_review": j.result.needs_review,
                             "saved_at": s["updated_at"]})
         if place is None and bor:  # chỉ có nguồn mượn: dùng vị trí (job_id, idx) của người chia sẻ
             j = job(bor["job_id"])
@@ -216,15 +488,32 @@ def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool =
                 place = j.result.places[bor["idx"]]
                 sources.append({"item_id": None, "job_id": bor["job_id"], "index": bor["idx"], "url": j.url,
                                 "title": j.result.title, "thumbnail": j.result.thumbnail,
+                                "platform": j.result.platform, "status": j.status, "needs_review": j.result.needs_review,
                                 "saved_at": up["created_at"]})
+        mdata = json.loads(man["data"]) if man else None
+        if place is None and mdata is not None:  # quán không có video: dữ liệu do người dùng nhập, không phải của AI
+            place = Place(name=mdata.get("name") or DEFAULT_MANUAL_NAME, address=mdata.get("address"),
+                          resolved_address=mdata.get("address"), lat=mdata.get("lat"), lon=mdata.get("lon"),
+                          maps_url=mdata.get("source_url") if man["origin"] == "maps_link" else None)
         if place is None:
             continue
-        out.append({"id": up["id"], "shared_place_id": up["shared_place_id"], "place": json.loads(place.model_dump_json()),
+        data = json.loads(place.model_dump_json())
+        corr = json.loads(up["correction"]) if up["correction"] else None
+        state = "manual" if mdata is not None else confirmation(data, corr, up["confirmed_at"])  # trên dữ liệu gốc của AI
+        if corr:
+            data.update({k: corr[k] for k in _CORRECTION_FIELDS if k in corr})
+        geo, tried, locatable = _geo_of(data, man["origin"] if man else None, mdata, geo_rows.get(up["id"]))
+        out.append({"id": up["id"], "shared_place_id": up["shared_place_id"], "place": data,
+                    "geo": geo, "geo_tried": tried, "locatable": locatable,
+                    "confirmation": state, "correction": corr, "confirmed_at": up["confirmed_at"],
+                    "origin": man["origin"] if man else None, "note": mdata.get("note") if mdata else None,
+                    "source_url": mdata.get("source_url") if mdata else None,
                     "stars": up["stars"], "comment": up["comment"], "rated_at": up["rated_at"],
                     "saved_at": up["created_at"], "updated_at": srcs[0]["updated_at"] if srcs else up["updated_at"],
                     "sources": sources, "visibility": up["visibility"],
                     "effective_visibility": up["visibility"] or default_vis, "share_token": up["share_token"],
-                    "saved_from": from_profiles.get(bor["from_user_id"]) if bor and not srcs else None})
+                    "saved_from": (from_profiles.get(bor["from_user_id"]) if bor and not srcs else None)
+                    or (from_profiles.get(man["from_user_id"]) if man and man["origin"] == "copied" else None)})
     if with_friends:
         _attach_friends(user_id, out)
     else:
@@ -340,7 +629,8 @@ def public_card(entry: dict, with_rating: bool) -> dict:
     """Chỉ những trường an toàn để người khác thấy: không ghi chú riêng, không bằng chứng/transcript/độ tin cậy."""
     src = entry["sources"][0] if entry["sources"] else None
     card = {"ref": entry["id"], "place": {k: entry["place"].get(k) for k in _PUBLIC_FIELDS},
-            "source": {"url": src["url"], "title": src["title"], "thumbnail": src["thumbnail"]} if src else None}
+            "source": {"url": src["url"], "title": src["title"], "thumbnail": src["thumbnail"],
+                       "platform": src.get("platform")} if src else None}
     if with_rating:
         card.update(stars=entry["stars"], comment=entry["comment"])
     return card
@@ -357,14 +647,15 @@ def public_place(token: str) -> dict | None:
         return None
     owner = users.public_profiles([r["user_id"]]).get(r["user_id"])
     entries = list_places(r["user_id"], [r["id"]], with_friends=False)
-    if not owner or not entries or not users.find_by_username(owner["username"]):
+    if not owner or not entries or not users.find_by_username(owner["username"]) or not is_shareable(entries[0]):
         return None
     return {"owner": owner, "card": public_card(entries[0], with_rating=True)}
 
 
 def _save_into(conn: sqlite3.Connection, viewer_id: int, shared_place_id: int, job_id: str, idx: int,
-               from_user_id: int | None) -> str:
-    """Thêm quán (dữ liệu lấy từ vị trí (job_id, idx)) vào thư viện của viewer. 'saved' | 'already'."""
+               from_user_id: int | None, correction: dict | None = None) -> str:
+    """Thêm quán (dữ liệu lấy từ vị trí (job_id, idx)) vào thư viện của viewer. 'saved' | 'already'.
+    `correction`: chi nhánh/tên/địa chỉ người chia sẻ đã chọn; viewer mượn nguồn thì nhận kèm để thấy đúng chi nhánh."""
     now = db.now()
     mine = conn.execute("SELECT id, deleted_at FROM user_places WHERE user_id=? AND shared_place_id=?",
                         (viewer_id, shared_place_id)).fetchone()
@@ -381,6 +672,10 @@ def _save_into(conn: sqlite3.Connection, viewer_id: int, shared_place_id: int, j
     if not has_source:  # chưa có video nào của chính viewer: mượn nguồn của người chia sẻ
         conn.execute("INSERT OR REPLACE INTO user_place_borrowed(user_place_id,job_id,idx,from_user_id,created_at) "
                      "VALUES(?,?,?,?,?)", (upid, job_id, idx, from_user_id, now))
+        corr = _clean_correction(correction, "friend") if correction else None
+        if corr:
+            conn.execute("UPDATE user_places SET correction=? WHERE id=? AND correction IS NULL",
+                         (json.dumps(corr, ensure_ascii=False), upid))
     return "saved"
 
 
@@ -388,7 +683,7 @@ def save_borrowed(viewer_id: int, owner_user_place_id: int) -> str | None:
     """Lưu quán của người khác vào thư viện của viewer (không cần video). Quyền xem do nơi gọi kiểm tra.
     Trả 'saved' | 'already' | None (quán không còn / chưa có nguồn)."""
     with db._lock, db.connect() as conn:
-        o = conn.execute("SELECT user_id, shared_place_id FROM user_places WHERE id=? AND deleted_at IS NULL",
+        o = conn.execute("SELECT user_id, shared_place_id, correction FROM user_places WHERE id=? AND deleted_at IS NULL",
                          (owner_user_place_id,)).fetchone()
         if not o:
             return None
@@ -398,38 +693,58 @@ def save_borrowed(viewer_id: int, owner_user_place_id: int) -> str | None:
             (owner_user_place_id,)).fetchone() or conn.execute(
             "SELECT job_id, idx FROM user_place_borrowed WHERE user_place_id=?", (owner_user_place_id,)).fetchone()
         if not src:
-            return None
-        return _save_into(conn, viewer_id, o["shared_place_id"], src["job_id"], src["idx"], o["user_id"])
+            man = conn.execute("SELECT data FROM user_place_manual WHERE user_place_id=?", (owner_user_place_id,)).fetchone()
+            if not man:
+                return None
+            md = json.loads(man["data"])
+            if not (md.get("address") or "").strip():   # chỉ có toạ độ: chưa chia sẻ được
+                return None
+            return _manual_copy(conn, viewer_id, o["shared_place_id"], md, o["user_id"])
+        corr = json.loads(o["correction"]) if o["correction"] else None
+        return _save_into(conn, viewer_id, o["shared_place_id"], src["job_id"], src["idx"], o["user_id"], corr)
 
 
 # ---------- thẻ quán gửi trong chat: bản chụp lúc gửi ----------
 def chat_snapshot(user_id: int, user_place_id: int, with_rating: bool) -> dict | None:
-    """Bản chụp thẻ quán để gửi vào chat: {card, shared_place_id, job_id, index}. Không phụ thuộc việc người gửi
-    sau này bỏ lưu quán. None nếu không phải quán đang lưu của user hoặc chưa có địa chỉ (chưa đủ thông tin chia sẻ)."""
-    entries = list_places(user_id, [user_place_id], with_friends=False)
-    if not entries:
+    """Bản chụp thẻ quán để gửi vào chat: {card, shared_place_id, job_id, index, correction?}. Không phụ thuộc việc
+    người gửi sau này bỏ lưu quán. None nếu không phải quán đang lưu của user hoặc chưa có địa chỉ (chưa đủ thông tin
+    chia sẻ). Địa chỉ tính trên dữ liệu đã gộp lựa chọn của người gửi."""
+    e = _own_entry(user_id, user_place_id)
+    if not e:
         return None
-    e = entries[0]
-    with db.connect() as conn:
-        sp = conn.execute("SELECT address FROM shared_places WHERE id=?", (e["shared_place_id"],)).fetchone()
-    if not sp or not (sp["address"] or "").strip() or not e["sources"]:
+    p = e["place"]
+    if not (p.get("resolved_address") or p.get("address") or "").strip() or not (e["sources"] or e.get("origin")):
         return None
-    src = e["sources"][0]
+    src = e["sources"][0] if e["sources"] else None
     card = public_card(e, with_rating)
     card.pop("ref", None)  # id nội bộ của người gửi: người nhận không cần
-    return {"card": card, "shared_place_id": e["shared_place_id"], "job_id": src["job_id"], "index": src["index"]}
+    snap = {"card": card, "shared_place_id": e["shared_place_id"], "job_id": src["job_id"] if src else None,
+            "index": src["index"] if src else None}
+    if e.get("origin"):   # quán không có video: người nhận lưu bản sao dữ liệu này (không có nguồn video để mượn)
+        snap["manual"] = {"name": p.get("name"), "address": p.get("resolved_address") or p.get("address"),
+                          "lat": p.get("lat"), "lon": p.get("lon"),
+                          "geo_source": "osm" if (e.get("geo") or {}).get("precision") == "approx" else None}
+    if e["correction"]:
+        snap["correction"] = {k: e["correction"][k] for k in _CORRECTION_FIELDS if k in e["correction"]}
+    return snap
 
 
 def save_from_snapshot(viewer_id: int, snapshot: dict, from_user_id: int | None) -> str | None:
     """Lưu quán từ thẻ trong chat về thư viện của viewer. 'saved' | 'already' | None (dữ liệu không hợp lệ)."""
     try:
-        sid, job_id, idx = int(snapshot["shared_place_id"]), str(snapshot["job_id"]), int(snapshot["index"])
+        sid = int(snapshot["shared_place_id"])
+        manual = snapshot.get("manual")
+        job_id, idx = (None, None) if manual else (str(snapshot["job_id"]), int(snapshot["index"]))
     except (KeyError, TypeError, ValueError):
+        return None
+    if manual is not None and not isinstance(manual, dict):
         return None
     with db._lock, db.connect() as conn:
         if not conn.execute("SELECT 1 FROM shared_places WHERE id=?", (sid,)).fetchone():
             return None
-        return _save_into(conn, viewer_id, sid, job_id, idx, from_user_id)
+        if manual:
+            return _manual_copy(conn, viewer_id, sid, manual, from_user_id)
+        return _save_into(conn, viewer_id, sid, job_id, idx, from_user_id, snapshot.get("correction"))
 
 
 # ---------- xoá tài khoản / xuất dữ liệu ----------
@@ -442,6 +757,11 @@ def delete_user_places(user_id: int) -> None:
                      "(SELECT id FROM user_places WHERE user_id=?)", (user_id,))
         # người khác đã lưu quán từ list của user này vẫn giữ bản của họ, chỉ bỏ liên kết tới user đã xoá
         conn.execute("UPDATE user_place_borrowed SET from_user_id=NULL WHERE from_user_id=?", (user_id,))
+        conn.execute("DELETE FROM user_place_manual WHERE user_place_id IN (SELECT id FROM user_places WHERE user_id=?)",
+                     (user_id,))
+        conn.execute("DELETE FROM user_place_geo WHERE user_place_id IN (SELECT id FROM user_places WHERE user_id=?)",
+                     (user_id,))
+        conn.execute("UPDATE user_place_manual SET from_user_id=NULL WHERE from_user_id=?", (user_id,))
         conn.execute("DELETE FROM list_places WHERE user_place_id IN (SELECT id FROM user_places WHERE user_id=?)",
                      (user_id,))
         conn.execute("DELETE FROM user_places WHERE user_id=?", (user_id,))
@@ -451,5 +771,7 @@ def export_places(user_id: int) -> list[dict]:
     with db.connect() as conn:
         return [dict(r) for r in conn.execute(
             "SELECT sp.name, sp.address, sp.district, sp.city, up.stars, up.comment, up.rated_at, "
-            "up.visibility, up.created_at AS saved_at, up.deleted_at AS removed_at FROM user_places up "
-            "JOIN shared_places sp ON sp.id=up.shared_place_id WHERE up.user_id=? ORDER BY up.id", (user_id,))]
+            "up.visibility, up.created_at AS saved_at, up.deleted_at AS removed_at, "
+            "m.origin AS added_via, m.data AS manual_data FROM user_places up "
+            "JOIN shared_places sp ON sp.id=up.shared_place_id "
+            "LEFT JOIN user_place_manual m ON m.user_place_id=up.id WHERE up.user_id=? ORDER BY up.id", (user_id,))]

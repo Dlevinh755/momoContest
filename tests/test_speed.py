@@ -181,10 +181,23 @@ def clip(tmp_path):
 
 
 @ffmpeg
-def test_shrink_falls_back_to_even_frames(clip, monkeypatch):
-    s = fetch.shrink_video(clip, 20)  # testsrc không có đổi cảnh → lấy mẫu đều
+def test_shrink_samples_by_time_when_there_are_no_cuts(clip, monkeypatch):
+    s = fetch.shrink_video(clip, 20)  # testsrc không có đổi cảnh → vẫn có khung đều theo thời gian (≥ 1 khung/1.5s)
+    n = fetch.count_frames(s)
+    assert get_settings().min_frames <= n <= get_settings().max_frames
+    assert n >= 20 / get_settings().frame_gap_s - 1
+
+
+@ffmpeg
+def test_shrink_falls_back_to_even_frames_when_too_many_cuts(tmp_path):
+    out = tmp_path / "flicker.mp4"
+    colors = ["red", "blue"] * 40                                   # 80 cảnh, mỗi cảnh 0.25s: nhiều hơn max_frames
+    args = sum((["-f", "lavfi", "-i", f"color={c}:size=320x240:rate=10:duration=0.3"] for c in colors), [])
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args, "-filter_complex",
+                    f"concat=n={len(colors)}:v=1:a=0", str(out)], check=True)
+    s = fetch.shrink_video(out, 24)
     assert s.name == "even.mp4"
-    assert get_settings().min_frames <= fetch.count_frames(s) <= get_settings().max_frames
+    assert get_settings().min_frames <= fetch.count_frames(s) <= get_settings().max_frames + 8
 
 
 @ffmpeg
@@ -195,7 +208,41 @@ def test_shrink_uses_scene_frames(tmp_path):
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args, "-filter_complex",
                     f"concat=n={len(colors)}:v=1:a=0", str(out)], check=True)
     s = fetch.shrink_video(out, 12)
-    assert s.name == "scene.mp4" and fetch.count_frames(s) == len(colors)
+    # mỗi cảnh đều có khung (đổi cảnh), cộng thêm khung theo thời gian giữa cảnh: nhiều hơn số cảnh nhưng không bùng nổ
+    assert s.name == "scene.mp4" and len(colors) <= fetch.count_frames(s) <= 2 * len(colors) + 4
+
+
+# Huy hiệu địa chỉ (vàng) hiện từ 21.0s đến 21.5s trong cùng một cảnh, rồi thẻ cuối đen (như outro của TikTok)
+_ENDING_FILTER = ("drawbox=x=0:y=0:w=300:h=60:color=yellow:t=fill:enable='between(t,21,21.5)',"
+                  "drawbox=x=0:y=0:w=iw:h=ih:color=black:t=fill:enable='gte(t,21.5)'")
+
+
+def _yellow_frames(video) -> list[bool]:
+    """Với mỗi khung của `video`: góc trên-trái có vàng (huy hiệu địa chỉ) không?"""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-fps_mode", "passthrough", "-vf", "format=rgb24,crop=2:2:4:4",
+                          "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+    return [raw[i] > 200 and raw[i + 2] < 90 for i in range(0, len(raw), 12)]   # điểm ảnh đầu của mỗi khung: R cao, B thấp
+
+
+@ffmpeg
+def test_shrink_keeps_text_that_appears_mid_shot_near_the_end(tmp_path):
+    """Lỗi thật (TikTok @1phutsaigon): huy hiệu địa chỉ hiện ở 2 giây cuối, trong CÙNG một cảnh nên không có đổi cảnh
+    nào để bắt; lấy mẫu chỉ theo đổi cảnh + đều mỗi ~2 giây bỏ sót nó nên model không đọc được địa chỉ."""
+    out = tmp_path / "ending.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=360x640:r=10:d=22",
+                    "-vf", _ENDING_FILTER, str(out)], check=True)
+    assert any(_yellow_frames(out))                # video gốc có huy hiệu
+    s = fetch.shrink_video(out, 22)
+    assert any(_yellow_frames(s)), "khung có huy hiệu địa chỉ ở cuối video phải nằm trong các khung gửi cho model"
+    assert get_settings().min_frames <= fetch.count_frames(s) <= get_settings().max_frames + 5
+
+
+@ffmpeg
+def test_shrink_tail_is_kept_even_when_duration_is_unknown(tmp_path):
+    out = tmp_path / "ending2.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=360x640:r=10:d=22",
+                    "-vf", _ENDING_FILTER, str(out)], check=True)
+    assert any(_yellow_frames(fetch.shrink_video(out, None)))   # yt-dlp đôi khi không có duration
 
 
 @ffmpeg

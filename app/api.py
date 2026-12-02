@@ -1,6 +1,7 @@
 """Lắp ráp ứng dụng: lifespan, router của từng module và giao diện React. Entry point: app.api:app."""
 import asyncio
 import logging
+import mimetypes
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -98,4 +99,11 @@ def backup(user: users.User = Depends(logged_in)) -> FileResponse:
 # Đặt cuối file để các route API ở trên được ưu tiên.
 _DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 if _DIST.is_dir():
+    mimetypes.add_type("application/manifest+json", ".webmanifest")
+
+    @app.get("/share-target", include_in_schema=False)
+    def share_target() -> FileResponse:
+        """Điểm nhận "Chia sẻ" của Android (manifest share_target): giao diện đọc ?title&text&url rồi lưu link."""
+        return FileResponse(_DIST / "index.html")
+
     app.mount("/", StaticFiles(directory=_DIST, html=True), name="ui")

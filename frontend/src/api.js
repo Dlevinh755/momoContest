@@ -90,6 +90,7 @@ export const api = {
     return request(`/me/chats/${id}/messages${q ? `?${q}` : ""}`);
   },
   chatPlaces: (id) => request(`/me/chats/${id}/places`),
+  removeChatPlace: (id, ref) => request(`/me/chats/${id}/places/${ref}`, { method: "DELETE" }),
   polls: (id) => request(`/me/chats/${id}/polls`),
   createPoll: (id, data) => request(`/me/chats/${id}/polls`, { method: "POST", body: body(data) }),
   votePoll: (id, pollId, option_index) => request(`/me/chats/${id}/polls/${pollId}/vote`, { method: "PUT", body: body({ option_index }) }),
@@ -133,6 +134,15 @@ export const api = {
   ratePlace: (id, stars, comment) =>
     request(`/me/places/${id}/rating`, { method: "PUT", body: body({ stars, comment: comment || null }) }),
   clearRating: (id) => request(`/me/places/${id}/rating`, { method: "DELETE" }),
+  // Quán không có video: thêm tại chỗ ({lat, lon, name?, address?, note?}) hoặc từ link Google Maps của một quán
+  addManualPlace: (data) => request("/me/places/manual", { method: "POST", body: body(data) }),
+  addPlaceFromMapsLink: (url) => request("/me/places/from-maps-link", { method: "POST", body: body({ url }) }),
+  // Tra vị trí ước lượng (OSM) cho một nhóm quán có địa chỉ mà chưa có toạ độ → {located, missed, remaining}
+  locatePlaces: () => request("/me/places/locate", { method: "POST" }),
+  // Xác nhận quán / chọn lại chi nhánh (data: {candidate_index} hoặc {name, address}); trả về quán đã cập nhật
+  correctPlace: (id, data) => request(`/me/places/${id}`, { method: "PATCH", body: body(data) }),
+  confirmPlace: (id) => request(`/me/places/${id}/confirm`, { method: "POST" }),
+  clearCorrection: (id) => request(`/me/places/${id}/correction`, { method: "DELETE" }),
   unsavePlace: (id) => request(`/me/places/${id}`, { method: "DELETE" }),
   search: (q) => request("/me/search", { method: "POST", body: body({ q }) }),
   remove: (itemId) => request(`/me/videos/${itemId}`, { method: "DELETE" }),

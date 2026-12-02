@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
-import { Check, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Check, ListChecks, Loader2 } from "lucide-react";
 import { api } from "./api.js";
-import { canClosePoll, pollShares, pollStatus } from "./chatLogic.js";
+import { onChatEvent } from "./chatStream.js";
+import { canClosePoll, pollShares, pollStatus, sentLabel, withoutPlace } from "./chatLogic.js";
+import { PlaceMini } from "./Lists.jsx";
 import { placeAddress } from "./placeText.js";
 
 const field =
@@ -127,6 +129,66 @@ export function PollComposer({ convId, onCreated, onClose, onToast }) {
             </button>
           </div>
         </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Danh sách quán của nhóm: các thẻ quán đã gửi (mỗi quán một lần). Mọi thành viên gỡ được;
+   tin nhắn thẻ vẫn còn, gửi lại thẻ thì quán hiện lại. Bình chọn đang mở không đổi. ---------- */
+export function GroupPlaces({ convId, onToast, onCreatePoll }) {
+  const [places, setPlaces] = useState(null);
+  const [busy, setBusy] = useState(null);
+
+  const load = useCallback(() => api.chatPlaces(convId).then(setPlaces).catch((e) => onToast(e.message)), [convId, onToast]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(
+    () =>
+      onChatEvent((ev) => {
+        if (ev.type === "resync" || (ev.conversation_id === convId && (ev.type === "places_updated" || (ev.type === "message" && ev.message.kind === "place")))) load();
+      }),
+    [convId, load],
+  );
+
+  const remove = async (p) => {
+    setBusy(p.ref);
+    try {
+      await api.removeChatPlace(convId, p.ref);
+      setPlaces((xs) => withoutPlace(xs, p.ref));
+      onToast(`Đã gỡ ${p.card.place.name} khỏi danh sách.`);
+    } catch (e) {
+      onToast(e.message);
+      load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (places === null) return <div className="grid place-items-center py-10"><Loader2 className="size-6 animate-spin text-brand-500" /></div>;
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-stone-500">
+        Các quán đã được gửi vào nhóm. Ai trong nhóm cũng gỡ được một quán khỏi danh sách; tin nhắn gốc vẫn còn, và gửi lại thẻ thì quán hiện lại. Bình chọn đang mở không bị ảnh hưởng.
+      </p>
+      <button disabled={places.length < 2} onClick={onCreatePoll} className={`${primary} flex items-center gap-1.5`}>
+        <ListChecks className="size-3.5" /> Tạo bình chọn
+      </button>
+      {places.length < 2 && <p className="text-xs text-stone-400">Cần ít nhất 2 quán trong danh sách để tạo bình chọn.</p>}
+      {places.length === 0 ? (
+        <p className="py-6 text-center text-sm text-stone-500">Danh sách trống. Gửi quán vào nhóm bằng nút + ở ô nhắn tin.</p>
+      ) : (
+        <ul className="space-y-3">
+          {places.map((p) => (
+            <li key={p.ref}>
+              <ul><PlaceMini card={p.card} /></ul>
+              <div className="mt-1 flex items-center justify-between gap-2 px-1 text-xs text-stone-500">
+                <span className="truncate">{sentLabel(p)}</span>
+                <button disabled={busy === p.ref} onClick={() => remove(p)} aria-label={`Gỡ ${p.card.place.name} khỏi danh sách`}
+                  className="shrink-0 font-bold text-stone-400 hover:text-rose-600 disabled:opacity-40">Gỡ khỏi danh sách</button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );

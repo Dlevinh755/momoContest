@@ -379,6 +379,120 @@ def test_save_card_to_library(group, friends):
     assert b.post(f"/me/chats/{gid}/messages/{text_id}/save").status_code == 404
 
 
+# ---------- danh sách quán của nhóm ----------
+def put_place(user, session, cid, name, addr="12 Nguyễn Huệ, Quận 1"):
+    """`user` lưu một quán rồi gửi thẻ quán vào cuộc trò chuyện. Trả id tin (= ref của thẻ)."""
+    save(user.id, f"https://youtu.be/{name.encode().hex()}", [oc(name, addr)])
+    pid = next(p["id"] for p in session.get("/me/places").json() if p["place"]["name"] == name)
+    r = session.post(f"/me/chats/{cid}/messages", json={"place_id": pid})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def listed(session, cid):
+    return [p["card"]["place"]["name"] for p in session.get(f"/me/chats/{cid}/places").json()]
+
+
+def test_remove_place_then_resend_shows_again(group, friends, monkeypatch):
+    a, gid = group
+    an, binh, *_ = friends
+    r_oc = put_place(an, a, gid, "Ốc Oanh")
+    put_place(an, a, gid, "Phở Hòa")
+    first = a.get(f"/me/chats/{gid}/places").json()
+    assert listed(a, gid) == ["Phở Hòa", "Ốc Oanh"] and first[0]["sent_at"] and first[0]["sent_by"] == "Anh"
+    events = []
+    monkeypatch.setattr(realtime.broker, "publish", lambda ids, ev: events.append((sorted(ids), ev)))
+    b = as_user("binh")
+    r = b.delete(f"/me/chats/{gid}/places/{r_oc}")                       # thành viên thường cũng gỡ được
+    assert r.status_code == 200
+    assert listed(a, gid) == ["Phở Hòa"] and listed(b, gid) == ["Phở Hòa"]
+    # tin nhắn thẻ vẫn còn trong cuộc trò chuyện; có tin hệ thống thông báo
+    msgs = a.get(f"/me/chats/{gid}/messages").json()["messages"]
+    assert sum(m["kind"] == "place" for m in msgs) == 2
+    assert msgs[-1]["kind"] == "system" and msgs[-1]["text"] == "Binh đã gỡ Ốc Oanh khỏi danh sách quán"
+    # realtime: tin hệ thống + sự kiện cập nhật danh sách, tới cả nhóm
+    members = sorted(m["id"] for m in a.get(f"/me/chats/{gid}").json()["members"])
+    upd = [ev for _, ev in events if ev["type"] == "places_updated"]
+    assert upd == [{"type": "places_updated", "conversation_id": gid, "removed_ref": r_oc}]
+    assert [ids for ids, ev in events if ev["type"] == "places_updated"] == [members]
+    assert any(ev["type"] == "message" and ev["message"]["kind"] == "system" for _, ev in events)
+    # gỡ lần nữa / ref không có trong danh sách → 404
+    assert b.delete(f"/me/chats/{gid}/places/{r_oc}").status_code == 404
+    assert b.delete(f"/me/chats/{gid}/places/999999").status_code == 404
+    # gửi lại thẻ → quán hiện lại (thẻ mới có id lớn hơn mốc gỡ)
+    put_place(an, a, gid, "Ốc Oanh")
+    assert listed(a, gid) == ["Ốc Oanh", "Phở Hòa"]
+    # gỡ lần nữa gỡ cả thẻ cũ lẫn thẻ gửi lại
+    new_ref = a.get(f"/me/chats/{gid}/places").json()[0]["ref"]
+    assert a.delete(f"/me/chats/{gid}/places/{new_ref}").status_code == 200
+    assert listed(a, gid) == ["Phở Hòa"]
+
+
+def test_remove_place_permissions_and_direct_chat(client, group, friends):
+    a, gid = group
+    an, binh, *_ = friends
+    ref = put_place(an, a, gid, "Ốc Oanh")
+    assert as_user("dung").delete(f"/me/chats/{gid}/places/{ref}").status_code == 404   # người ngoài nhóm
+    assert listed(a, gid) == ["Ốc Oanh"]
+    assert TestClient(api.app).delete(f"/me/chats/{gid}/places/{ref}").status_code == 401
+    direct = a.post("/me/chats/direct", json={"friend_id": binh.id}).json()["id"]
+    dref = put_place(an, a, direct, "Quán 1-1")
+    assert a.delete(f"/me/chats/{direct}/places/{dref}").status_code == 400            # chat 1-1 không có danh sách
+    assert listed(a, direct) == ["Quán 1-1"]
+    assert a.delete(f"/me/chats/{direct}/places/{ref}").status_code == 400
+    assert a.delete(f"/me/chats/{gid}/places/{dref}").status_code == 404                # thẻ của cuộc khác
+
+
+def test_removed_place_leaves_polls_and_bot_alone(group, friends):
+    a, gid = group
+    an, *_ = friends
+    refs = [put_place(an, a, gid, n) for n in ("Ốc Oanh", "Phở Hòa", "Bún Bò")]
+    poll = a.post(f"/me/chats/{gid}/polls", json={"question": "Ăn đâu?", "refs": refs[:2]})
+    assert poll.status_code == 201
+    assert a.delete(f"/me/chats/{gid}/places/{refs[0]}").status_code == 200
+    # bình chọn đang mở giữ nguyên bản chụp thẻ
+    open_poll = a.get(f"/me/chats/{gid}/polls").json()[0]
+    assert [o["card"]["place"]["name"] for o in open_poll["options"]] == ["Ốc Oanh", "Phở Hòa"] and open_poll["status"] == "open"
+    assert a.put(f"/me/chats/{gid}/polls/{open_poll['id']}/vote", json={"option_index": 0}).status_code == 200
+    # bình chọn mới không chọn được quán đã gỡ
+    bad = a.post(f"/me/chats/{gid}/polls", json={"question": "Lại ăn đâu?", "refs": [refs[0], refs[1]]})
+    assert bad.status_code == 400
+    ok = a.post(f"/me/chats/{gid}/polls", json={"question": "Lại ăn đâu?", "refs": refs[1:]})
+    assert ok.status_code == 201
+    # MealMeal AI không thấy quán đã gỡ, nhưng thấy lại khi quán được gửi lại
+    assert [c["place"]["name"] for c in chat.bot_context(an.id, gid)["places"]] == ["Bún Bò", "Phở Hòa"]
+    put_place(an, a, gid, "Ốc Oanh")
+    assert [c["place"]["name"] for c in chat.bot_context(an.id, gid)["places"]] == ["Ốc Oanh", "Bún Bò", "Phở Hòa"]
+
+
+def test_removed_place_without_shared_id_is_keyed_by_message(group, friends):
+    a, gid = group
+    an, *_ = friends
+    ref = put_place(an, a, gid, "Ốc Oanh")
+    with db._lock, db.connect() as conn:       # thẻ cũ không có shared_place_id
+        p = json.loads(conn.execute("SELECT payload FROM messages WHERE id=?", (ref,)).fetchone()["payload"])
+        p.pop("shared_place_id", None)
+        conn.execute("UPDATE messages SET payload=? WHERE id=?", (json.dumps(p), ref))
+    ref2 = put_place(an, a, gid, "Ốc Oanh")    # cùng quán, thẻ mới (có shared_place_id)
+    assert a.delete(f"/me/chats/{gid}/places/{ref}").status_code == 200
+    assert listed(a, gid) == ["Ốc Oanh"]       # chỉ thẻ không có id bị gỡ, thẻ kia vẫn hiện
+    assert a.get(f"/me/chats/{gid}/places").json()[0]["ref"] == ref2
+
+
+def test_blocked_sender_places_stay_hidden_after_removal(group, friends):
+    a, gid = group
+    an, binh, chi, _ = friends
+    b, c = as_user("binh"), as_user("chi")
+    r_b = put_place(binh, b, gid, "Quán Của Binh")
+    r_c = put_place(chi, c, gid, "Quán Của Chi")
+    social.block(an.id, binh.id)
+    assert listed(a, gid) == ["Quán Của Chi"] and listed(c, gid) == ["Quán Của Chi", "Quán Của Binh"]
+    assert a.delete(f"/me/chats/{gid}/places/{r_b}").status_code == 404      # anh không thấy quán của người bị chặn
+    assert a.delete(f"/me/chats/{gid}/places/{r_c}").status_code == 200
+    assert listed(a, gid) == [] and listed(c, gid) == ["Quán Của Binh"]
+    assert [x["place"]["name"] for x in chat.bot_context(an.id, gid)["places"]] == []
+
+
 # ---------- chặn ----------
 def test_blocked_sender_hidden_everywhere(group, friends):
     a, gid = group

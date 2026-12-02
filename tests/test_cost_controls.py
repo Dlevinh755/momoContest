@@ -94,3 +94,113 @@ def test_daily_budget_blocks_new_videos(client, monkeypatch):
     assert budget.spent_today() >= 0.02
     assert client.post("/extract", json={"url": "https://youtu.be/n"}).status_code == 503
     assert client.post("/extract", json={"url": "https://youtu.be/m"}).status_code == 202  # cached vẫn OK
+
+
+# --- OPS-03: cuộc gọi lỗi, tổng hợp theo nền tảng / tầng, cảnh báo trước trần ---
+def _calls():
+    with db.connect() as conn:
+        return [dict(r) for r in conn.execute("SELECT * FROM calls ORDER BY id")]
+
+
+def test_failed_call_is_logged_and_error_still_raised(monkeypatch):
+    import httpx
+    from app.core import openrouter
+
+    def boom(path, body):
+        raise httpx.ConnectError("mạng đứt")
+
+    monkeypatch.setattr(openrouter, "_post", boom)
+    with pytest.raises(httpx.ConnectError):
+        openrouter.chat("s", "u", job_id="j1", tier=1)
+    with pytest.raises(httpx.ConnectError):
+        openrouter.embed(["x"])
+    rows = _calls()
+    assert [(r["kind"], r["ok"], r["cost_usd"]) for r in rows] == [("text", 0, 0.0), ("embed", 0, 0.0)]
+    assert rows[0]["job_id"] == "j1" and rows[0]["tier"] == 1
+
+
+def test_migration_0012_defaults_ok_to_1():
+    budget.log_call("j", "text", "m", 1, 0.001, 10)
+    assert _calls()[0]["ok"] == 1
+
+
+def _job(url, platform, status, cost_by_tier):
+    jid = jobs.create_job(url)
+    jobs.save_video(url, jid, {"platform": platform, "id": url[-3:]}, Extraction())
+    jobs.update_job(jid, status)
+    for tier, cost in cost_by_tier:
+        budget.log_call(jid, "text", "m", tier, cost, 100 * tier)
+    return jid
+
+
+def test_spend_summary_by_platform_tier_latency_and_job_rates():
+    from app.extraction import stats
+    _job("https://tiktok.com/a", "tiktok", "done", [(1, 0.001), (2, 0.002)])
+    _job("https://tiktok.com/b", "tiktok", "partial", [(1, 0.003)])
+    _job("https://youtube.com/c", "youtube", "download_failed", [(1, 0.004)])
+    _job("https://youtube.com/d", "youtube", "error", [])
+    budget.log_call(None, "embed", "e", 0, 0.0005, 50)
+    budget.log_call("lạ", "asr", "w", 2, 0.0, 999, ok=False)   # job chưa có video → "khac"
+
+    s = budget.spend_summary(7, platform_of=stats.platform_of)
+    plat = {p["platform"]: p for p in s["by_platform"]}
+    assert plat["tiktok"]["cost"] == pytest.approx(0.006) and plat["tiktok"]["jobs"] == 2
+    assert plat["youtube"]["cost"] == pytest.approx(0.004) and plat["youtube"]["jobs"] == 1
+    assert plat["khac"]["calls"] == 1 and plat["khong_gan_video"]["cost"] == pytest.approx(0.0005)
+    tier = {t["tier"]: t for t in s["by_tier"]}
+    assert tier[1]["calls"] == 3 and tier[1]["cost"] == pytest.approx(0.008) and tier[2]["calls"] == 2
+    assert s["calls"] == 6 and s["errors"] == 1 and s["error_rate"] == pytest.approx(1 / 6, abs=1e-4)
+    kind = {k["kind"]: k for k in s["by_kind"]}
+    assert kind["asr"]["error_rate"] == 1.0 and kind["asr"]["avg_ms"] is None   # lỗi không tính độ trễ
+    assert kind["text"]["avg_ms"] == round((100 + 200 + 100 + 100) / 4) and kind["text"]["p95_ms"] == 200
+    assert stats.status_counts(budget.window_start(7)) == {
+        "done": 1, "partial": 1, "failed": 1, "error": 1, "total": 4, "done_rate": 0.25}
+
+
+def test_p95_nearest_rank():
+    assert budget._p95([]) is None
+    assert budget._p95(list(range(1, 101))) == 95
+    assert budget._p95([7]) == 7
+
+
+def test_warn_flag_at_ratio(monkeypatch):
+    _settings(monkeypatch, DAILY_BUDGET_USD=1, BUDGET_WARN_RATIO=0.8)
+    budget.log_call(None, "text", "m", 1, 0.79, 10)
+    assert budget.warn_state()["warn"] is False
+    budget.log_call(None, "text", "m", 1, 0.01, 10)
+    st = budget.warn_state()
+    assert st["warn"] is True and st["over"] is False
+    budget.log_call(None, "text", "m", 1, 0.3, 10)
+    assert budget.warn_state()["over"] is True
+    _settings(monkeypatch, DAILY_BUDGET_USD=0)   # không đặt trần thì không cảnh báo
+    assert budget.warn_state()["warn"] is False
+
+
+def test_warn_email_sent_once_per_day_to_admins_with_email(monkeypatch):
+    from app.admin import alerts
+    _settings(monkeypatch, DAILY_BUDGET_USD=1, BUDGET_WARN_RATIO=0.8)
+    sent = []
+    monkeypatch.setattr(alerts.mailer, "send", lambda to, subject, body: sent.append((to, subject)))
+    users.create_user("khongmail", "matkhau-123456", is_admin=True)          # admin không có email
+    users.create_user("thuong", "matkhau-123456", email="user@example.com")  # không phải admin
+    budget.log_call(None, "text", "m", 1, 0.9, 10)
+    assert sent == []   # chưa có admin nào có email → không gửi
+    users.create_user("quantri", "matkhau-123456", is_admin=True, email="admin@example.com")
+    budget.log_call(None, "text", "m", 1, 0.01, 10)   # hook tự gửi
+    budget.log_call(None, "text", "m", 1, 0.01, 10)
+    assert alerts.check() is False
+    assert [to for to, _ in sent] == ["admin@example.com"] and "91%" in sent[0][1]
+    monkeypatch.setattr(budget, "local_day", lambda: "2099-01-01")   # sang ngày mới
+    assert alerts.check() is True and len(sent) == 2
+
+
+def test_overview_returns_new_metrics(client, monkeypatch):
+    _settings(monkeypatch, DAILY_BUDGET_USD=1, BUDGET_WARN_RATIO=0.8)
+    _job("https://tiktok.com/z", "tiktok", "done", [(1, 0.85)])
+    _login(client, "quantri")
+    o = client.get("/admin/overview").json()
+    sp = o["spend"]
+    assert o["warn"] is True and o["over_budget"] is False and sp["warn"] is True
+    assert sp["by_platform"][0]["platform"] == "tiktok" and sp["by_tier"][0]["tier"] == 1
+    assert sp["jobs"]["done"] == 1 and sp["error_rate"] == 0.0
+    assert {"avg_ms", "p95_ms", "error_rate"} <= set(sp["by_kind"][0])

@@ -4,7 +4,7 @@ import threading
 from fastapi import APIRouter, Depends, HTTPException
 
 from ..accounts.deps import Caller, caller, require_ai, video_limit
-from ..core import budget
+from ..core import budget, urls
 from ..core.config import get_settings
 from ..core.events import log_event, new_videos_today
 from ..places import library, shared
@@ -28,6 +28,9 @@ def _extract(req: ExtractRequest, c: Caller) -> dict:
     # nếu hỏi ngược lại, job vừa xong giữa hai câu hỏi sẽ bị bỏ sót.
     if c.user:
         require_ai(c.user)
+    platform = urls.platform_of(req.url)
+    if not platform:
+        raise HTTPException(400, "MealMeal chỉ lưu được link video TikTok, YouTube, Facebook.")
     active = jobs.find_active_job(req.url)
     job_id = active or jobs.find_done_job(req.url)
     cached = job_id is not None
@@ -47,7 +50,7 @@ def _extract(req: ExtractRequest, c: Caller) -> dict:
         # Job có thể đã xong (cache, hoặc xong trước khi dòng thư viện này được tạo): quán vào thư viện ngay.
         # Job còn chạy thì pipeline.run sẽ đồng bộ khi xong.
         shared.sync_job(job_id, resurrect=True)
-        log_event(c.user.id, "video_submitted", job_id, {"url": req.url, "cached": cached})
+        log_event(c.user.id, "video_submitted", job_id, {"url": req.url, "cached": cached, "platform": platform})
     return {"job_id": job_id, "cached": cached, "processing": active is not None or not cached}
 
 

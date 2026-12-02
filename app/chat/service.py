@@ -315,18 +315,38 @@ def send_text(user_id: int, conv_id: int, text: str) -> dict:
 
 
 # ---------- thẻ quán trong cuộc trò chuyện (dùng cho bình chọn và MealMeal AI) ----------
-def _place_messages(conn: sqlite3.Connection, conv_id: int, hidden: set[int]) -> list[dict]:
-    """Mọi thẻ quán chưa xoá của cuộc trò chuyện, mới nhất trước (tin của người mà người xem đã chặn bị ẩn)."""
-    marks = ",".join("?" * len(hidden))
-    extra = f" AND COALESCE(sender_id,-1) NOT IN ({marks})" if hidden else ""
-    rows = conn.execute("SELECT id, sender_id, payload FROM messages WHERE conversation_id=? AND kind='place' "
+def _key(shared_place_id: int | None, ref: int) -> tuple:
+    """Khoá của một quán trong nhóm: id quán dùng chung, hoặc id tin chứa thẻ nếu quán không có id."""
+    return ("p", shared_place_id) if shared_place_id is not None else ("m", ref)
+
+
+def _removal_marks(conn: sqlite3.Connection, conv_id: int) -> dict[tuple, int]:
+    """Quán đã bị gỡ khỏi danh sách nhóm: khoá -> id tin lớn nhất bị gỡ (thẻ có id lớn hơn là thẻ gửi lại, vẫn hiện)."""
+    marks: dict[tuple, int] = {}
+    for r in conn.execute("SELECT shared_place_id, message_id, upto_message_id FROM conversation_place_removals "
+                          "WHERE conversation_id=?", (conv_id,)):
+        k = ("p", r["shared_place_id"]) if r["shared_place_id"] is not None else ("m", r["message_id"])
+        marks[k] = max(marks.get(k, 0), r["upto_message_id"])
+    return marks
+
+
+def _place_messages(conn: sqlite3.Connection, conv_id: int, hidden: set[int], with_removed: bool = False) -> list[dict]:
+    """Mọi thẻ quán chưa xoá của cuộc trò chuyện, mới nhất trước (tin của người mà người xem đã chặn bị ẩn).
+    Quán đã bị gỡ khỏi danh sách nhóm bị bỏ qua (trừ khi `with_removed`), nên bình chọn và MealMeal AI không thấy nó."""
+    marks = {} if with_removed else _removal_marks(conn, conv_id)
+    marks_sql = ",".join("?" * len(hidden))
+    extra = f" AND COALESCE(sender_id,-1) NOT IN ({marks_sql})" if hidden else ""
+    rows = conn.execute("SELECT id, sender_id, payload, created_at FROM messages WHERE conversation_id=? AND kind='place' "
                         f"AND deleted_at IS NULL{extra} ORDER BY id DESC", [conv_id, *hidden]).fetchall()
     out = []
     for r in rows:
         p = json.loads(r["payload"] or "{}")
-        if p.get("card"):
-            out.append({"ref": r["id"], "shared_place_id": p.get("shared_place_id"), "card": p["card"],
-                        "sender_id": r["sender_id"]})
+        if not p.get("card"):
+            continue
+        if r["id"] <= marks.get(_key(p.get("shared_place_id"), r["id"]), 0):
+            continue
+        out.append({"ref": r["id"], "shared_place_id": p.get("shared_place_id"), "card": p["card"],
+                    "sender_id": r["sender_id"], "sent_at": r["created_at"]})
     return out
 
 
@@ -334,7 +354,7 @@ def _distinct(places: list[dict]) -> list[dict]:
     """Mỗi quán một lần (lấy thẻ gửi gần nhất), dù được gửi nhiều lần."""
     seen, out = set(), []
     for p in places:
-        key = p["shared_place_id"] if p["shared_place_id"] is not None else ("m", p["ref"])
+        key = _key(p["shared_place_id"], p["ref"])
         if key not in seen:
             seen.add(key)
             out.append(p)
@@ -348,9 +368,36 @@ def group_places(user_id: int, conv_id: int) -> list[dict]:
         _require_member(conn, conv_id, user_id)
         places = _distinct(_place_messages(conn, conv_id, hidden))
     profiles = users.public_profiles([p["sender_id"] for p in places if p["sender_id"]])
-    return [{"ref": p["ref"], "card": p["card"],
+    return [{"ref": p["ref"], "card": p["card"], "sent_at": p["sent_at"],
              "sent_by": (profiles[p["sender_id"]]["display_name"] or profiles[p["sender_id"]]["username"])
              if p["sender_id"] in profiles else None} for p in places]
+
+
+def remove_place(user_id: int, conv_id: int, ref: int) -> dict:
+    """Gỡ một quán khỏi danh sách quán của nhóm (mọi thành viên đều gỡ được; chat 1-1 không có danh sách này).
+    Tin nhắn thẻ quán vẫn nằm trong cuộc trò chuyện; gửi lại thẻ thì quán hiện lại. Bình chọn đang mở không đổi."""
+    hidden = social.blocked_ids(user_id)
+    with db._lock, db.connect() as conn:
+        conv, _ = _require_member(conn, conv_id, user_id)
+        if conv["kind"] != "group":
+            raise ChatError(400, "Danh sách quán chỉ dùng trong nhóm.")
+        card = next((p for p in _place_messages(conn, conv_id, hidden) if p["ref"] == ref), None)
+        if not card:
+            raise ChatError(404, "Không tìm thấy quán trong danh sách")
+        key = _key(card["shared_place_id"], ref)
+        # tính cả thẻ của người bị chặn (người gỡ không thấy) để chúng không tự hiện lại với người khác
+        upto = max(p["ref"] for p in _place_messages(conn, conv_id, set(), with_removed=True)
+                   if _key(p["shared_place_id"], p["ref"]) == key)
+        conn.execute("INSERT INTO conversation_place_removals(conversation_id,shared_place_id,message_id,upto_message_id,"
+                     "removed_by,removed_at) VALUES(?,?,?,?,?,?)",
+                     (conv_id, card["shared_place_id"], None if card["shared_place_id"] is not None else ref,
+                      upto, user_id, db.now()))
+        name = (card["card"].get("place") or {}).get("name") or "một quán"
+        mid = _system(conn, conv_id, f"{_name_of(user_id)} đã gỡ {name} khỏi danh sách quán")
+    _publish_message(mid)
+    realtime.broker.publish(_member_ids(conv_id), {"type": "places_updated", "conversation_id": conv_id, "removed_ref": ref})
+    log_event(user_id, "chat_place_removed", data={"conversation_id": conv_id})
+    return {"ok": True}
 
 
 # ---------- MealMeal AI (tin của bot) ----------
@@ -526,7 +573,7 @@ def create_poll(user_id: int, conv_id: int, question: str, refs: list[int], clos
             p = by_ref.get(ref)
             if not p:
                 raise ChatError(400, "Chỉ chọn được quán đã gửi vào nhóm.")
-            key = p["shared_place_id"] if p["shared_place_id"] is not None else ("m", ref)
+            key = _key(p["shared_place_id"], ref)
             if key not in seen:
                 seen.add(key)
                 options.append({"ref": ref, "shared_place_id": p["shared_place_id"], "card": p["card"]})
@@ -921,6 +968,7 @@ def delete_user_data(user_id: int, delete_messages: bool = False) -> None:
                 conn.execute("DELETE FROM poll_votes WHERE poll_id=?", (poll["id"],))
                 conn.execute("DELETE FROM polls WHERE id=?", (poll["id"],))
         conn.execute("DELETE FROM message_reports WHERE reporter_id=? OR reported_id=?", (user_id, user_id))
+        conn.execute("UPDATE conversation_place_removals SET removed_by=? WHERE removed_by=?", (DELETED_USER, user_id))
     for m in mine:
         _notify(m["conversation_id"])
 

@@ -45,4 +45,7 @@ test("formatPrice / placeAddress / mapsUrl", () => {
   assert.equal(placeAddress({ resolved_address: "X", address: "Y" }), "X");
   assert.match(mapsUrl({ name: "Ốc Oanh", district: "Quận 4" }), /google\.com\/maps.*%E1%BB%90c/);
   assert.equal(mapsUrl({ maps_url: "https://maps.example/1" }), "https://maps.example/1");
+  // quán thêm tại chỗ: có toạ độ, không có place_id → mở đúng điểm đã lưu
+  assert.equal(mapsUrl({ name: "Quán chưa đặt tên", lat: 10.76, lon: 106.69 }), "https://www.google.com/maps/search/?api=1&query=10.76,106.69");
+  assert.match(mapsUrl({ name: "Ốc", lat: 10.76, lon: 106.69, place_id: "google:A" }), /query=%E1%BB%90c/); // quán từ video giữ cách cũ
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { entryForResult, pendingItems, ratingLabel, toEntries, withoutPlace, withRating } from "../src/places.js";
+import { entryForResult, originLabel, pendingItems, ratingLabel, toEntries, withoutPlace, withRating } from "../src/places.js";
 
 const api = [
   {
@@ -76,4 +76,31 @@ test("toEntries mang theo sao của bạn bè và mức hiển thị", () => {
   assert.equal(d.effectiveVisibility, "friends");
   assert.deepEqual(d.friends, []);
   assert.equal(d.friendsAvg, null);
+});
+
+test("toEntries mang trạng thái xác nhận và lựa chọn của người dùng", () => {
+  const [a, b, c] = toEntries([
+    { id: 1, place: { name: "A" }, sources: [] },
+    { id: 2, place: { name: "B", candidates: [{ place_id: "x" }] }, confirmation: "unconfirmed", sources: [] },
+    { id: 3, place: { name: "C" }, confirmation: "user", correction: { source: "self", place_id: "y" }, sources: [] },
+  ]);
+  assert.equal(a.confirmation, "auto"); // dữ liệu cũ không có trường này
+  assert.equal(a.correction, null);
+  assert.equal(b.confirmation, "unconfirmed");
+  assert.equal(b.place.candidates.length, 1);
+  assert.deepEqual([c.confirmation, c.correction.place_id], ["user", "y"]);
+});
+
+test("quán không có video: origin/note, tìm theo id quán đã lưu", () => {
+  const entries = toEntries([
+    { id: 5, place: { name: "Quán chưa đặt tên", lat: 10.7, lon: 106.6 }, origin: "manual", note: "ngon", source_url: null, sources: [] },
+    { id: 6, place: { name: "B" }, sources: [{ item_id: 1, job_id: "j", index: 0, url: "u" }] },
+  ]);
+  assert.deepEqual([entries[0].origin, entries[0].note, entries[1].origin], ["manual", "ngon", null]);
+  assert.equal(entries[0].item.url, undefined); // không có video để mở
+  assert.equal(entryForResult(entries, null, null, 5).id, 5);
+  assert.equal(entryForResult(entries, "j", 0).id, 6);
+  assert.equal(entryForResult(entries, null, null, 99), null);
+  assert.deepEqual([originLabel("manual"), originLabel("maps_link"), originLabel("copied"), originLabel(null)],
+    ["Bạn tự thêm", "Từ Google Maps", "Bạn bè chia sẻ", null]);
 });
