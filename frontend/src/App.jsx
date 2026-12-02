@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowUpRight, ChevronDown, Clipboard, LayoutGrid, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles, Compass,
+  ArrowUpRight, ChevronDown, ChevronLeft, Clipboard, Link2, Loader2, LogOut, MapPin, Plus, Search, Sparkles, Compass,
   Download, Lock, MessageCircle, ShieldCheck, Star, Trash2, Users, UtensilsCrossed, X, House, UserRound,
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
+import { FOOD_KINDS, FoodIcon } from "./FoodIcons.jsx";
 import { Icon, Mark } from "./Logo.jsx";
 import { readInput } from "./link.js";
 import AdminPanel from "./Admin.jsx";
@@ -31,26 +32,18 @@ const STAGE_LABEL = {
   tier3: "Xem hình ảnh",
 };
 
-// Ảnh mặc định khi quán chưa có loại: chọn theo tên để ổn định giữa các lần tải
-const FALLBACKS = [
-  ["🍜", "from-orange-300 to-rose-400"],
-  ["🍲", "from-amber-300 to-orange-500"],
-  ["🍣", "from-rose-300 to-pink-500"],
-  ["🥘", "from-yellow-300 to-amber-500"],
-  ["🍛", "from-lime-300 to-emerald-500"],
-  ["🥟", "from-sky-300 to-indigo-400"],
-];
+// Ảnh mặc định khi quán chưa có loại: chọn icon theo tên để ổn định giữa các lần tải (xem FoodIcons.jsx)
 
 // Mỗi loại quán có biểu tượng, màu pastel (ô danh mục) và màu đậm (ảnh mặc định, thanh bên thẻ)
 const CATEGORY = {
-  "cafe": { emoji: "☕", label: "Cafe", pastel: "bg-amber-100 dark:bg-amber-500/15", tint: "from-amber-200 to-orange-400", bar: "bg-amber-400", chip: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
-  "trà sữa": { emoji: "🧋", label: "Trà sữa", pastel: "bg-orange-100 dark:bg-orange-500/15", tint: "from-orange-100 to-amber-300", bar: "bg-orange-300", chip: "bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300" },
-  "quán ăn": { emoji: "🍜", label: "Quán ăn", pastel: "bg-brand-100 dark:bg-brand-500/15", tint: "from-orange-300 to-rose-400", bar: "bg-brand-500", chip: "bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-400" },
-  "nhà hàng": { emoji: "🍽️", label: "Nhà hàng", pastel: "bg-rose-100 dark:bg-rose-500/15", tint: "from-rose-300 to-pink-500", bar: "bg-rose-500", chip: "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300" },
-  "ăn vặt": { emoji: "🍡", label: "Ăn vặt", pastel: "bg-pink-100 dark:bg-pink-500/15", tint: "from-pink-200 to-fuchsia-400", bar: "bg-pink-400", chip: "bg-pink-100 text-pink-800 dark:bg-pink-500/15 dark:text-pink-300" },
-  "lẩu nướng": { emoji: "🔥", label: "Lẩu nướng", pastel: "bg-red-100 dark:bg-red-500/15", tint: "from-red-300 to-orange-600", bar: "bg-red-500", chip: "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300" },
-  "bar": { emoji: "🍸", label: "Bar", pastel: "bg-violet-100 dark:bg-violet-500/15", tint: "from-violet-300 to-indigo-500", bar: "bg-violet-500", chip: "bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300" },
-  "tiệm bánh": { emoji: "🥐", label: "Tiệm bánh", pastel: "bg-yellow-100 dark:bg-yellow-500/15", tint: "from-yellow-200 to-amber-400", bar: "bg-yellow-400", chip: "bg-yellow-100 text-yellow-800 dark:bg-yellow-500/15 dark:text-yellow-300" },
+  "cafe": { icon: "drink", label: "Cafe", pastel: "bg-amber-100 dark:bg-amber-500/15", tint: "from-amber-200 to-orange-400", bar: "bg-amber-400", chip: "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
+  "trà sữa": { icon: "drink", label: "Trà sữa", pastel: "bg-orange-100 dark:bg-orange-500/15", tint: "from-orange-100 to-amber-300", bar: "bg-orange-300", chip: "bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300" },
+  "quán ăn": { icon: "bowl", label: "Quán ăn", pastel: "bg-brand-100 dark:bg-brand-500/15", tint: "from-orange-300 to-rose-400", bar: "bg-brand-500", chip: "bg-brand-100 text-brand-700 dark:bg-brand-500/15 dark:text-brand-400" },
+  "nhà hàng": { icon: "dome", label: "Nhà hàng", pastel: "bg-rose-100 dark:bg-rose-500/15", tint: "from-rose-300 to-pink-500", bar: "bg-rose-500", chip: "bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300" },
+  "ăn vặt": { icon: "roll", label: "Ăn vặt", pastel: "bg-pink-100 dark:bg-pink-500/15", tint: "from-pink-200 to-fuchsia-400", bar: "bg-pink-400", chip: "bg-pink-100 text-pink-800 dark:bg-pink-500/15 dark:text-pink-300" },
+  "lẩu nướng": { icon: "bowl", label: "Lẩu nướng", pastel: "bg-red-100 dark:bg-red-500/15", tint: "from-red-300 to-orange-600", bar: "bg-red-500", chip: "bg-red-100 text-red-800 dark:bg-red-500/15 dark:text-red-300" },
+  "bar": { icon: "drink", label: "Bar", pastel: "bg-violet-100 dark:bg-violet-500/15", tint: "from-violet-300 to-indigo-500", bar: "bg-violet-500", chip: "bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300" },
+  "tiệm bánh": { icon: "banhmi", label: "Tiệm bánh", pastel: "bg-yellow-100 dark:bg-yellow-500/15", tint: "from-yellow-200 to-amber-400", bar: "bg-yellow-400", chip: "bg-yellow-100 text-yellow-800 dark:bg-yellow-500/15 dark:text-yellow-300" },
 };
 
 const catOf = (p) => CATEGORY[(p?.category || "").trim().toLowerCase()] || null;
@@ -447,13 +440,13 @@ function Answer({ convo, onClose, onExample, renderPlace }) {
 /* ---------- Ảnh ---------- */
 function Thumb({ src, seed, cat, className }) {
   const [broken, setBroken] = useState(false);
-  const [emoji, grad] = cat ? [cat.emoji, cat.tint] : FALLBACKS[hash(seed) % FALLBACKS.length];
+  const kind = cat ? cat.icon : FOOD_KINDS[hash(seed) % FOOD_KINDS.length];
   if (src && !broken)
     return (
       <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)}
         className={cx("object-cover", className)} />
     );
-  return <div className={cx("grid place-items-center bg-gradient-to-br text-3xl", grad, className)}>{emoji}</div>;
+  return <div className={cx("grid place-items-center bg-[#f3ecd9] dark:bg-stone-800", className)}><FoodIcon kind={kind} className="size-14 drop-shadow-sm" /></div>;
 }
 
 /* ---------- Video đang xử lý / lỗi ---------- */
@@ -642,7 +635,7 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onL
       {cat && <span aria-hidden="true" className={cx("absolute inset-y-0 left-0 w-1", cat.bar)} />}
       <div className="flex gap-3 p-3 pl-4">
         <a href={item.url} target="_blank" rel="noreferrer" title="Xem video" onClick={() => track("source_opened")}
-          className="shrink-0 overflow-hidden rounded-2xl">
+          className="shrink-0 self-start overflow-hidden rounded-2xl">
           <Thumb src={r.thumbnail} seed={p.name || item.url} cat={cat} className="size-20 sm:size-24" />
         </a>
         <div className="min-w-0 flex-1">
@@ -664,7 +657,7 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onL
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {cat && (
                 <span className={cx("rounded-full px-2 py-0.5 text-xs font-semibold", cat.chip)}>
-                  {cat.emoji} {cat.label}
+                  <FoodIcon kind={cat.icon} className="mr-1 inline size-4 align-[-3px]" />{cat.label}
                 </span>
               )}
               {price && (
@@ -741,7 +734,7 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, lists, onL
 
 /* ---------- Ô danh mục màu pastel ---------- */
 function CategoryTiles({ cats, total, filter, onPick }) {
-  const tiles = [{ key: null, emoji: "🍴", label: "Tất cả", n: total, pastel: "bg-brand-100 dark:bg-brand-500/15" }, ...cats.map((c) => ({ key: c.label, ...c }))];
+  const tiles = [{ key: null, icon: "bowl", label: "Tất cả", n: total, pastel: "bg-brand-100 dark:bg-brand-500/15" }, ...cats.map((c) => ({ key: c.label, ...c }))];
   return (
     <div className="grid grid-cols-4 gap-2.5">
       {tiles.map((t) => (
@@ -751,7 +744,7 @@ function CategoryTiles({ cats, total, filter, onPick }) {
             t.pastel,
             filter === t.key ? "ring-2 ring-brand-500 ring-offset-2 ring-offset-white dark:ring-offset-stone-950" : "hover:brightness-95",
           )}>
-          <span className="text-2xl">{t.emoji}</span>
+          <FoodIcon kind={t.icon} className="size-9" />
           <span className="mt-1 text-[0.7rem] font-semibold leading-tight text-stone-700 dark:text-stone-200">{t.label}</span>
           <span className="absolute right-1.5 top-1 text-[0.65rem] font-bold tabular-nums text-stone-500 dark:text-stone-400">{t.n}</span>
         </button>
@@ -779,7 +772,7 @@ function Recent({ entries, onPick }) {
             </div>
             <div className="p-3">
               <p className="truncate text-sm font-bold">{p.name}</p>
-              <p className="mt-0.5 truncate text-xs text-stone-500 dark:text-stone-400">{cat ? `${cat.emoji} ${cat.label}` : p.district || "Quán ăn"}</p>
+              <p className="mt-0.5 truncate text-xs text-stone-500 dark:text-stone-400">{cat ? cat.label : p.district || "Quán ăn"}</p>
             </div>
           </button>
         );
@@ -788,8 +781,10 @@ function Recent({ entries, onPick }) {
   );
 }
 
-/* ---------- Tờ trượt từ dưới lên ---------- */
-function Sheet({ open, onClose, title, children }) {
+/* ---------- Tờ trượt: toàn màn hình (mặc định) hoặc `compact` = tờ thấp trượt từ dưới lên cho form ngắn ----------
+   `flush`: phần thân không tự cuộn/không đệm, để nội dung (chat) tự chia chiều cao.
+   `bare`: không vẽ thanh tiêu đề, nội dung tự lo nút quay lại (chat). */
+function Sheet({ open, onClose, title, children, compact = false, flush = false, bare = false }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -797,37 +792,65 @@ function Sheet({ open, onClose, title, children }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-end bg-stone-900/45 backdrop-blur-[2px]" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
-        className="sheet-in mx-auto max-h-[90vh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-[2rem] bg-white p-5 pb-8 shadow-2xl dark:bg-stone-950">
-        <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-stone-200 dark:bg-stone-700" />
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-extrabold">{title}</h2>
-          <button onClick={onClose} aria-label="Đóng" className="rounded-full bg-stone-100 p-1.5 text-stone-500 dark:bg-stone-800"><X className="size-4" /></button>
+  if (compact)
+    return (
+      <div className="fixed inset-0 z-50 flex items-end bg-stone-900/45 backdrop-blur-[2px]" onClick={onClose}>
+        <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
+          className="sheet-in mx-auto max-h-[90vh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-[2rem] bg-white p-5 pb-8 shadow-2xl dark:bg-stone-950">
+          <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-stone-200 dark:bg-stone-700" />
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-extrabold">{title}</h2>
+            <button onClick={onClose} aria-label="Đóng" className="rounded-full bg-stone-100 p-1.5 text-stone-500 dark:bg-stone-800"><X className="size-4" /></button>
+          </div>
+          {children}
         </div>
-        {children}
+      </div>
+    );
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} className="sheet-in fixed inset-0 z-50 bg-white dark:bg-stone-950">
+      <div className="mx-auto flex h-full w-full max-w-xl flex-col">
+        {!bare && (
+          <header className="flex shrink-0 items-center gap-1 border-b border-orange-100 px-2 py-2.5 dark:border-stone-800">
+            <button onClick={onClose} aria-label="Quay lại" className="grid size-10 place-items-center rounded-full text-stone-700 hover:bg-orange-50 dark:text-stone-200 dark:hover:bg-stone-900">
+              <ChevronLeft className="size-6" />
+            </button>
+            <h2 className="text-lg font-extrabold">{title}</h2>
+          </header>
+        )}
+        <div className={flush ? "flex min-h-0 flex-1 flex-col px-4 pt-1" : "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-12 pt-4"}>
+          {children}
+        </div>
       </div>
     </div>
   );
 }
 
-/* ---------- Thanh điều hướng dưới cùng, nút + nổi ở giữa ---------- */
-function BottomNav({ onHome, onAsk, onAdd, onCats, onAccount, canAsk }) {
-  const item = "flex flex-col items-center gap-0.5 py-1.5 text-[0.65rem] font-semibold text-stone-400 transition hover:text-brand-600 disabled:opacity-30";
+/* ---------- Thanh điều hướng dưới cùng: Trang chủ, Khám phá, nút + nổi, Trò chuyện, Bạn bè (có huy hiệu) ---------- */
+function NavBadge({ n }) {
+  if (!n) return null;
+  return <span aria-hidden="true" className="absolute -right-2 -top-1 grid min-w-[1.1rem] place-items-center rounded-full bg-rose-500 px-1 text-[0.65rem] font-bold leading-[1.1rem] text-white ring-2 ring-white dark:ring-stone-900">{n > 99 ? "99+" : n}</span>;
+}
+
+function BottomNav({ onHome, onDiscover, onAdd, onChat, onFriends, chatUnread = 0, friendRequests = 0 }) {
+  const item = "flex flex-col items-center gap-1 py-2 text-[0.72rem] font-bold text-stone-600 transition hover:text-brand-600 active:scale-95 dark:text-stone-300";
+  const icon = "relative grid place-items-center";
   return (
-    <nav aria-label="Điều hướng" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 pb-3">
-      <div className="pointer-events-auto relative mx-auto grid max-w-xl grid-cols-5 items-center rounded-[1.75rem] bg-white px-2 pb-1.5 pt-1 shadow-[0_10px_40px_-8px_rgba(120,53,15,0.35)] dark:bg-stone-900">
-        <button onClick={onHome} className={cx(item, "text-brand-600")}><House className="size-5" />Trang chủ</button>
-        <button onClick={onAsk} disabled={!canAsk} className={item}><Sparkles className="size-5" />Tìm quán</button>
+    <nav aria-label="Điều hướng" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-3">
+      <div className="pointer-events-auto relative mx-auto grid max-w-xl grid-cols-5 items-center rounded-[1.75rem] bg-white px-1 pb-1 pt-0.5 shadow-[0_10px_40px_-8px_rgba(120,53,15,0.4)] ring-1 ring-orange-100 dark:bg-stone-900 dark:ring-stone-800">
+        <button onClick={onHome} className={cx(item, "!text-brand-600")}><House className="size-6" strokeWidth={2.4} />Trang chủ</button>
+        <button onClick={onDiscover} className={item}><Compass className="size-6" strokeWidth={2.2} />Khám phá</button>
         <div className="relative h-9">
           <button onClick={onAdd} aria-label="Lưu quán mới"
             className="absolute -top-8 left-1/2 grid size-14 -translate-x-1/2 place-items-center rounded-full bg-brand-500 text-white shadow-lg shadow-brand-500/45 ring-4 ring-white transition hover:bg-brand-600 active:scale-95 dark:ring-stone-900">
             <Plus className="size-7" strokeWidth={3} />
           </button>
         </div>
-        <button onClick={onCats} disabled={!canAsk} className={item}><LayoutGrid className="size-5" />Danh mục</button>
-        <button onClick={onAccount} className={item}><UserRound className="size-5" />Tài khoản</button>
+        <button onClick={onChat} aria-label={`Trò chuyện${chatUnread ? `, ${chatUnread} tin chưa đọc` : ""}`} className={item}>
+          <span className={icon}><MessageCircle className="size-6" strokeWidth={2.2} /><NavBadge n={chatUnread} /></span>Trò chuyện
+        </button>
+        <button onClick={onFriends} aria-label={`Bạn bè${friendRequests ? `, ${friendRequests} lời mời` : ""}`} className={item}>
+          <span className={icon}><Users className="size-6" strokeWidth={2.2} /><NavBadge n={friendRequests} /></span>Bạn bè
+        </button>
       </div>
     </nav>
   );
@@ -1354,24 +1377,8 @@ export default function App() {
             <span className="text-[1.4rem] font-extrabold tracking-tight" >MealMeal</span>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={() => setSheet("discover")} aria-label="Khám phá quán bạn bè" className="grid size-9 place-items-center rounded-full bg-white/25 backdrop-blur"><Compass className="size-4" /></button>
-            <button onClick={() => { setChatOpenId(null); setSheet("chat"); }}
-              aria-label={`Trò chuyện${chatUnread ? `, ${chatUnread} tin chưa đọc` : ""}`}
-              className="relative grid size-9 place-items-center rounded-full bg-white/25 backdrop-blur">
-              <MessageCircle className="size-4" />
-              {chatUnread > 0 && (
-                <span className="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[0.65rem] font-bold leading-4">{chatUnread > 99 ? "99+" : chatUnread}</span>
-              )}
-            </button>
-            <button onClick={() => setSheet("friends")} aria-label={`Bạn bè${friendsSummary.incoming ? `, ${friendsSummary.incoming} lời mời` : ""}`}
-              className="relative grid size-9 place-items-center rounded-full bg-white/25 backdrop-blur">
-              <Users className="size-4" />
-              {friendsSummary.incoming > 0 && (
-                <span className="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[0.65rem] font-bold leading-4">{friendsSummary.incoming}</span>
-              )}
-            </button>
             <button onClick={() => setSheet("account")} aria-label="Tài khoản"
-              className="grid size-9 place-items-center rounded-full bg-white/25 text-sm font-bold uppercase backdrop-blur">
+              className="grid size-11 place-items-center rounded-full bg-white text-base font-extrabold uppercase text-brand-600 shadow-md">
               {name.slice(0, 1)}
             </button>
           </div>
@@ -1475,15 +1482,16 @@ export default function App() {
       </main>
 
       <BottomNav
-        canAsk={items.length > 0}
+        chatUnread={chatUnread}
+        friendRequests={friendsSummary.incoming}
         onHome={() => { setConvo(null); setFilter(null); goTop(); }}
-        onAsk={() => { goTop(); setTimeout(() => askRef.current?.focus(), 250); }}
+        onDiscover={() => setSheet("discover")}
         onAdd={() => setSheet("add")}
-        onCats={() => tilesRef.current?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" })}
-        onAccount={() => setSheet("account")}
+        onChat={() => { setChatOpenId(null); setSheet("chat"); }}
+        onFriends={() => setSheet("friends")}
       />
 
-      <Sheet open={sheet === "add"} onClose={() => setSheet(null)} title="Lưu quán mới">
+      <Sheet compact open={sheet === "add"} onClose={() => setSheet(null)} title="Lưu quán mới">
         <p className="-mt-2 mb-4 text-sm text-stone-500 dark:text-stone-400">Dán link video review quán từ TikTok, YouTube hoặc Facebook.</p>
         <UrlForm onSubmit={submit} busy={busy} />
       </Sheet>
@@ -1514,10 +1522,10 @@ export default function App() {
         {sheet === "discover" && <DiscoverPanel onToast={setToast} onSaved={loadLibrary} onOpenFriends={() => setSheet("friends")} />}
       </Sheet>
 
-      <Sheet open={sheet === "chat"} onClose={() => { setSheet(null); loadChatSummary(); }} title="Trò chuyện">
+      <Sheet flush bare open={sheet === "chat"} onClose={() => { setSheet(null); loadChatSummary(); }} title="Trò chuyện">
         {sheet === "chat" && (
           <ChatPanel meId={user.id} places={places} initialId={chatOpenId} onToast={setToast} onUnread={setChatUnread}
-            onLibraryChanged={loadLibrary} />
+            onLibraryChanged={loadLibrary} onClose={() => { setSheet(null); loadChatSummary(); }} />
         )}
       </Sheet>
 

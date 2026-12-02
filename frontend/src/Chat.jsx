@@ -156,6 +156,22 @@ function ReportBox({ msg, onSend, onCancel }) {
   );
 }
 
+/* ---------- Một trang toàn màn hình trong tờ chat: thanh tiêu đề có nút quay lại + thân tự cuộn ---------- */
+const backBtn = "grid size-10 shrink-0 place-items-center rounded-full text-stone-700 hover:bg-orange-50 dark:text-stone-200 dark:hover:bg-stone-900";
+const bar = "-mx-4 flex shrink-0 items-center gap-1 border-b border-orange-100 px-2 py-2 dark:border-stone-800";
+
+function Page({ title, onBack, children }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className={bar}>
+        <button onClick={onBack} aria-label="Quay lại" className={backBtn}><ChevronLeft className="size-6" /></button>
+        <h2 className="min-w-0 flex-1 truncate text-lg font-extrabold">{title}</h2>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-10 pt-4">{children}</div>
+    </div>
+  );
+}
+
 /* ---------- Cài đặt nhóm ---------- */
 function GroupSettings({ conv, meId, friends, onBack, onToast, onChanged, onLeft }) {
   const [name, setName] = useState(conv.name);
@@ -189,10 +205,8 @@ function GroupSettings({ conv, meId, friends, onBack, onToast, onChanged, onLeft
   };
 
   return (
-    <div className="space-y-5 pb-4">
-      <button onClick={onBack} className="flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-brand-600">
-        <ChevronLeft className="size-4" /> {conv.name}
-      </button>
+    <Page title={`Cài đặt · ${conv.name}`} onBack={onBack}>
+    <div className="space-y-6">
 
       {owner && (
         <div className="flex gap-2">
@@ -280,6 +294,7 @@ function GroupSettings({ conv, meId, friends, onBack, onToast, onChanged, onLeft
       <button onClick={async () => { try { await api.leaveChat(conv.id); onToast("Đã rời nhóm."); onLeft(); } catch (e) { onToast(e.message); } }}
         className="text-sm font-semibold text-stone-400 hover:text-rose-600">Rời nhóm</button>
     </div>
+    </Page>
   );
 }
 
@@ -470,19 +485,19 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
     );
 
   return (
-    <div className="flex h-[70vh] flex-col">
-      <header className="mb-2 flex items-center gap-2">
-        <button onClick={onBack} aria-label="Quay lại" className="p-1 text-stone-500 hover:text-brand-600"><ChevronLeft className="size-5" /></button>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className={`${bar} mb-1`}>
+        <button onClick={onBack} aria-label="Quay lại" className={backBtn}><ChevronLeft className="size-6" /></button>
         <Avatar name={conv.name} className="size-9" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-bold leading-tight">{conv.name}</p>
           <p className="text-xs text-stone-500">{conv.kind === "group" ? `${conv.members.length} thành viên` : "Nhắn riêng"}</p>
         </div>
         {conv.kind === "group" && (
-          <button onClick={() => setComposer((v) => !v)} aria-label="Tạo bình chọn" title="Tạo bình chọn" className="p-1.5 text-stone-500 hover:text-brand-600"><ListChecks className="size-5" /></button>
+          <button onClick={() => setComposer((v) => !v)} aria-label="Tạo bình chọn" title="Tạo bình chọn" className="grid size-10 place-items-center rounded-full text-stone-600 hover:bg-orange-50 hover:text-brand-600 dark:text-stone-300 dark:hover:bg-stone-900"><ListChecks className="size-6" /></button>
         )}
         {conv.kind === "group" && (
-          <button onClick={() => setSettings(true)} aria-label="Cài đặt nhóm" className="p-1.5 text-stone-500 hover:text-brand-600"><Settings className="size-5" /></button>
+          <button onClick={() => setSettings(true)} aria-label="Cài đặt nhóm" className="grid size-10 place-items-center rounded-full text-stone-600 hover:bg-orange-50 hover:text-brand-600 dark:text-stone-300 dark:hover:bg-stone-900"><Settings className="size-6" /></button>
         )}
       </header>
       <p className="mb-1 text-[0.68rem] text-stone-400">MealMeal AI đọc khoảng 30 tin gần đây và các quán đã gửi ở đây khi được gọi bằng @MealMeal; tin chữ sẽ được gửi tới nhà cung cấp AI.</p>
@@ -529,7 +544,7 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
         </div>
       )}
       {picker && <div className="mb-2"><PlacePicker places={places} onPick={sendPlace} onClose={() => setPicker(false)} /></div>}
-      <form onSubmit={send} className="flex items-end gap-2 pt-2">
+      <form onSubmit={send} className="flex items-end gap-2 pb-3 pt-2">
         <button type="button" onClick={() => setPicker((v) => !v)} aria-label="Gửi quán" title="Gửi một quán"
           className="grid size-10 shrink-0 place-items-center rounded-full bg-orange-50 text-brand-600 hover:bg-orange-100 dark:bg-stone-800">
           <Plus className="size-5" />
@@ -573,10 +588,8 @@ function NewChat({ friends, onOpen, onBack, onToast }) {
   };
 
   return (
-    <div className="space-y-4 pb-4">
-      <button onClick={onBack} className="flex items-center gap-1 text-sm font-semibold text-stone-500 hover:text-brand-600">
-        <ChevronLeft className="size-4" /> Trò chuyện
-      </button>
+    <Page title="Cuộc trò chuyện mới" onBack={onBack}>
+    <div className="space-y-4">
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-800" role="tablist">
         {[[false, "Nhắn bạn"], [true, "Tạo nhóm"]].map(([g, label]) => (
           <button key={label} role="tab" aria-selected={group === g} onClick={() => setGroup(g)}
@@ -618,11 +631,12 @@ function NewChat({ friends, onOpen, onBack, onToast }) {
         </ul>
       )}
     </div>
+    </Page>
   );
 }
 
 /* ---------- Danh sách cuộc trò chuyện (tờ "Trò chuyện") ---------- */
-export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryChanged, initialId }) {
+export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryChanged, onClose, initialId }) {
   const [convs, setConvs] = useState(null);
   const [friends, setFriends] = useState([]);
   const [openId, setOpenId] = useState(initialId ?? null);
@@ -680,8 +694,9 @@ export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryCh
     return <NewChat friends={friends} onToast={onToast} onBack={() => setCreating(false)} onOpen={(id) => { setCreating(false); setOpenId(id); load(); }} />;
 
   return (
-    <div className="space-y-3 pb-4">
-      <button onClick={() => setCreating(true)} className={`${primary} flex items-center gap-1.5 py-2`}>
+    <Page title="Trò chuyện" onBack={onClose}>
+    <div className="space-y-3">
+      <button onClick={() => setCreating(true)} className={`${primary} flex items-center gap-1.5 py-2.5 text-sm`}>
         <Plus className="size-4" /> Cuộc trò chuyện mới
       </button>
       {!convs ? (
@@ -716,6 +731,7 @@ export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryCh
         </ul>
       )}
     </div>
+    </Page>
   );
 }
 
