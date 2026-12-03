@@ -18,7 +18,9 @@ AUDIO_FORMAT = "ba[abr<=64]/ba/b[height<=480]/b/bv*[height<=480]/bv*"
 # TikTok: KHÔNG dùng luồng audio-only (`media.mp3`). Với video có giọng đọc thêm lúc dựng, luồng đó chỉ là nhạc nền
 # và Whisper bịa ra "Hãy subscribe..." (đo ở docs/pipeline-eval-2026-12-03.md, F1). Bản gộp (3-20 MB) có đủ tiếng,
 # và vì có sẵn hình nên tầng 3 dùng lại luôn, khỏi tải lần hai.
-MUXED_FORMAT = "b/bv*+ba"
+# Cao tối đa 1280 (= "720p" của TikTok, chiều cao báo theo cạnh dài): nhỏ hơn bản 1080p ~60% (tải nhanh hơn, giải mã
+# ffmpeg nhanh hơn) mà vẫn đủ nét: tầng 3 thu về VIDEO_HEIGHT=720 và đọc lại địa chỉ ở 1024. Không có thì lấy tốt nhất.
+MUXED_FORMAT = "b[height<=1280]/b/bv*+ba"
 # Tầng 3 chỉ cần hình và sẽ thu về 360p: tải luồng hình không tiếng, khỏi phải ghép
 VIDEO_FORMAT = "bv*[height<=360]/bv*[height<=480]/b[height<=480]/b"
 
@@ -208,6 +210,21 @@ def extract_audio(media: Path, max_seconds: int | None = None) -> Path | None:
     filters = ["-af", f"atempo={speed:.2f}"] if 0.5 <= speed <= 2.0 and speed != 1.0 else []
     cut = ["-t", str(max_seconds)] if max_seconds else []
     _ffmpeg(*cut, "-i", str(media), "-vn", *filters, "-ac", "1", "-ar", "16000", "-b:a", "32k", str(out))
+    return out
+
+
+def extract_frames(video: Path, times: list[float], height: int, prefix: str = "vf") -> list[tuple[float, Path]]:
+    """Mỗi mốc thời gian một ảnh JPEG, độ phân giải cao (đọc chữ nhỏ như địa chỉ). → [(mốc, ảnh)]; mốc lỗi thì bỏ qua."""
+    out = []
+    for i, t in enumerate(times):
+        dst = video.with_name(f"{prefix}{i}.jpg")
+        try:
+            _ffmpeg("-ss", f"{max(t, 0):.2f}", "-i", str(video), "-frames:v", "1",
+                    "-vf", f"scale=-2:min(ih\\,{height})", "-q:v", "3", str(dst))
+        except subprocess.CalledProcessError:
+            continue
+        if dst.exists() and dst.stat().st_size:
+            out.append((t, dst))
     return out
 
 

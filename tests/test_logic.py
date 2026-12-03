@@ -123,6 +123,18 @@ def test_clean_transcript(raw, clean):
     assert pipeline.clean_transcript(raw) == clean
 
 
+# --- món: bỏ điểm chấm ghi nhầm vào chỗ giá, giữ giá thật ---
+def test_clean_dishes_drops_scores_and_duplicates():
+    got = pipeline.clean_dishes(["Mì ramen miso cay - 8.5/10", "Xiên nướng (7,5/10)", "Mì Jajang Bò Băm - 50k",
+                                 "mì jajang bò băm - 50k", "Vé 169k", "", "Cơm lươn: 8/10"])
+    assert got == ["Mì ramen miso cay", "Xiên nướng", "Mì Jajang Bò Băm - 50k", "Vé 169k", "Cơm lươn"]
+
+
+def test_parse_llm_cleans_dishes():
+    ex = parse_llm('{"places":[{"name":"A","dishes":["Mì - 8.5/10","Mì - 50k"]}]}')
+    assert ex.places[0].dishes == ["Mì", "Mì - 50k"]
+
+
 # --- cùng video_key đã xử lý → tái sử dụng, không gọi model ---
 def test_reuses_result_for_same_video(monkeypatch, tmp_path):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))

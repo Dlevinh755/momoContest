@@ -1,0 +1,111 @@
+{
+ "case": {
+  "id": 6,
+  "url": "https://www.tiktok.com/@kilalareview/video/7696096527869054215?lang=vi-VN",
+  "kind": "single_place_speech_early_address",
+  "note": "Mô tả của bạn: voice review sơ qua nhiều quán, địa chỉ gần đoạn đầu, cuối video nói sơ qua về giá. Thực tế video chỉ có MỘT quán (tập 'P3' của series ramen), nhiều món.",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình)",
+   "places": [
+    {
+     "name": "Yabai-Ten Ramen",
+     "address": "1119 Hoàng Sa, P. Nhiêu Lộc",
+     "district": null,
+     "hours": null,
+     "extra": "Giá nói trong voice: 50-120k; chấm điểm từng món (ramen miso cay 8.5/10, cơm lươn nướng 8.5/10, xiên nướng 7.5/10...)"
+    }
+   ],
+   "speech": "có",
+   "address_on": "hình, ~12-15 giây"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7696096527869054215",
+  "platform": "tiktok",
+  "title": "Xe #ramen này vừa ngon vừa chill nè #yatai #japanesefood #saigon #kil...",
+  "description": "Xe #ramen này vừa ngon vừa chill nè #yatai #japanesefood #saigon #kilalareview",
+  "tags": [],
+  "location": null,
+  "uploader": "kilalareview",
+  "duration": 88,
+  "upload_date": "20261013",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/o4B4GilBiInIwWZqwOfNOIKAKkB11B0WgCTwAu~tplv-tiktokx-origin.image?dr=14575&x-expires=1796475600&x-signature=IfeFGFWaBsgskzzUKfRRjQu9iMI%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Yabai-Ten Ramen",
+    "address": "1119 Hoàng Sa",
+    "district": "Phường Nhiêu Lộc",
+    "city": "TP.HCM",
+    "dishes": [
+     "Ramen Miso Cay",
+     "Mì Soba Xào",
+     "Cơm Lươn Nướng",
+     "Xiên Nướng"
+    ],
+    "price_range": "50k-120k",
+    "category": "quán ăn",
+    "vibe_tags": [
+     "xe ramen đường phố",
+     "nhộn nhịp",
+     "ngồi quầy bếp",
+     "bàn thấp thoải mái",
+     "phong cách Nhật yatai"
+    ],
+    "price_min": 50000,
+    "price_max": 120000,
+    "opening_hours": null,
+    "review": "Ramen miso cay có nước hầm xương ngọt béo kết hợp miso đậm đà, đầu ớt thơm thoảng cay nhẹ; mì soba xào thịt heo bắp cải trên lửa lớn thơm nóng, bắp cải giòn, phủ mayonnaise và cá bào katsuobushi. Quán đông nhưng nhiều nhân viên nên món lên nhanh, giá từ 50-120k.",
+    "timestamps": [
+     "00:12",
+     "00:20",
+     "00:37",
+     "00:49",
+     "00:57",
+     "01:02"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech",
+     "caption"
+    ],
+    "confidence": 0.9,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 3,
+  "needs_review": false,
+  "cost_usd": 0.000857,
+  "transcript": "Đúng là không phải tự nhiên mà quán ramen đường phố này viral trên sợi chỉ. Đây cũng là một xe ramen mà hợp khẩu vị tụi mình nhất cho đến hiện tại.  Tiếp tục khám phá bản đồ gia ta ramen, điểm nhường hôm nay của Akilala là gia bai ten ramen.  Nằm trên đường hoàn xa, gia bai ten có đúng cái file mà tụi mình thích, có không hứng nhộn nhịp nè.  Có thể ngồi ngay quầy đợi xem đầu bếp chế biến, hoặc là chọn một đàn ngồi thoải mái hơn.  Quán đông nhưng bù lại có nhiều nhân viên nên món lên khá nhanh, không phải chờ quá lâu.  Đầu tiên tụi mình thử ramen miso cay. Tô này có nền nước dù ngọt béo thừa xương, kết hợp với miso nên khá đậm đà.  cảm nhận được vị ưu man mi đặc trưng của miso và độ ngọt của nước dùng.  Miso 3 thì được xào cùng thịt heo và bắp cải trên lửa lớn,  nên vừa ra bàn đã nghe mùi thơm bị chạo nóng rồi.  Sợi mì quyện đều với phần sốt đậm đà, bắp cải vẫn có chút giòn.  Phía trên thì phủ thêm mayonnaise béo ngậy và cá bào katsuobushi to bản,  hòa vị rất là bắt miệng.  Ngoài 2 món mì, nếu muốn ăn non bụng hơn thì mọi người có thể thử thêm cơm lưu nướng nè.  Lớp trứng phủ mềm mượt, béo nhẹ, kết hợp với phần lưu nướng mềm mọng  và lớp sốt ngọt mặn ống mắm rất là ngon.  Gà đánh kharai ghe hoặc là các loại xin nướng ở đây cũng bổ nát.  Với mức giá khoảng 50-120 cành, giá bai ti là một lựa chọn đáng cân nhắc,  Hẹn gặp lại các bạn trong những video tiếp theo.",
+  "duration_s": null,
+  "timings": {
+   "metadata": 5.27,
+   "llm1": 2.44,
+   "download": 6.56,
+   "audio": 0.47,
+   "asr": 5.27,
+   "shrink": 5.56,
+   "wait_frames": 0.33,
+   "llm3": 7.42,
+   "total": 25.33
+  },
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 25.3
+}

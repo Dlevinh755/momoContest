@@ -20,7 +20,7 @@ def _settings(monkeypatch, **env):
 
 # --- dừng sau tầng 2 khi confidence ≥ 0.6, không chạy tầng 3 ---
 def test_stops_at_tier2_with_medium_confidence(monkeypatch, tmp_path):
-    _settings(monkeypatch, RESOLVER="none")
+    _settings(monkeypatch, RESOLVER="none", MERGE_TIER2="false")
     monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
     monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
     monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda *a: None)
@@ -42,7 +42,7 @@ def test_stops_at_tier2_with_medium_confidence(monkeypatch, tmp_path):
 
 def test_tier2_without_address_goes_to_tier3(monkeypatch, tmp_path):
     """Có tên + confidence 0.65 nhưng chưa có địa chỉ: địa chỉ thường chỉ hiện trên hình cuối video → lên tầng 3."""
-    _settings(monkeypatch, RESOLVER="none")
+    _settings(monkeypatch, RESOLVER="none", MERGE_TIER2="false")
     monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
     monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
     monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda *a: None)
@@ -58,6 +58,82 @@ def test_tier2_without_address_goes_to_tier3(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "_extract", fake_extract)
     out = pipeline.run_tiers("https://tiktok.com/x")
     assert tiers == [1, 2, 3] and out.extraction.places[0].address and not out.extraction.needs_review
+
+
+# --- gộp tầng 2 vào tầng 3: một lời gọi có đủ caption + transcript + khung hình ---
+def _merged_setup(monkeypatch, tmp_path, *, tier1_address=None):
+    _settings(monkeypatch, RESOLVER="none")   # MERGE_TIER2 mặc định bật
+    calls = []
+    monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok", "duration": 30})
+    monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
+    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda *a: tmp_path / "a.mp3")
+    monkeypatch.setattr(pipeline.fetch, "has_video", lambda m: True)
+    monkeypatch.setattr(pipeline.openrouter, "transcribe",
+                        lambda *a, **k: pipeline.openrouter.CallResult(text="Quán Hancook nè", cost_usd=0.0003))
+
+    def fake_extract(meta, transcript, video, *, model, job_id, tier):
+        calls.append((tier, transcript, video))
+        addr = tier1_address if tier == 1 else "263 Nguyễn Tri Phương"
+        return LLMExtraction(places=[Place(name="Hancook", address=addr, confidence=0.9)]), 0.0001
+
+    monkeypatch.setattr(pipeline, "_extract", fake_extract)
+    return calls
+
+
+def test_merged_mode_makes_one_call_with_transcript_and_frames(monkeypatch, tmp_path):
+    calls = _merged_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(pipeline.fetch, "shrink_video", lambda *a: tmp_path / "s.mp4")
+    out = pipeline.run_tiers("https://tiktok.com/x")
+    assert [c[0] for c in calls] == [1, 3]                        # không còn lời gọi tầng 2
+    assert calls[1][1] == "Quán Hancook nè" and calls[1][2] == tmp_path / "s.mp4"
+    assert out.extraction.stopped_at_tier == 3 and not out.extraction.needs_review
+    assert out.extraction.cost_usd == pytest.approx(0.0001 + 0.0003 + 0.0001)
+    assert {"download", "asr", "shrink", "llm1", "llm3", "total"} <= set(out.extraction.timings)
+
+
+def test_merged_mode_runs_asr_and_shrink_at_the_same_time(monkeypatch, tmp_path):
+    import threading
+    _merged_setup(monkeypatch, tmp_path)
+    shrink_started, asr_started = threading.Event(), threading.Event()
+
+    def shrink(*a):
+        shrink_started.set()
+        assert asr_started.wait(5), "ASR không chạy chồng với shrink"
+        return tmp_path / "s.mp4"
+
+    def asr(*a, **k):
+        asr_started.set()
+        assert shrink_started.wait(5), "shrink không chạy chồng với ASR"
+        return pipeline.openrouter.CallResult(text="x", cost_usd=0.0)
+
+    monkeypatch.setattr(pipeline.fetch, "shrink_video", shrink)
+    monkeypatch.setattr(pipeline.openrouter, "transcribe", asr)
+    assert pipeline.run_tiers("https://tiktok.com/x").extraction.stopped_at_tier == 3
+
+
+def test_merged_mode_stops_at_tier1_when_caption_has_address(monkeypatch, tmp_path):
+    calls = _merged_setup(monkeypatch, tmp_path, tier1_address="1 Lê Lợi")
+    monkeypatch.setattr(pipeline.fetch, "shrink_video", lambda *a: pytest.fail("không được thu nhỏ video"))
+    assert pipeline.run_tiers("https://tiktok.com/x").extraction.stopped_at_tier == 1
+    assert [c[0] for c in calls] == [1]
+
+
+def test_merged_mode_keeps_tier1_when_frames_fail(monkeypatch, tmp_path):
+    _merged_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(pipeline.fetch, "shrink_video", lambda *a: (_ for _ in ()).throw(RuntimeError("ffmpeg lỗi")))
+    out = pipeline.run_tiers("https://tiktok.com/x")
+    assert out.status == "partial" and out.extraction.stopped_at_tier == 1 and out.extraction.needs_review
+    assert "Tầng 3" in out.error and "ffmpeg" in out.error
+
+
+def test_merged_mode_downloads_picture_when_media_has_none(monkeypatch, tmp_path):
+    _merged_setup(monkeypatch, tmp_path)
+    got = []
+    monkeypatch.setattr(pipeline.fetch, "has_video", lambda m: False)
+    monkeypatch.setattr(pipeline.fetch, "download_video", lambda *a: got.append("dl") or tmp_path / "v2.mp4")
+    monkeypatch.setattr(pipeline.fetch, "shrink_video", lambda video, *a: got.append(video.name) or tmp_path / "s.mp4")
+    pipeline.run_tiers("https://youtu.be/x")
+    assert got == ["dl", "v2.mp4"]
 
 
 def test_tier3_still_missing_address_needs_review(monkeypatch, tmp_path):

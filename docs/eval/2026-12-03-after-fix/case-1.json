@@ -1,0 +1,95 @@
+{
+ "case": {
+  "id": 1,
+  "url": "https://www.tiktok.com/@phucphungphinh203/video/7700935582217702664?lang=vi-VN",
+  "kind": "onscreen_prices",
+  "note": "Quán buffet có giá các loại vé, giá khác nhau theo ngày trong tuần, ưu đãi học sinh sinh viên; địa chỉ hiện trên hình gần cuối video.",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình)",
+   "places": [
+    {
+     "name": "Hàn Quốc Quán",
+     "address": "300-302 Nguyễn Gia Trí",
+     "district": "Bình Thạnh",
+     "hours": null,
+     "extra": "Vé 169k (T2-T6 11h-16h); trưa T7-CN đi 4 tính 3 = 187k; HSSV giảm 10% với vé 249k"
+    }
+   ],
+   "speech": "có (voice review đầy đủ)",
+   "address_on": "hình, gần cuối video"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7700935582217702664",
+  "platform": "tiktok",
+  "title": "Buffet 169k mà có bò ở Bình Thạnh??? #AnCungTikTok #ReviewFood #phucp...",
+  "description": "Buffet 169k mà có bò ở Bình Thạnh??? #AnCungTikTok #ReviewFood #phucphungphinh #reviewdoan #binhthanhangi ",
+  "tags": [],
+  "location": null,
+  "uploader": "phucphungphinh203",
+  "duration": 57,
+  "upload_date": "20261026",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/oQOWQUEDoUfBNqUEOqzfEswQCwFw0RA3WBBv1g~tplv-tiktokx-origin.image?dr=14575&x-expires=1796472000&x-signature=Up80VFN%2Be9T8st4J7NuqwO2zPk8%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Hàn Quốc Quán",
+    "address": "300-302 Nguyễn Gia Trí",
+    "district": "Bình Thạnh",
+    "city": "TP.HCM",
+    "dishes": [
+     "Buffet lẩu nướng Hàn Quốc ~100 món (có thịt bò) - 169k",
+     "Buffet trưa T7-CN đi 4 tính 3 - 187k",
+     "Buffet vé 249k (HSSV giảm 10%)",
+     "~15 món chiên",
+     "Lẩu 2 ngăn",
+     "Cơm chiên kim chi"
+    ],
+    "price_range": "169k-249k",
+    "category": "lẩu nướng",
+    "vibe_tags": [
+     "buffet",
+     "nhà hàng"
+    ],
+    "price_min": 169000,
+    "price_max": 249000,
+    "opening_hours": "11h-16h (T2-T6)",
+    "review": "Buffet lẩu nướng Hàn Quốc 169k T2-T6 khung 11h-16h với gần 100 món gồm nướng heo bò gà, ~15 món chiên, lẩu 2 ngăn, món ăn sẵn, kem và nước ngọt; trưa T7-CN đi 4 tính 3 còn 187k, HSSV giảm 10% cho vé 249k. Thịt không tẩm ướp nhiều gia vị nên giữ độ tươi, nướng thơm, ăn kèm rau cuốn chấm sốt.",
+    "timestamps": [
+     "00:41",
+     "00:49"
+    ],
+    "evidence": [
+     "caption",
+     "speech",
+     "onscreen"
+    ],
+    "confidence": 0.9,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 3,
+  "needs_review": false,
+  "cost_usd": 0.001726,
+  "transcript": "Nghe người ta đổn ở Binh Thạnh chỉ cần cầm đúng 169k là được thưởng thức gần trăm món từ nướng đến lẩu, đặc biệt là có thịt bò luôn nha.  Điều quan trọng là phải nói lại 3 lần luôn á.  Trong vé 169k thì mọi người đã được thưởng thức buffet các món chiên rồi đến các món tráng miệng từ kem cho đến nước ngọt luôn rồi nha.  Điều về menu nướng thì phải nói là rất là nhiều loại từ heo, bò cho đến gà.  Thịt ở bên này tôi thấy nhà hàng không đi theo gu tẩm ướp quá nhiều gia vị vậy nên vẫn giữ lại tốt nhất độ tươi thơm của trời đất ơi.  Tôi nói là nướng lên miếng thịt thơm phức luôn nha mọi người.  Khi ăn thì mọi người nhớ cuốn với rau rồi chấm thêm miếng nước sốt là ngon nhức nhối luôn nha.  Ăn nướng xong thì mọi người nhớ ăn thêm lẩu.  Tôi thấy lẩu cũng ngon lắm.  Rồi nướng mà tôi quên mất là các món ăn sẵn ở bên này cũng rất là ngon  Cũng khá là đầy đủ nhiều loại để cho mọi người lựa chọn  Về giá vé 169k thì mọi người chỉ cần đi từ thứ 2 đến thứ 6 vào khung giờ như trên bản hình  Còn riêng vào ngày thứ 7 chủ nhật thì có chương trình đi 4 tiếng điền 3  Vậy nên tính ra thì chỉ có 187k mọi người nhé  Trước hết học sinh sinh viên thì sẽ được giảm 10% giá vé  Nhân viên ở quán thì siêu dễ thương, nhiệt tình, đặc biệt là chú giữ xe  Vậy nên nếu như mà có gì thì mọi người nhớ ghé đây trải nghiệm thử nha  Bye bye",
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 131.9
+}

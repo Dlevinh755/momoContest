@@ -1,0 +1,210 @@
+{
+ "case": {
+  "id": 5,
+  "url": "https://www.tiktok.com/@tieusanhanuong/video/7598071233158302983?lang=vi-VN",
+  "kind": "multi_place_speech",
+  "note": "Nhiều quán trong một video, voice review sơ mỗi quán, địa chỉ hiện ở cuối đoạn trước khi sang quán mới.",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình + nghe lại bằng âm thanh của file video)",
+   "places": [
+    {
+     "name": "Bún riêu cay Mận (tên cách điệu, khó đọc; voice nói 'bún riêu cay mận', 'bán gần 50 năm')",
+     "address": "350 Hoà Hảo, F.8, Q.10",
+     "hours": "13:30 - hết"
+    },
+    {
+     "name": "Khải Ký Mì Gia",
+     "address": "119 Vĩnh Viễn, Q.10",
+     "hours": "6:00-11:00 & 17:00-23:00"
+    },
+    {
+     "name": "Cơm Tấm Nga",
+     "address": "746 Sư Vạn Hạnh, Q.10",
+     "hours": "7:00-22:00"
+    },
+    {
+     "name": "Sợi & Sốt - Mì Ý - Hoà Hảo",
+     "address": "494/28 Hoà Hảo, F.8, Q.10",
+     "hours": "9:00-19:00"
+    }
+   ],
+   "speech": "có, 4 quán, nhưng chỉ nằm trong âm thanh của file video, KHÔNG có trong luồng audio-only mà TikTok trả về",
+   "address_on": "hình, mỗi quán một đoạn"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7598071233158302983",
+  "platform": "tiktok",
+  "title": "Tổng Hợp các quán ăn ngon tại Quận 10 với nhiều món ngon lắm nè. Quận...",
+  "description": "Tổng Hợp các quán ăn ngon tại Quận 10 với nhiều món ngon lắm nè. Quận 10 ăn gì ? #tieusanhdaily #ancungtiktok #reviewanngon #anngon #amthuc ",
+  "tags": [],
+  "location": null,
+  "uploader": "tieusanhanuong",
+  "duration": 75,
+  "upload_date": "20260122",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/ooCXAxt4TLJecI4FQSIGvbeeQtT3AokjDoxlOj~tplv-tiktokx-origin.image?dr=14575&x-expires=1796472000&x-signature=KyHdkXDoX0Fa4fsPhcQIOhzCEZs%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Bún Riêu Cây Mần",
+    "address": "350 Hồ Hảo Hớn",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "Bún riêu (riêu, đậu cà, tôm khô)"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [
+     "bình dân",
+     "vỉa hè"
+    ],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "13:30 - đến hết",
+    "review": "Quán bán gần 50 năm, bún riêu tối giản chỉ có riêu, đậu cà với tôm khô, bán nhanh hết.",
+    "timestamps": [
+     "00:18"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech"
+    ],
+    "confidence": 0.85,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Khải Ký Mì Gia",
+    "address": "119 Vĩnh Viễn",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "Hủ tiếu / mì người Hoa - 40k-60k",
+     "Trẩm xá xíu",
+     "Xíu quát",
+     "Xương tết"
+    ],
+    "price_range": "40k-60k",
+    "category": "quán ăn",
+    "vibe_tags": [
+     "ngăn nắp",
+     "vệ sinh sạch sẽ"
+    ],
+    "price_min": 40000,
+    "price_max": 60000,
+    "opening_hours": "6:00-11:00 & 17:00-23:00",
+    "review": "Tiệm hủ tiếu người Hoa ngăn nắp, vệ sinh sạch sẽ, giá từ 40-50-60k, món đa dạng và đặc biệt có bán xương tết.",
+    "timestamps": [
+     "00:26",
+     "00:29"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech"
+    ],
+    "confidence": 0.85,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Cơm Tấm Nga",
+    "address": "746 Sư Vạn Hạnh",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "Cơm tấm sườn ướp",
+     "Nạc giòn",
+     "Chả sòi điệp",
+     "Xíu mại tô"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [
+     "bình dân"
+    ],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "7:00-22:00",
+    "review": "Cơm tấm đa dạng món, sườn ướp ngon, có món mới lạ như chả sòi điệp, xíu mại tô; nước mắm của quán xuất sắc.",
+    "timestamps": [
+     "00:41",
+     "00:44"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech"
+    ],
+    "confidence": 0.85,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Sợi & Sốt - Mì Ý - Hồ Hảo Hớn",
+    "address": "454/28 Hồ Hảo Hớn, F.8",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "Mì Ý",
+     "Xúc xích"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "9:00-19:00",
+    "review": null,
+    "timestamps": [
+     "00:55"
+    ],
+    "evidence": [
+     "onscreen"
+    ],
+    "confidence": 0.7,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": true,
+  "stopped_at_tier": 3,
+  "needs_review": true,
+  "cost_usd": 0.002822,
+  "transcript": "Đây rồi, tổng hợp các quán ngon tại quận 10 Dân quận 10 ăn gì ở đâu thì nhớ comment thêm trong clip này Để Tiểu Sanh hoàn thiện hơn về cái series ăn ngon tại quận 10 Vì Tiểu Sanh tin chắc rằng quận 10 còn rất là nhiều quán ngon Một quán siêu loco ở quận 10 đã bán gần 50 năm Và đây là bún riêu cay mẫn Ồ, cái kiểu bún riêu mà tối giản nhất có thể Nhưng mang một cái sợi lôi cũng vần ngon mị khó cưỡng Một tô ở đây chỉ có riêu, đậu cà với tâm khô à Mà nó ngon mà nhanh hết dữ lắm Tiếp theo là một tiệm hủ tiếu người Hoa Đây là một quán rất là ngăn nắp, vệ sinh sạch sẽ Mà giá thành cực kỳ yêu thương, chỉ từ 40-50-60 Món ăn rất là đa dạng nha, hợp trẩm xá xíu cá, xíu quát Đặc biệt là quán bán xương tết luôn á Đây là quán cơm tắm nha, là một trong những quán cơm tắm bán rất là đa dạng món Đặc biệt luôn là có nạt giòn nạt, sườn ướp rất là ngon Và các tích bên đều khá là chất lượng Có các món khá là mới lạ như chả sòi điệp hay là xíu mại tô Một điểm cộng là nước mắm của quán là rất xuất sắc quán có trên xanh vàng cam, các bạn sập cái tên này nè một mình Tiểu Xanh nhỏ bé, chưa thể khám phá được hết quận 10 nên ở quận 10 có quán nào ngon đặc biệt là các bán đô cồ lâu năm thì mấy ní nhớ comment chỉ cho Tiểu Xanh với nha xin chào và hẹn gặp lại các bạn ở các phần tiếp theo nhớ luôn video này lại để có các quán ăn ngon tiếp theo",
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 44.9
+}

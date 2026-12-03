@@ -58,10 +58,9 @@ Ghi lại những gì phát hiện hoặc chấp nhận đánh đổi trong đ�
 - **Đánh đổi:** ghim ước lượng (OSM tra theo địa chỉ) cho bản đồ đầy hơn nhưng có thể lệch cả khu phố; chọn vẽ khác (viền đứt) và nói rõ thay vì ẩn đi. Kết quả OSM ngoài Việt Nam bị bỏ.
 - **Đề xuất:** bật resolver Google để có toạ độ chính xác (A1); đo tỉ lệ có vị trí bằng lệnh `coverage` của P5; với quán chưa có vị trí cho người dùng tự đặt ghim bằng cách thêm lại tại chỗ.
 
-### A5. Kết quả trích xuất được cache theo link, cải tiến pipeline không áp dụng cho video cũ
-- **Thấy ở đâu:** `find_done_job` tái dùng job `done`. Video @1phutsaigon nếu từng `done` trước khi sửa vẫn trả kết quả cũ không có địa chỉ.
-- **Tác động:** mọi cải tiến chất lượng (như sửa lấy khung hình) chỉ có tác dụng với video mới; không có cách "trích xuất lại".
-- **Đề xuất:** lưu `pipeline_version` trong job và nút admin "trích xuất lại" (hoặc tự chạy lại khi phiên bản cũ hơn và người dùng yêu cầu); đặt trần chi phí cho việc chạy lại hàng loạt.
+### A5. Kết quả trích xuất được cache theo link, cải tiến pipeline không áp dụng cho video cũ (đã có công cụ chạy lại, 2026-12-03)
+- **Đã làm:** `jobs.pipeline_version` (migration 0015, hằng `pipeline.PIPELINE_VERSION`, job cũ = 0) và lệnh `python -m app.cli reextract` (mặc định chỉ xem trước; `--apply` sao lưu DB rồi chạy lại, dừng khi chạm `--max-cost`). Chạy lại **tại chỗ và giữ nguyên chỉ số quán** (sao, bình luận, danh sách gắn với quán qua `(job_id, idx)`): quán mới khớp quán cũ thì ghi vào đúng chỗ cũ, quán chưa khớp nối cuối, quán cũ không bao giờ bị xoá. Chi tiết trong `CLAUDE.md`.
+- **Còn lại:** (1) lệnh chỉ chạy khi admin gọi, chưa có nút trên web; (2) khi chạy lại, tên / địa chỉ chỉ bị thay nếu lần đọc mới tự tin ít nhất bằng lần cũ, nhưng độ tin cậy do chính model tự báo nên không phải thước đo chắc chắn; (3) tên trong `shared_places` không được cập nhật (chỉ điền địa chỉ còn trống), nên một quán đổi tên sau khi chạy lại vẫn có thể được gộp theo tên cũ ở người khác; (4) phải nhớ tăng `PIPELINE_VERSION` mỗi khi cải tiến pipeline thì lệnh mới thấy video cần chạy lại.
 
 ---
 

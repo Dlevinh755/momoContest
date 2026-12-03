@@ -48,12 +48,16 @@ def list_jobs(limit: int = 30) -> list[Job]:
     return [j for j in (get_job(i) for i in ids) if j]
 
 
-def update_job(job_id: str, status: str, result: Extraction | None = None, error: str | None = None) -> None:
+def update_job(job_id: str, status: str, result: Extraction | None = None, error: str | None = None,
+               version: int | None = None) -> None:
+    """`version` = phiên bản pipeline đã tạo kết quả (None: không đổi cột pipeline_version)."""
     with db._lock, db.connect() as conn:
         conn.execute(
             "UPDATE jobs SET status=?, result=?, error=?, updated_at=? WHERE id=?",
             (status, result.model_dump_json() if result else None, error, db.now(), job_id),
         )
+        if version is not None:
+            conn.execute("UPDATE jobs SET pipeline_version=? WHERE id=?", (version, job_id))
 
 
 def get_job(job_id: str) -> Job | None:
@@ -117,6 +121,30 @@ def find_bad(include_review: bool = True) -> list[dict]:
                 reason = "failed"
         if reason:
             out.append({"id": r["id"], "url": r["url"], "status": r["status"], "reason": reason})
+    return out
+
+
+def find_stale(version: int, only: str = "fix", job_ids: list[str] | None = None) -> list[dict]:
+    """Job đã xong bằng pipeline cũ hơn `version` và nên chạy lại. only: "review" (còn needs_review), "noaddr" (có quán
+    chưa có địa chỉ), "fix" (một trong hai), "all". `job_ids` thu hẹp vào các job này. Không bao giờ trả job đang chạy."""
+    with db.connect() as conn:
+        rows = conn.execute("SELECT id, url, result, pipeline_version FROM jobs "
+                            "WHERE status='done' AND pipeline_version < ? ORDER BY created_at", (version,)).fetchall()
+    out = []
+    for r in rows:
+        if job_ids is not None and r["id"] not in job_ids:
+            continue
+        try:
+            res = json.loads(r["result"]) if r["result"] else None
+        except ValueError:
+            res = None
+        if not res or not res.get("places"):
+            continue                                  # không có quán nào để cải thiện
+        review = bool(res.get("needs_review"))
+        noaddr = any(p.get("name") and not (p.get("address") or "").strip() for p in res["places"])
+        if only == "all" or (only in ("review", "fix") and review) or (only in ("noaddr", "fix") and noaddr):
+            out.append({"id": r["id"], "url": r["url"], "version": r["pipeline_version"],
+                        "reason": "review" if review else "noaddr"})
     return out
 
 

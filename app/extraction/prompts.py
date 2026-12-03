@@ -33,11 +33,12 @@ Quy tắc:
   từ transcript khi nó hợp lý và không mâu thuẫn với caption / hình ảnh.
 - MÓN VÀ GIÁ: liệt kê đủ các món cụ thể mà video nói tới hoặc hiện chữ, mỗi món gắn giá nếu có ("Món A - 50k").
   Giá viết số: 50k, 85k; "xu", "ngàn", "nghìn", "k" đều là nghìn đồng ("155xu" = 155k). Món không nói giá thì
-  không đoán giá. Giá theo hạng vé / ngày trong tuần thì ghi từng mức vào dishes hoặc review ("Vé 169k T2-T6,
-  187k T7-CN").
-- TRÁNH từ chung chung không mang thông tin: "giá rẻ", "giá bình dân", "giá mềm", "giá học sinh sinh viên",
-  "siêu ngon", "ngon rẻ chất lượng", "đáng thử", "ngon bổ rẻ". Thay bằng thông tin cụ thể (số tiền, tên món,
-  điều kiện). Chỉ nói được chung chung mà không có số thì để null (price_range) hoặc bỏ qua, đừng viết lại cụm đó.
+  không đoán giá. Điểm chấm (vd "8.5/10") KHÔNG phải giá, không ghi vào dishes; mỗi món một mục (một món có
+  nhiều mức giá thì gộp "Món A - 40k-60k"). Giá theo hạng vé / ngày trong tuần thì ghi từng mức vào dishes
+  hoặc review ("Vé 169k T2-T6, 187k T7-CN").
+- TRÁNH từ chung chung không mang thông tin trong dishes, price_range và review: "giá rẻ", "giá bình dân",
+  "bình dân", "giá mềm", "giá học sinh sinh viên", "siêu ngon", "ngon rẻ chất lượng", "đáng thử", "ngon bổ rẻ".
+  Thay bằng thông tin cụ thể (số tiền, tên món, điều kiện). Chỉ nói được chung chung mà không có số thì để null (price_range) hoặc bỏ qua, đừng viết lại cụm đó.
   Ưu đãi phải nêu rõ đối tượng, mức, điều kiện: "giảm 10% cho học sinh sinh viên khi mua vé 249k", không viết
   "giá học sinh sinh viên".
 - Tên quán: khi có cả tên trên biển hiệu / chữ trên hình và tên nghe từ transcript mà khác nhau (Whisper hay sai

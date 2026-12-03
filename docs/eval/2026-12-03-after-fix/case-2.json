@@ -1,0 +1,94 @@
+{
+ "case": {
+  "id": 2,
+  "url": "https://www.tiktok.com/@minn.cookie/video/7677548939226369300?lang=vi-VN",
+  "kind": "speech_dishes_prices",
+  "note": "Có mô tả quán, mô tả vài món và giá một vài món (có món chỉ mô tả, không nói giá); địa chỉ trên ảnh và script cuối video.",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình)",
+   "places": [
+    {
+     "name": "Hancook Korean Fast Food",
+     "address": "263 Nguyễn Tri Phương, P. Diên Hồng",
+     "district": "Quận 10 (cũ)",
+     "hours": "9h-22h",
+     "extra": "Giá hiện trên hình: Mì Jajang Bò Băm 50, Thịt Heo Sốt Chua Ngọt 85, Mì Bibim Bò Mỹ 65, Tokbokki Ramen 45 (nghìn). Tên đúng là HANCOOK (Whisper nghe thành Hankook)"
+    }
+   ],
+   "speech": "có",
+   "address_on": "hình, ~8 giây cuối"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7677548939226369300",
+  "platform": "tiktok",
+  "title": "Ở Sài Gòn, có một quán Mì Tương Đen học sinh sinh viên, ngon ơi là ng...",
+  "description": "Ở Sài Gòn, có một quán Mì Tương Đen học sinh sinh viên, ngon ơi là ngon #MinnCookie #AnCungTikTok #ReviewAnNgon #LearnOnTikTok #mituongden ",
+  "tags": [],
+  "location": null,
+  "uploader": "minn.cookie",
+  "duration": 104,
+  "upload_date": "20260824",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/oMR6LBsTAowIdChqICcFEDejIB2fkb7MTgDIEv~tplv-tiktokx-origin.image?dr=14575&x-expires=1796472000&x-signature=uRiHLjEzXy4rQOWhdqR95YNagOE%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Hancook Korean Fast Food",
+    "address": "263 Nguyễn Tri Phương, P. Điện Hồng",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "Mì Jajang Bò Băm - 50k",
+     "Thịt Heo Sốt Chua Ngọt - 85k",
+     "Mì Bibim Bà Mẹ - 65k",
+     "Ba Chỉ Heo Nướng Tương Đỏ - 130k",
+     "Cơm Trộn Cua Thịt Bò - 58k"
+    ],
+    "price_range": "50k-130k",
+    "category": "quán ăn",
+    "vibe_tags": [
+     "bình dân",
+     "đông khách",
+     "máy lạnh"
+    ],
+    "price_min": 50000,
+    "price_max": 130000,
+    "opening_hours": "9h-22h",
+    "review": "Quán mì tương đen Hàn Quốc hơn 14 năm, mỗi người chỉ hơn 50k ăn các món Hàn như mì jajang bò băm, thịt heo chua ngọt, phần nhiều vừa miệng.",
+    "timestamps": [
+     "01:33"
+    ],
+    "evidence": [
+     "caption",
+     "speech",
+     "onscreen"
+    ],
+    "confidence": 0.95,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 3,
+  "needs_review": false,
+  "cost_usd": 0.001549,
+  "transcript": "Nhờ phát hiện ra quán này mà giờ mình với mấy đứa bạn đi ăn mì tương đen Hàn Quốc với thịt heo chua ngọt mà chỉ có mấy chục ngàn thôi  Thiệt sự từ lúc biết mỗi đứa chỉ phải bỏ ra hơn 50 ngàn là đã có thể thưởng thức mấy món ăn Hàn Quốc ngon ơi là ngon như thế này  Là tụi mình bị dính quán này quá trời quá đất  Xin chào mọi người, mình làm in cookie nè  Và địa chỉ hôm nay mình đi là Hankook Korean Fast Food  Một nơi được mệnh danh là thiên đường món hàng giá bình dân cho học sinh sinh viên  Được cái là quán bán mấy chục ngàn một món mà món nào cũng nhiều cũng vừa miệng ăn dính lắm nha  Không tự nhiên mà suốt 14 năm nay quán vẫn đông khách quá chừng  Cảm ơn các bạn đã theo dõi.  Cổ ngôn",
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 60.9
+}

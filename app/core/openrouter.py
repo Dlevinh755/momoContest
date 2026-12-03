@@ -63,14 +63,17 @@ def _cost(data: dict) -> float:
         return 0.0
 
 
-def chat(system: str, user_text: str, *, video_path: Path | None = None, model: str | None = None,
-         job_id: str | None = None, tier: int = 0) -> CallResult:
+def chat(system: str, user_text: str, *, video_path: Path | None = None, images: list[Path] | None = None,
+         model: str | None = None, job_id: str | None = None, tier: int = 0) -> CallResult:
     s = get_settings()
     model = model or s.llm_model
     content: list[dict] = [{"type": "text", "text": user_text}]
     if video_path is not None:
         b64 = base64.b64encode(video_path.read_bytes()).decode()
         content.append({"type": "video_url", "video_url": {"url": f"data:video/mp4;base64,{b64}"}})
+    for img in images or []:
+        b64 = base64.b64encode(img.read_bytes()).decode()
+        content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
     body = {
         "model": model,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
@@ -79,7 +82,7 @@ def chat(system: str, user_text: str, *, video_path: Path | None = None, model: 
     }
     if s.llm_reasoning_effort:
         body["reasoning"] = {"effort": s.llm_reasoning_effort}
-    kind = "video" if video_path else "text"
+    kind = "video" if video_path else "image" if images else "text"
     t0 = time.monotonic()
     try:
         data = _post("/chat/completions", body)

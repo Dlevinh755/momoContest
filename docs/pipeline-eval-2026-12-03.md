@@ -90,3 +90,79 @@ Truth #5 có 4 quán; pipeline trả 5 mục:
 4. **F4/F7**: lọc cụm Whisper bịa, thêm trường giá/khuyến mãi/chi nhánh, bỏ chú thích khỏi `address`.
 5. **F6**: tăng khung cho video dài nhiều quán (hoặc cắt đoạn theo "đoạn có chữ nổi"), hợp nhất mục vụn cùng quán.
 6. Chạy lại bộ này sau mỗi thay đổi (`bench.probe`), ghi bảng kết quả mới vào file đánh giá có ngày.
+
+
+---
+
+# Cập nhật sau khi sửa F1, F2 và prompt (cùng ngày)
+
+Thay đổi: (F1) TikTok lấy âm thanh từ bản gộp hình + tiếng và lọc câu Whisper bịa; (F2) không dừng ở tầng 1/2 khi quán chưa có địa chỉ (`REQUIRE_ADDRESS`, mặc định bật), tầng 3 xong vẫn thiếu địa chỉ thì `needs_review`; (prompt) liệt kê từng món kèm giá dạng "Tên món - giá", cấm từ chung chung ("giá rẻ", "giá học sinh sinh viên", "siêu ngon", "ngon rẻ chất lượng"...), ưu tiên tên trên biển hiệu hơn tên nghe từ Whisper, địa chỉ không kèm chú thích; `clean_dishes` bỏ điểm chấm "8.5/10" model ghi nhầm vào chỗ giá. Kết quả thô: [`docs/eval/2026-12-03-after-fix/`](eval/2026-12-03-after-fix/).
+
+## Kết quả sau khi sửa
+
+| # | Dừng ở | Chi phí | Thời gian | Kết quả so với đáp án |
+|---|---|---|---|---|
+| 1 | tầng 3 | $0,00173 | 132s* | ✅ tên, địa chỉ; giờ vé T2-T6; có đủ 3 mức vé 169k / 187k (đi 4 tính 3) / 249k và "HSSV giảm 10% cho vé 249k" (trước đây mất vé 249k và ưu đãi) |
+| 2 | tầng 3 | $0,00155 | 61s | ✅ **Hancook** (trước: Hankook), 263 Nguyễn Tri Phương, 9h-22h, món + giá đọc từ hình (Mì Jajang Bò Băm 50k, Thịt Heo Sốt Chua Ngọt 85k...). Lần chạy thứ hai đọc phường "Điện Hồng" thay vì "Diên Hồng" |
+| 3 | không chạy được | $0 | 14s | ❌ vẫn `Unsupported URL` (F5 chưa làm) |
+| 4 | tầng 3 | $0,00053 | 25s | ✅ như trước |
+| 5 | tầng 3, `needs_review` | $0,00282 | 45s | ⚠️ **đủ 4 quán có tên** (trước 2/4) nhờ nghe được giọng; Cơm Tấm Nga + Khải Ký đúng tên/địa chỉ/giờ. Hai quán Hoà Hảo đọc sai địa chỉ ("Hồ Hảo Hớn" thay "Hoà Hảo", "454/28" thay "494/28", ở cả hai lần chạy) |
+| 6 | tầng 3 | $0,00209 | 41s | ✅ **Yabai-Ten Ramen** (trước: Dabai), "1119 Hoàng Sa" (thiếu "P. Nhiêu Lộc"), giá 50k-120k |
+| 7 | tầng 3 | $0,00116 | 74s | ✅ Fukatsu, **cả 2 chi nhánh**, giờ 11:00-13:30 / 17:00-21:30, món + giá từ hình (Super Nigiri 155k, Udon 75k) |
+
+\* #1 chạy lại sau lỗi 403 nên số giây có thể gồm cả thời gian thử lại.
+
+| Chỉ số (9 quán, 6 video chạy được) | Trước | Sau | Mục tiêu |
+|---|---|---|---|
+| Đúng tên quán (chính xác, tính cả tên #6, #2) | 5/9 | **9/9** (tên bún riêu ở #5 viết chưa chắc: "Cay Mẫn"/"Cây Mần") | ≥ 90% |
+| Đúng địa chỉ (số nhà + đường) | 4/9 | **7/9** | ≥ 80% |
+| Chi phí TB / video | $0,00119 | **$0,00165** (+38%) | ≤ $0,001 |
+| Thời gian TB | 27,7s | **~63s** | – |
+| Video dừng ở tầng 2 mất địa chỉ | 3/6 | 0/6 | – |
+
+- **F1 xác nhận:** #5 giờ có transcript thật (4 quán) thay cho câu bịa; #1/#2/#6 không bị ảnh hưởng.
+- **F2 xác nhận:** cả 6 video đều lên tầng 3 và có địa chỉ, đúng thứ tôi dự đoán là đổi lại bằng chi phí.
+- **Lưu ý về phần chữ trên hình:** kết quả đọc địa chỉ trên chữ nhỏ/cách điệu dao động giữa các lần chạy (A2 trong `known-issues.md`). #5 hai lần liền đều đọc sai "Hoà Hảo", trong khi lần đầu của đợt thử trước lại đọc đúng. Chỉ chạy 1-2 lần mỗi video nên chưa đo được độ dao động.
+
+## Món + giá và từ chung chung
+- Món đã được liệt kê dạng "Tên món - giá" ở #1, #2, #7; #5 và #6 chủ yếu lấy từ lời nói nên món ít giá hơn (voice không đọc giá).
+- #1: "Buffet lẩu nướng Hàn Quốc ~100 món (có thịt bò) - 169k", "Buffet trưa T7-CN đi 4 tính 3 - 187k", "Buffet vé 249k (HSSV giảm 10%)": không còn cụm "giá học sinh sinh viên" suông.
+- #6: lần chạy đầu model ghi điểm chấm vào chỗ giá ("Mì ramen miso cay - 8.5/10") dù prompt đã cấm; thêm bước `clean_dishes` trong code (có test), chưa chạy lại video này.
+- Một cụm chung chung còn lọt: #2 lần chạy đầu có "bình dân" trong review; sau đó đã thêm "bình dân" vào danh sách cấm (lần chạy sau không còn). Prompt chỉ giảm chứ không đảm bảo tuyệt đối; muốn chắc cần lọc từ khoá trong code.
+- Vài món có thể sai/thừa so với video: #2 có "Ba Chỉ Heo Nướng Tương Đỏ - 130k", "Cơm ... - 58k" mà tôi chưa kiểm chứng với khung hình (tôi chỉ xem bảng mỗi 3 giây).
+- #1/#4/#7 được chạy trước hai chỉnh sửa prompt cuối (điểm chấm, "bình dân"), #2/#5/#6 sau.
+
+## Cái giá phải trả và việc còn lại
+- **Chi phí và độ trễ tăng**: mọi video thiếu địa chỉ ở tầng 1/2 đều lên tầng 3. Trung bình $0,00165/video (vượt mục tiêu 65%), thời gian ~63s. Nếu muốn lùi: `REQUIRE_ADDRESS=false` trong `.env` (trả lại hành vi cũ, mất địa chỉ ở các video chỉ có địa chỉ trên hình). Hướng giữ cả hai: tầng 3 "địa chỉ" rẻ hơn (chỉ khung đầu và đuôi dạng ảnh) thay cho cả video.
+- Chưa làm: F3 (tên sai chính tả: đã đổi một phần nhờ có hình ở tầng 3), F5 (bài ảnh `/photo/`), F6 (hợp nhất mục vụn, khung cho video dài), F7 phần schema (giá theo vé hiện nằm trong `dishes`/`review`), F8 (lỗi 403).
+- Đo độ dao động của việc đọc chữ trên hình (chạy mỗi video 3-5 lần) trước khi kết luận về chất lượng tầng 3.
+
+
+---
+
+# Giai đoạn tối ưu: gộp tầng, đọc địa chỉ hai lần, tải nhẹ hơn (cùng ngày)
+
+Thay đổi (mỗi cái có công tắc trong `.env`): `MERGE_TIER2` (bỏ lời gọi chữ tầng 2, Whisper chạy song song với thu nhỏ video, một lời gọi duy nhất), `VERIFY_ADDRESS` (đọc lại địa chỉ từ ảnh 1024px, không cho model thấy lần đọc đầu), TikTok tải bản 720p nhẹ hơn (`MUXED_FORMAT`), `timings` từng bước, `pipeline_version` + `app.cli reextract`. Bộ test thêm #8, #9 (bạn gửi). Kết quả thô: `docs/eval/2026-12-03-final/`.
+
+## Kết quả cuối (8 video, 1 lần chạy mỗi video, cấu hình mặc định mới)
+| Chỉ số | Cơ sở sau F1/F2 | Cấu hình mới | Cổng |
+|---|---|---|---|
+| Đúng tên | 9/9 | **10/11 (91%)** | ≥ 90% |
+| Đúng địa chỉ | 7/9 (78%) | **9/11 (82%)** | ≥ 80% |
+| Chi phí TB / lớn nhất | $0,00165 / $0,0028 | **$0,00119 / $0,00247** | ≤ $0,003 |
+| Thời gian trung vị / p95 | ~53s / 132s | **18,9s / 35s** | p95 ≤ 60s |
+
+Thời gian TB từng bước (s): tải 4,5 · Whisper 2,8 · shrink 3,3 · LLM tầng 3 6,5 · đọc lại địa chỉ 6,4 · tổng 19,6.
+
+Tên "sai" duy nhất (#8) là sạp bà cụ không có tên riêng: model đặt "Sạp hủ tiếu xào của bà cụ U90", đáp án không có tên chuẩn để so. Địa chỉ sai duy nhất là hai quán Hoà Hảo ở #5 (vẫn đọc "Hồ Hảo Hớn", A2 trong `known-issues.md`); lần đọc thứ hai đánh dấu `needs_review` cho các quán không khớp.
+
+## Đọc kết quả thế nào cho đúng
+- **Một lần chạy mỗi video, tám video.** Độ dao động giữa các lần (đọc chữ trên hình, tốc độ model, TikTok 403) lớn: cùng cấu hình có lần thời gian TB 42-58s (các lần trước, lúc máy đang chạy pytest song song và TikTok chậm) và lần này 19,6s. Đừng coi 19,6s là con số cố định; so sánh công bằng cần chạy lặp.
+- Các phần cải thiện thời gian đến từ ba nguồn không tách riêng được trong lần đo này: bỏ lời gọi tầng 2 (~4-5s), ASR chạy chồng shrink (~3-5s), và tải bản 720p (tải 12-15s xuống ~4,5s). Bản 720p không làm tụt độ chính xác trên bộ này.
+- Hai lần chạy giữa chừng (merge-only, merge + verify, 1080p) cho kết quả thấp hơn cả về tên (#5 có lần chỉ 2/4) lẫn thời gian, nên chưa chứng minh được tính năng đọc lại địa chỉ cải thiện độ chính xác một mình; số đo chỉ cho thấy cấu hình tổng thể đạt các cổng đề ra.
+
+## Bỏ hướng gom batch (ghi lại lý do)
+Batch API của OpenRouter giảm 50% giá token nhưng hiện chỉ cho văn bản và bất đồng bộ (trung vị ~7 phút), không dùng được cho lời gọi video chiếm ~63% chi phí. Gộp nhiều video vào một lời gọi chỉ bớt ~8% (phần prompt hệ thống) và làm model trộn thông tin giữa các video. Chi phí tầng 3 tỉ lệ với số khung hình (~270 token mỗi khung), nên đòn bẩy thật là giảm khung thừa, chưa làm. Xem lại nếu OpenRouter hỗ trợ batch cho video.
+
+## Chưa làm (hoãn)
+Chia video dài theo đoạn (Q10), thử model khác, bỏ ASR khi chỉ có nhạc, bỏ khung gần giống, kết quả sớm trên giao diện, nút chạy lại cho admin trên web.

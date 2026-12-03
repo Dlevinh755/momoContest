@@ -1,0 +1,120 @@
+{
+ "case": {
+  "id": 9,
+  "url": "https://www.tiktok.com/@daitiengnoianuong/video/7678580155115228437?lang=vi-VN",
+  "kind": "onscreen_dishes_korean_music",
+  "note": "Video không voice, chỉ chữ mô tả, nhạc nền có lời tiếng Hàn, liệt kê nhiều món, địa chỉ ở cuối video (người dùng gửi 2026-12-03).",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình)",
+   "places": [
+    {
+     "name": "Kitchen Ăn Gì Cũng Được",
+     "address": "162E Võ Thị Sáu, Q3",
+     "district": "Quận 3",
+     "hours": "10h-22h",
+     "extra": "Quán Hàn Quốc ở Q1/Q3 theo caption; menu từ 79-89-99k trở lên; món: Combo gà 3 loại sốt, Mì trộn tương đen (trứng, phô mai), Mì Ý sốt kem, Cơm cá ngừ mayo, Canh kim chi + cơm"
+    }
+   ],
+   "speech": "không (nhạc tiếng Hàn)",
+   "address_on": "hình, ~4 giây cuối"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7678580155115228437",
+  "platform": "tiktok",
+  "title": "Quán Hàn ngon rẻ đông khách ngay Quận 3 #reviewanngon #ancungtiktok #...",
+  "description": "Quán Hàn ngon rẻ đông khách ngay Quận 3 #reviewanngon #ancungtiktok #saigon #kitchenangicungduoc #quan3 ",
+  "tags": [],
+  "location": null,
+  "uploader": "daitiengnoianuong",
+  "duration": 33,
+  "upload_date": "20260827",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/oMnAPA718cCUyEIqWjFfBBgm1zLquaIrRnDeER~tplv-tiktokx-origin.image?dr=14575&x-expires=1796475600&x-signature=QkOFGfSW4UcqAbd4RzLBJghTfxY%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Kitchen Ăn Gì Cũng Được",
+    "address": "162E Võ Thị Sáu",
+    "district": "Quận 3",
+    "city": "TP.HCM",
+    "dishes": [
+     "Combo gà 3 loại sốt",
+     "Mì trộn tương đen",
+     "Mì Ý sốt kem",
+     "Cơm cá ngừ mayo",
+     "Canh kim chi",
+     "Lẩu Teokbokki - 199",
+     "Gà phô mai - 259",
+     "Garlic butter fried chicken - 129",
+     "Spicy cheese chicken - 129",
+     "Sweet sour chicken - 129",
+     "Tofu & mushroom ramyeon - 65",
+     "Rabokki - 149",
+     "Bulgogi donburi - 130",
+     "Combo 3 - 45k/su"
+    ],
+    "price_range": "45k-259k",
+    "category": "quán ăn",
+    "vibe_tags": [
+     "đông khách",
+     "rộng thoáng",
+     "trung tâm",
+     "máy lạnh"
+    ],
+    "price_min": 45000,
+    "price_max": 259000,
+    "opening_hours": "10h-22h",
+    "review": "Combo gà 3 loại sốt gà mềm thom, mì trộn tương đen đậm đà có trứng và phô mai ăn kèm, canh kim chi nóng hổi chua nhẹ thom nồng ăn với cơm nóng no bụng. Menu món Hàn từ 79-89-99 trở lên, quán đông khách đều các khung giờ.",
+    "timestamps": [
+     "00:04",
+     "00:11",
+     "00:13",
+     "00:17",
+     "00:21",
+     "00:24",
+     "00:28"
+    ],
+    "evidence": [
+     "onscreen",
+     "caption"
+    ],
+    "confidence": 0.9,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 3,
+  "needs_review": false,
+  "cost_usd": 0.001539,
+  "transcript": "",
+  "duration_s": null,
+  "timings": {
+   "metadata": 8.69,
+   "llm1": 1.75,
+   "download": 3.09,
+   "audio": 0.25,
+   "asr": 1.27,
+   "shrink": 1.75,
+   "wait_frames": 0.56,
+   "llm3": 4.39,
+   "total": 18.25
+  },
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 18.2
+}

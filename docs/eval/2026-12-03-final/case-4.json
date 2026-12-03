@@ -1,0 +1,112 @@
+{
+ "case": {
+  "id": 4,
+  "url": "https://www.tiktok.com/@1phutsaigon/video/7646803351853796629?lang=vi-VN",
+  "kind": "onscreen_only_foreign_music",
+  "note": "Chỉ có chữ trên màn hình, không có review, nhạc nền có lời tiếng Nhật; địa chỉ trên màn hình cuối video.",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình)",
+   "places": [
+    {
+     "name": "Robata AN",
+     "address": "15C Lê Thánh Tôn, P. Sài Gòn",
+     "district": "Quận 1",
+     "hours": "10h30-23h30",
+     "extra": "Izakaya, nhiều phòng riêng, decor sinh nhật miễn phí; không có giá"
+    }
+   ],
+   "speech": "không (chỉ nhạc)",
+   "address_on": "hình, ~3 giây cuối"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7646803351853796629",
+  "platform": "tiktok",
+  "title": "Chốn hẹn hò Izakaya đầy riêng tư ở Sài Gòn #1phutsaigon #saigondidau ...",
+  "description": "Chốn hẹn hò Izakaya đầy riêng tư ở Sài Gòn #1phutsaigon #saigondidau #saigonangi #robataan #izakaya ",
+  "tags": [],
+  "location": null,
+  "uploader": "1phutsaigon",
+  "duration": 30,
+  "upload_date": "20260602",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/okgegEDfj5TPAqGUkL4leZjU425IrIUA4icyCY~tplv-tiktokx-origin.image?dr=14575&x-expires=1796475600&x-signature=UKgytRFpz6NbwQId%2FA4VinhCO70%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Robata AN",
+    "address": "15c Lê Thành Tôn",
+    "district": "Quận 1",
+    "city": "TP.HCM",
+    "dishes": [
+     "Lẩu bò Sukiyaki",
+     "Trứng cuộn mì Soba xào",
+     "Spicy Salmon Roll",
+     "Xiên nướng 5 loại",
+     "Gà xốt Teriyaki",
+     "Salmon Skin Salad"
+    ],
+    "price_range": null,
+    "category": "nhà hàng",
+    "vibe_tags": [
+     "private room",
+     "riêng tư",
+     "nhật bản",
+     "hẹn hò"
+    ],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "10h30-23h30",
+    "review": "Izakaya có nhiều private room riêng tư thoái mái, phù hợp hẹn hò và nhóm bạn; có nhận decor sinh nhật free. Món nhấn mạnh: lẩu bò Sukiyaki nước lèo vị ngọt thanh nhiều topping, Spicy Salmon Roll lóp cá hồi béo mềm hòa cùng vị cay nhe, xiên nướng 5 loại sốt mận ngọt, gà xốt Teriyaki thấm vị đậm đà.",
+    "timestamps": [
+     "00:00",
+     "00:04",
+     "00:10",
+     "00:13",
+     "00:16",
+     "00:18",
+     "00:27"
+    ],
+    "evidence": [
+     "onscreen",
+     "caption"
+    ],
+    "confidence": 0.9,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 3,
+  "needs_review": false,
+  "cost_usd": 0.000715,
+  "transcript": "",
+  "duration_s": null,
+  "timings": {
+   "metadata": 1.64,
+   "llm1": 1.14,
+   "download": 1.81,
+   "audio": 0.23,
+   "asr": 1.39,
+   "shrink": 2.22,
+   "wait_frames": 0.88,
+   "llm3": 3.33,
+   "total": 9.28
+  },
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 9.3
+}

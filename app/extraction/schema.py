@@ -59,6 +59,7 @@ class Extraction(LLMExtraction):
     cost_usd: float = 0.0
     transcript: str | None = None
     duration_s: float | None = None          # thời gian xử lý của lần chạy này
+    timings: dict[str, float] = Field(default_factory=dict)   # giây theo bước: metadata, download, audio, asr, shrink, llm1/2/3, total
     reused_from: str | None = None           # job_id gốc nếu kết quả được tái sử dụng (cùng video)
     title: str | None = None
     platform: str | None = None

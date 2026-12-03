@@ -49,7 +49,7 @@ def _meta(**kw):
 
 # ---------- tải song song với tầng 1 ----------
 def test_download_starts_before_tier1_finishes(monkeypatch, tmp_path):
-    _settings(monkeypatch, RESOLVER="none")
+    _settings(monkeypatch, RESOLVER="none", MERGE_TIER2="false")
     started = threading.Event()
     monkeypatch.setattr(pipeline.fetch, "fetch_metadata", _meta())
     monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: started.set() or tmp_path / "m.m4a")

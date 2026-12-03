@@ -83,6 +83,14 @@ class Settings(BaseSettings):
     # địa chỉ hay chỉ hiện trên hình ở cuối video nên chỉ tầng 3 đọc được. Tắt (false) nếu chi phí trung bình
     # vượt mục tiêu; đổi lại sẽ dừng sớm với quán chỉ có tên. Chỉ áp khi không dùng place_id của resolver.
     require_address: bool = True
+    # Gộp tầng 2 vào tầng 3: không gọi LLM chữ lần hai (hầu như luôn bị bỏ phí vì vẫn phải lên tầng 3). Whisper và
+    # shrink_video chạy SONG SONG, rồi MỘT lời gọi có đủ caption + transcript + khung hình. Tắt = thang 3 tầng cũ.
+    merge_tier2: bool = True
+    # Đọc lại tên / địa chỉ / giờ từ vài ảnh độ phân giải cao quanh lúc chúng hiện trên hình (một lời gọi cho cả video),
+    # chỉ với quán có địa chỉ lấy từ hình. Hai lần đọc khác nhau thì needs_review. Tắt = bỏ bước này.
+    verify_address: bool = True
+    verify_height: int = 1024     # cao hơn khung gửi tầng 3 (video_height) để chữ nhỏ rõ hơn
+    verify_max_frames: int = 8
 
     # Chống spam / trần chi phí. Ngày tính theo giờ Việt Nam (UTC+7). 0 = không giới hạn.
     daily_budget_usd: float = 1.0

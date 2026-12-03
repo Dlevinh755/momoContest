@@ -136,6 +136,30 @@ def sync_job(job_id: str, resurrect: bool = False) -> None:
             _sync_video(conn, r["user_id"], r["id"], job, resurrect)
 
 
+def refresh_from_job(job_id: str) -> int:
+    """Sau khi kết quả của job được cải thiện (chạy lại video): quán dùng chung trước đó chưa có địa chỉ thì điền địa chỉ
+    mới đọc được (cần cho hiển thị sao của bạn bè và gợi ý, vốn chỉ lấy quán có địa chỉ). Chỉ ĐIỀN chỗ trống, không
+    ghi đè địa chỉ đã có và không đổi tên (quán có thể được nhiều video / nhiều người cùng dùng). → số quán đã điền."""
+    job = jobs.get_job(job_id)
+    if not job or not job.result:
+        return 0
+    n = 0
+    with db._lock, db.connect() as conn:
+        for idx, p in enumerate(job.result.places):
+            addr = p.resolved_address or p.address
+            if not p.name or not (addr or "").strip():
+                continue
+            sid = _find_by_origin(conn, job_id, idx)
+            row = conn.execute("SELECT address FROM shared_places WHERE id=?", (sid,)).fetchone() if sid else None
+            if row is None or (row["address"] or "").strip():
+                continue
+            conn.execute("UPDATE shared_places SET address=?, district=COALESCE(district, ?), norm_district=?, "
+                         "house_number=?, city=COALESCE(city, ?) WHERE id=?",
+                         (addr, p.district, district_key(p), house_number(addr), p.city, sid))
+            n += 1
+    return n
+
+
 def place_ids_for_job(user_id: int, job_id: str) -> list[int]:
     """Quán đang lưu của user đến từ video (job) này, theo thứ tự xuất hiện trong video."""
     with db.connect() as conn:

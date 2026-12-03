@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,10 +26,14 @@ from ..core.events import log_event
 from ..places import library
 from ..places import resolver as places
 from ..places import shared
-from . import fetch, jobs, prompts
+from . import fetch, jobs, prompts, verify
 from .schema import Extraction, LLMExtraction
 
 log = logging.getLogger("uvicorn.error")
+
+# Tăng khi pipeline thay đổi theo hướng cho kết quả tốt hơn: `app.cli reextract` chạy lại job có phiên bản thấp hơn.
+# 1 = trước 2026-12-03; 2 = đòi địa chỉ, TikTok lấy tiếng từ bản gộp, gộp tầng 2 vào tầng 3, đọc lại địa chỉ.
+PIPELINE_VERSION = 2
 
 
 def parse_llm(text: str) -> LLMExtraction:
@@ -37,7 +42,23 @@ def parse_llm(text: str) -> LLMExtraction:
     start, end = t.find("{"), t.rfind("}")
     if start == -1 or end == -1:
         raise ValueError("không tìm thấy JSON trong output")
-    return LLMExtraction.model_validate(json.loads(t[start:end + 1]))
+    ex = LLMExtraction.model_validate(json.loads(t[start:end + 1]))
+    for p in ex.places:
+        p.dishes = clean_dishes(p.dishes)
+    return ex
+
+
+_SCORE_SUFFIX = re.compile(r"\s*[-–:(]\s*\d+(?:[.,]\d+)?\s*/\s*10\s*\)?\s*$")
+
+
+def clean_dishes(dishes: list[str]) -> list[str]:
+    """Bỏ điểm chấm (vd "Mì miso - 8.5/10") model hay ghi vào chỗ giá, và các mục trùng tên."""
+    out: list[str] = []
+    for d in dishes:
+        d = _SCORE_SUFFIX.sub("", d or "").strip()
+        if d and d.lower() not in (x.lower() for x in out):
+            out.append(d)
+    return out
 
 
 def is_done(ex: LLMExtraction, min_conf: float, min_match: float, require_place: bool = True,
@@ -87,19 +108,47 @@ def _extract(meta: dict, transcript: str | None, video: Path | None, *, model: s
         return parse_llm(res2.text), cost + res2.cost_usd
 
 
+@contextmanager
+def _timed(timings: dict, name: str):
+    """Cộng dồn số giây của một bước vào `timings` (đo chỗ nào chậm; không đổi hành vi)."""
+    t0 = time.monotonic()
+    try:
+        yield
+    finally:
+        timings[name] = round(timings.get(name, 0.0) + time.monotonic() - t0, 2)
+
+
 def _prepare_audio(url: str, workdir: Path, info: dict | None, cancel: threading.Event,
-                   max_seconds: int | None) -> tuple[Path, Path | None]:
+                   max_seconds: int | None, timings: dict | None = None) -> tuple[Path, Path | None]:
     """Tải nguồn tiếng và chuyển thành mp3. Chạy song song với tầng 1 để không phải chờ."""
-    media = fetch.download_audio(url, workdir, info, cancel)
-    return media, fetch.extract_audio(media, max_seconds)
+    timings = {} if timings is None else timings
+    with _timed(timings, "download"):
+        media = fetch.download_audio(url, workdir, info, cancel)
+    with _timed(timings, "audio"):
+        return media, fetch.extract_audio(media, max_seconds)
+
+
+def _prepare_frames(media: Path, url: str, workdir: Path, info: dict | None, cancel: threading.Event,
+                    duration: float | None, timings: dict) -> tuple[Path, Path]:
+    """→ (video gốc, bản thu nhỏ gửi tầng 3). Dùng luôn file có hình, không thì tải luồng hình (YouTube)."""
+    if fetch.has_video(media):
+        video = media
+    else:
+        with _timed(timings, "download_video"):
+            video = fetch.download_video(url, workdir, info, cancel)
+    with _timed(timings, "shrink"):
+        return video, fetch.shrink_video(video, duration)
 
 
 def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
-              llm_model: str | None = None, asr_model: str | None = None) -> RunOutput:
+              llm_model: str | None = None, asr_model: str | None = None, fresh: bool = False) -> RunOutput:
+    """fresh=True: không tái dùng kết quả của job khác cùng video (dùng khi chạy lại một video đã có kết quả)."""
     s = get_settings()
     resolver = places.get_resolver(s.resolver)
     workdir = Path(s.tmp_dir) / (job_id or f"bench-{uuid.uuid4().hex[:8]}")
     total = 0.0
+    timings: dict[str, float] = {}
+    t_start = time.monotonic()
     cancel = threading.Event()
     background: list[Future] = []
 
@@ -120,6 +169,28 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
         return Extraction(places=resolved, may_have_more_places=ex.may_have_more_places,
                           stopped_at_tier=tier, cost_usd=round(total, 6), transcript=transcript)
 
+    def verify_step(video: Path) -> None:
+        """Sau tầng 3: đặt needs_review, và (nếu bật) đọc lại địa chỉ lấy từ hình bằng ảnh độ phân giải cao.
+        Lỗi ở bước đọc lại không được làm mất kết quả tầng 3 đã trả tiền."""
+        nonlocal total
+        ex = out.extraction
+        ex.needs_review = not is_done(ex, s.min_confidence, s.min_match, resolver is not None, s.require_address)
+        if not (s.verify_address and any(verify.needs_verify(p) for p in ex.places)):
+            return
+        try:
+            with _timed(timings, "verify"):
+                _, disagree, c = verify.verify(
+                    video, ex.places, out.meta.get("duration") or fetch.probe_duration(video),
+                    height=s.verify_height, max_frames=s.verify_max_frames, model=llm_model, job_id=job_id,
+                    extract_frames=fetch.extract_frames)
+            total += c
+            ex.cost_usd = round(total, 6)
+            ex.needs_review = not is_done(ex, s.min_confidence, s.min_match, resolver is not None, s.require_address)
+            if disagree:
+                ex.needs_review = True
+        except Exception:  # noqa: BLE001
+            log.exception("Đọc lại địa chỉ lỗi, giữ kết quả tầng 3")
+
     def good(ex: Extraction) -> bool:
         return not force_all and is_done(ex, s.min_confidence, s.min_match, resolver is not None, s.require_address)
 
@@ -127,7 +198,8 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
         # Tầng 1
         jobs.set_stage(job_id, "metadata")
         try:
-            out.meta = fetch.fetch_metadata(url)
+            with _timed(timings, "metadata"):
+                out.meta = fetch.fetch_metadata(url)
         except fetch.DownloadError as e:
             out.status, out.error = "download_failed", str(e)[:500]
             return out
@@ -143,14 +215,15 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
         key = urls.video_key(out.meta)
         if key and job_id:
             jobs.set_video_key(job_id, key)
-            prev = None if force_all else jobs.find_done_by_video_key(key, exclude_job=job_id)
+            prev = None if force_all or fresh else jobs.find_done_by_video_key(key, exclude_job=job_id)
             if prev and prev.result:
                 out.extraction = prev.result.model_copy(update={"reused_from": prev.id, "cost_usd": 0.0})
                 return out
 
         jobs.set_stage(job_id, "tier1")
-        prep = spawn(_prepare_audio, url, workdir, info, cancel, s.max_video_seconds if too_long else None)
-        ex1, c = _extract(out.meta, None, None, model=llm_model, job_id=job_id, tier=1)
+        prep = spawn(_prepare_audio, url, workdir, info, cancel, s.max_video_seconds if too_long else None, timings)
+        with _timed(timings, "llm1"):
+            ex1, c = _extract(out.meta, None, None, model=llm_model, job_id=job_id, tier=1)
         total += c
         out.extraction = finish(ex1, 1, None)
         if good(out.extraction):
@@ -166,16 +239,39 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                 out.status, out.error = "download_failed", str(e)[:500]
                 out.extraction.needs_review = True
                 return out
+            if s.merge_tier2 and not too_long:
+                # Một lời gọi duy nhất có đủ ngữ cảnh; ASR và thu nhỏ video chạy chồng lên nhau
+                tier = 2   # nhãn lỗi: bước nghe (ASR) là "tầng 2", lời gọi có hình là "tầng 3"
+                frames = spawn(_prepare_frames, media, url, workdir, info, cancel, out.meta.get("duration"), timings)
+                transcript = ""
+                if audio:
+                    jobs.set_stage(job_id, "asr")
+                    with _timed(timings, "asr"):
+                        asr = openrouter.transcribe(audio, model=asr_model, job_id=job_id)
+                    total += asr.cost_usd
+                    transcript = clean_transcript(asr.text)
+                tier = 3
+                jobs.set_stage(job_id, "tier3")
+                with _timed(timings, "wait_frames"):
+                    source, small = frames.result()
+                with _timed(timings, "llm3"):
+                    ex3, c = _extract(out.meta, transcript, small, model=llm_model, job_id=job_id, tier=3)
+                total += c
+                out.extraction = finish(ex3, 3, transcript)
+                verify_step(source)
+                return out
             transcript = ""
             if audio:
                 jobs.set_stage(job_id, "asr")
-                asr = openrouter.transcribe(audio, model=asr_model, job_id=job_id)
+                with _timed(timings, "asr"):
+                    asr = openrouter.transcribe(audio, model=asr_model, job_id=job_id)
                 total += asr.cost_usd
                 transcript = clean_transcript(asr.text)
             jobs.set_stage(job_id, "tier2")
             # Chưa có hình thì tải sẵn trong lúc tầng 2 phân tích; tầng 2 đủ tốt thì bỏ dở
             picture = None if too_long or fetch.has_video(media) else spawn(fetch.download_video, url, workdir, info, cancel)
-            ex2, c = _extract(out.meta, transcript, None, model=llm_model, job_id=job_id, tier=2)
+            with _timed(timings, "llm2"):
+                ex2, c = _extract(out.meta, transcript, None, model=llm_model, job_id=job_id, tier=2)
             total += c
             out.extraction = finish(ex2, 2, transcript)
             if too_long:
@@ -193,13 +289,15 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
             # Tầng 3
             tier = 3
             jobs.set_stage(job_id, "tier3")
-            video = media if picture is None else picture.result()
-            small = fetch.shrink_video(video, out.meta.get("duration"))
-            ex3, c = _extract(out.meta, transcript, small, model=llm_model, job_id=job_id, tier=3)
+            with _timed(timings, "wait_video"):   # chờ tải hình (chỉ khi nguồn tiếng không có hình, vd YouTube)
+                video = media if picture is None else picture.result()
+            with _timed(timings, "shrink"):
+                small = fetch.shrink_video(video, out.meta.get("duration"))
+            with _timed(timings, "llm3"):
+                ex3, c = _extract(out.meta, transcript, small, model=llm_model, job_id=job_id, tier=3)
             total += c
             out.extraction = finish(ex3, 3, transcript)
-            out.extraction.needs_review = not is_done(out.extraction, s.min_confidence, s.min_match,
-                                                      resolver is not None, s.require_address)
+            verify_step(video)
             return out
         except Exception as e:  # noqa: BLE001 — giữ kết quả tốt nhất đã có
             out.status = "partial"
@@ -208,6 +306,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
             out.extraction.cost_usd = round(total, 6)
             return out
     finally:
+        out.extraction.timings = {**timings, "total": round(time.monotonic() - t_start, 2)}
         # Bỏ dở việc tải còn chạy; dọn thư mục khi luồng tải dừng hẳn, không bắt người dùng chờ.
         cancel.set()
         cleanup()
@@ -273,7 +372,7 @@ def run(job_id: str, url: str) -> None:
         ex.title, ex.platform, ex.thumbnail = out.meta.get("title"), out.meta.get("platform"), out.meta.get("thumbnail")
         if not ex.reused_from:
             jobs.save_video(url, job_id, out.meta, ex)
-    jobs.update_job(job_id, out.status, result=ex, error=out.error)
+    jobs.update_job(job_id, out.status, result=ex, error=out.error, version=PIPELINE_VERSION)
     try:  # quán mới xuất hiện trong thư viện của những người đã lưu video này; lỗi ở đây không được làm hỏng job
         shared.sync_job(job_id)
     except Exception:  # noqa: BLE001
@@ -288,7 +387,7 @@ def _log_finished(job_id: str, url: str, status: str, ex: Extraction | None, dur
     data = {"status": status, "platform": (ex.platform if ex else None) or urls.platform_of(url),
             "latency_s": duration_s}
     if ex:
-        data.update(stopped_at_tier=ex.stopped_at_tier, needs_review=ex.needs_review, places=len(ex.places),
+        data.update(timings=ex.timings, stopped_at_tier=ex.stopped_at_tier, needs_review=ex.needs_review, places=len(ex.places),
                     reused=bool(ex.reused_from))
     try:
         for uid in library.job_owner_ids(job_id):

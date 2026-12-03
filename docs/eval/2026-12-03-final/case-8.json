@@ -1,0 +1,104 @@
+{
+ "case": {
+  "id": 8,
+  "url": "https://www.tiktok.com/@1phutsaigon/video/7474991273724759316?lang=vi-VN",
+  "kind": "onscreen_prices_music_lyrics",
+  "note": "Video không lời, nhạc nền có lời, chữ mô tả trên video, có liệt kê món và giá, địa chỉ ở cuối video (người dùng gửi 2026-12-03).",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình)",
+   "places": [
+    {
+     "name": "Bột chiên hủ tiếu xào của bà cụ (sạp không có tên riêng)",
+     "address": "Hẻm 194 Tuệ Tĩnh, P12, Q11",
+     "district": "Quận 11",
+     "hours": "16h30-21h",
+     "extra": "Bán bột chiên, mì xào, hủ tiếu xào, nui xào...; giá 25xu (=25k) mỗi phần; nước tương tự pha chuẩn vị người Hoa; bà cụ ngoài 80 tuổi"
+    }
+   ],
+   "speech": "không (chỉ nhạc có lời)",
+   "address_on": "hình, ~3 giây cuối"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7474991273724759316",
+  "platform": "tiktok",
+  "title": "Ủng hộ sạp hủ tiếu xào của bà cụ u90 mưu sinh tuổi xế chiều #1phutsai...",
+  "description": "Ủng hộ sạp hủ tiếu xào của bà cụ u90 mưu sinh tuổi xế chiều #1phutsaigon #saigon #saigondidau #saigonangi #saigonthuongnhau #hutieu ",
+  "tags": [],
+  "location": null,
+  "uploader": "1phutsaigon",
+  "duration": 22,
+  "upload_date": "20250224",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/o4JFBegbeAKDIJGbiDfyFJgAgLMrQefnggIgMs~tplv-tiktokx-origin.image?dr=14575&x-expires=1796475600&x-signature=KbHGeRNhIP7IZzj8f1%2FK2BNyqpQ%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Sạp hủ tiếu xào của bà cụ U90",
+    "address": "Hẻm 194 Tuệ Tĩnh",
+    "district": "Quận 12",
+    "city": "TP.HCM",
+    "dishes": [
+     "Bột chiên - 25k",
+     "Mì xào - 25k",
+     "Hủ tiếu xào - 25k",
+     "Nui xào - 25k"
+    ],
+    "price_range": "25k",
+    "category": "ăn vặt",
+    "vibe_tags": [
+     "vỉa hè",
+     "bình dân"
+    ],
+    "price_min": 25000,
+    "price_max": 25000,
+    "opening_hours": "16h30-21h",
+    "review": "Bà cụ ngoài 80 vẫn mưu sinh mỗi ngày, có ngày bán chậm chỉ được vớn vẹn 3,4 đĩa; bột chiên, mì xào, hủ tiếu xào, nui xào giá 25k/phần, nước tương bà tự pha chuẩn vị ngũ vị Hòa.",
+    "timestamps": [
+     "00:05",
+     "00:12",
+     "00:18"
+    ],
+    "evidence": [
+     "onscreen",
+     "caption"
+    ],
+    "confidence": 0.9,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 3,
+  "needs_review": false,
+  "cost_usd": 0.000574,
+  "transcript": "Mẹ kể ngày xưa tới đây, trong mẹ đêm lắm Cha con say đắm say đuối, nhớ từ ngoài tư Ôi những tối hẹn hò, chiếc xe đạc đưa đón nhau về",
+  "duration_s": null,
+  "timings": {
+   "metadata": 0.76,
+   "download": 2.25,
+   "audio": 0.34,
+   "llm1": 4.27,
+   "asr": 1.23,
+   "shrink": 1.58,
+   "wait_frames": 0.42,
+   "llm3": 4.08,
+   "total": 10.76
+  },
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 10.8
+}

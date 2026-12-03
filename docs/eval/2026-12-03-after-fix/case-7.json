@@ -1,0 +1,100 @@
+{
+ "case": {
+  "id": 7,
+  "url": "https://www.tiktok.com/@toiladansaigon/video/7683894948382461205?lang=vi-VN",
+  "kind": "onscreen_no_voice",
+  "note": "Không có voice review, chỉ hình + chữ trên video, lướt qua tên món và hình ảnh; địa chỉ cuối video.",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình)",
+   "places": [
+    {
+     "name": "Fukatsu",
+     "address": "CN1: 45d/5 Đường D5, P. Thạnh Mỹ Tây; CN2: 407/4 Sư Vạn Hạnh, P. Hòa Hưng (Quận 10)",
+     "hours": "11:00-13:30 | 17:00-21:30",
+     "extra": "Hai chi nhánh. Giá hiện trên hình: Super Nigiri Cá Hồi Phô Mai 155xu, Udon Thịt Heo Chiên Trứng 75xu..."
+    }
+   ],
+   "speech": "không (nhạc tiếng Anh)",
+   "address_on": "hình, ~3 giây cuối"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7683894948382461205",
+  "platform": "tiktok",
+  "title": "Hẹn hò quán Nhật núp hẻm quận 10 giá mềm check-in vibe đường phố Mang...",
+  "description": "Hẹn hò quán Nhật núp hẻm quận 10 giá mềm check-in vibe đường phố Manga 🥰 Fukatsu #toiladansaigon #japanesefood #fukatsu #sushi #foodreview ",
+  "tags": [],
+  "location": null,
+  "uploader": "toiladansaigon",
+  "duration": 40,
+  "upload_date": "20260910",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/oEyyKCUDqBre0YKFEJNq7AIlEBhifoag2RIcuG~tplv-tiktokx-origin.image?dr=14575&x-expires=1796472000&x-signature=ljp3phjWPYcV4GviZpfj3Vz1sZY%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Fukatsu",
+    "address": "407/4 Sư Vạn Hạnh, P. Hoà Hưng (CN2); CN1: 45d/5 Đường D5, P. Thạnh Mỹ Tây",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "Super Nigiri Cá Hồi Phô Mai - 155k",
+     "Nigiri Cá Hồi - 175k",
+     "Sushi Taco Cá Ngừ, Cá Hồi, Trứng Cá Hồi",
+     "Cá Hồi Cuộn Fukatsu",
+     "Cơm Sashimi Cá Hồi Cá Ngừ, Trứng Cá Hồi",
+     "Super Tonkotsu Ramen",
+     "Udon Thịt Heo Chiên Trứng - 75k"
+    ],
+    "price_range": "75k-175k",
+    "category": "nhà hàng",
+    "vibe_tags": [
+     "vibe đường phố Manga",
+     "decor đậm vibe Nhật",
+     "quầy bếp mở",
+     "3 tầng",
+     "hẹn hò"
+    ],
+    "price_min": 75000,
+    "price_max": 175000,
+    "opening_hours": "11:00-13:30 | 17:00-21:30",
+    "review": "Super Nigiri Cá Hồi Phô Mai 155k được khê qua lửa thơm, phô mai nhân đôi béo; Super Tonkotsu Ramen nhiều thịt chasu kèm trứng ngâm tương, sợi mì dai nước dùng đậm đà.",
+    "timestamps": [
+     "00:13",
+     "00:16",
+     "00:24",
+     "00:29",
+     "00:38"
+    ],
+    "evidence": [
+     "onscreen",
+     "caption"
+    ],
+    "confidence": 0.9,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 3,
+  "needs_review": false,
+  "cost_usd": 0.001161,
+  "transcript": "Đừng quên đường đi, không có thể nhận ra được một số lượng lớn.",
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 74.0
+}

@@ -1,0 +1,114 @@
+{
+ "case": {
+  "id": 2,
+  "url": "https://www.tiktok.com/@minn.cookie/video/7677548939226369300?lang=vi-VN",
+  "kind": "speech_dishes_prices",
+  "note": "Có mô tả quán, mô tả vài món và giá một vài món (có món chỉ mô tả, không nói giá); địa chỉ trên ảnh và script cuối video.",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình)",
+   "places": [
+    {
+     "name": "Hancook Korean Fast Food",
+     "address": "263 Nguyễn Tri Phương, P. Diên Hồng",
+     "district": "Quận 10 (cũ)",
+     "hours": "9h-22h",
+     "extra": "Giá hiện trên hình: Mì Jajang Bò Băm 50, Thịt Heo Sốt Chua Ngọt 85, Mì Bibim Bò Mỹ 65, Tokbokki Ramen 45 (nghìn). Tên đúng là HANCOOK (Whisper nghe thành Hankook)"
+    }
+   ],
+   "speech": "có",
+   "address_on": "hình, ~8 giây cuối"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7677548939226369300",
+  "platform": "tiktok",
+  "title": "Ở Sài Gòn, có một quán Mì Tương Đen học sinh sinh viên, ngon ơi là ng...",
+  "description": "Ở Sài Gòn, có một quán Mì Tương Đen học sinh sinh viên, ngon ơi là ngon #MinnCookie #AnCungTikTok #ReviewAnNgon #LearnOnTikTok #mituongden ",
+  "tags": [],
+  "location": null,
+  "uploader": "minn.cookie",
+  "duration": 104,
+  "upload_date": "20260824",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/oMR6LBsTAowIdChqICcFEDejIB2fkb7MTgDIEv~tplv-tiktokx-origin.image?dr=14575&x-expires=1796475600&x-signature=rE0g0I%2FyjsI5q0W9%2ByKWmA5hjYY%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Hancook Korean Fast Food",
+    "address": "263 Nguyễn Trí Phương, P. Điện Hồng (Quận 10 cũ)",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "Mì Jajang Bò Băm - 50k",
+     "Thịt Heo Sốt Chua Ngọt - 85k",
+     "Mì Bibim Bò Mỹ - 65k",
+     "Ttokbokki Ramen - 65k",
+     "Ba Chị Heo Nướng Tương Đỏ - 130k",
+     "Cơm Bokkum Thịt Bò - 58k",
+     "Trứng cuộn",
+     "Súp kim chi"
+    ],
+    "price_range": "35k-70k",
+    "category": "quán ăn",
+    "vibe_tags": [
+     "bình dân",
+     "máy lạnh",
+     "học sinh sinh viên"
+    ],
+    "price_min": 35000,
+    "price_max": 130000,
+    "opening_hours": "9h-22h",
+    "review": "Mì tương đen 50k được cho nhiều sốt thơm ngọt đậm đà; thịt heo sốt chua ngọt 85k miếng thịt dày, lớp bột vàng giòn chấm sốt chua ngọt. Menu giao động 35-50k/món, món xịn hơn 60-70k, quán đông khách suốt 14 năm.",
+    "timestamps": [
+     "00:14",
+     "00:39",
+     "00:49",
+     "01:03",
+     "01:13",
+     "01:23",
+     "01:33"
+    ],
+    "evidence": [
+     "caption",
+     "speech",
+     "onscreen"
+    ],
+    "confidence": 0.95,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 3,
+  "needs_review": false,
+  "cost_usd": 0.00247,
+  "transcript": "Nhờ phát hiện ra quán này mà giờ mình với mấy đứa bạn đi ăn mì tương đen Hàn Quốc với thịt heo chua ngọt mà chỉ có mấy chục ngàn thôi Thiệt sự từ lúc biết mỗi đứa chỉ phải bỏ ra hơn 50 ngàn là đã có thể thưởng thức mấy món ăn Hàn Quốc ngon ơi là ngon như thế này Là tụi mình bị dính quán này quá trời quá đất Xin chào mọi người, Mà là Minkooki nè Và địa chỉ hôm nay mình đi là Hankook Korean Fast Food Một nơi được mệnh danh là thiên đường món hàng giá bình dân cho học sinh sinh viên Được cái là quán bán mấy chục ngàn một món mà món nào cũng nhiều cũng vừa miệng ăn dính lắm nha Không tự nhiên mà suốt 14 năm nay quán vẫn đông khách quá chừng Menu thì chỉ giao động tầm 35-50 ngàn một món thôi Món nào xịn xịn hơn thì tầm 6-70 ngàn Sweet Nature của Hankook chính là tô mì tuôn đen 50 ngàn siêu chất lượng này nè Ăn tô này xong mới là biết tại sao khách cứ quay lại hoài Ta nói quán cho nhiều sốt, ăn đã miệng dữ lắm Vị sốt thì thơm ngọt, đậm đà, hút rột một phát nó ngon gì đâu Đã ăn mì tuôn đen rồi thì phải kết hợp với thịt heo sốt chua ngọt nữa mới đúng rượu Một con thịt heo đầy vung như này mà chỉ có 85 ngàn thôi Miếng thịt dày lắm nha Lớp bột bên ngoài thì vàng giòn, chấm ngập chén sốt chua ngọt, sóng sánh, ngon, tê tái Ai mà ghiền ăn cây thì mì bibim bò Mỹ với thóp bóc kì ramen cũng đáng thử lắm Mì bò nóng hổi, đậm sốt cay nồng nàng, ăn càng lâu vị càng cay bùng nổ Ngoài mấy món mì thì ba chỉ heo nướng tương đỏ cũng thiệt sự xuất sắc Thật ước sốt đậm đà, mềm mộng, thơm nước mũi Mình chấm ngập chén sốt cay rồi cuốn kèm với rau nữa, nín nhấp cái nắp Ngoài ra thì mấy món cơm bóc không thịt bò, xíp kim chi với cả trứng cuộn ở đây ăn cũng cuốn dữ lắm Dù giá cả là thế mạnh nhưng mà không gian quán cũng ok lắm nha",
+  "duration_s": null,
+  "timings": {
+   "metadata": 9.08,
+   "llm1": 1.99,
+   "download": 5.38,
+   "audio": 0.59,
+   "asr": 3.34,
+   "shrink": 4.74,
+   "wait_frames": 1.45,
+   "llm3": 5.22,
+   "total": 25.06
+  },
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 25.1
+}
