@@ -29,7 +29,7 @@ def test_score_case_counts_names_and_addresses():
     got = [{"name": "Hankook Korean Fast Food", "address": "263 Nguyễn Tri Phương, P. Diên Hồng"},
            {"name": "Bún Riêu Cay Mận", "address": "350 Hồ Hảo Hớn"}]
     s = score_case(truth, got)
-    assert s == {"places": 3, "name_ok": 2, "addr_total": 2, "addr_ok": 1, "got": 2}
+    assert s == {"places": 3, "name_ok": 2, "addr_total": 2, "addr_ok": 1, "got": 2, "extra": 0}
 
 
 def test_score_uses_any_fragment_with_matching_name():
@@ -67,3 +67,9 @@ def test_timed_accumulates_and_records_on_error():
         with pipeline._timed(t, "b"):
             raise ValueError
     assert t["a"] >= 0.03 and "b" in t     # hai lần ngủ 0,02s (đồng hồ Windows thô, làm tròn 2 chữ số)
+
+
+def test_score_counts_extra_places():
+    truth = [{"name": "Yabai-Ten Ramen", "address": "1119 Hoàng Sa"}]
+    got = [{"name": "Yabai-Ten Ramen", "address": "1119 Hoàng Sa"}, {"name": "Quán ma", "address": None}]
+    assert score_case(truth, got)["extra"] == 1

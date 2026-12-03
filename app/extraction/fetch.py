@@ -201,16 +201,29 @@ def has_video(media: Path) -> bool:
     return _has_stream(media, "V")  # V: bỏ qua ảnh bìa nhúng trong file âm thanh
 
 
-def extract_audio(media: Path, max_seconds: int | None = None) -> Path | None:
+def extract_audio(media: Path, max_seconds: int | None = None, *, start: float | None = None,
+                  length: float | None = None, name: str = "audio.mp3") -> Path | None:
+    """start / length: chỉ lấy đoạn [start, start+length] giây (chia video dài thành đoạn); name: tên file đầu ra."""
     if not has_audio(media):
         return None
-    out = media.with_name("audio.mp3")
+    out = media.with_name(name)
     # mp3 mono 16 kHz: nhỏ, đủ cho nhận dạng giọng nói. Tăng tốc (atempo) để Whisper tính ít giây hơn.
     speed = get_settings().asr_speed
     filters = ["-af", f"atempo={speed:.2f}"] if 0.5 <= speed <= 2.0 and speed != 1.0 else []
     cut = ["-t", str(max_seconds)] if max_seconds else []
+    if length:
+        cut = ["-ss", f"{max(start or 0, 0):.2f}", "-t", f"{length:.2f}"]
     _ffmpeg(*cut, "-i", str(media), "-vn", *filters, "-ac", "1", "-ar", "16000", "-b:a", "32k", str(out))
     return out
+
+
+def cut_clip(video: Path, start: float, length: float, dst: Path) -> Path:
+    """Cắt đoạn [start, start+length] ra file riêng (sao chép luồng, không mã hoá lại nên nhanh; điểm bắt đầu có thể lệch
+    về khung khoá trước đó vài giây, các đoạn gối nhau nên không mất nội dung). Có thư mục riêng cho mỗi đoạn vì
+    shrink_video ghi scene.mp4 / even.mp4 cạnh file nguồn."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    _ffmpeg("-ss", f"{max(start, 0):.2f}", "-i", str(video), "-t", f"{length:.2f}", "-c", "copy", "-an", str(dst))
+    return dst
 
 
 def extract_frames(video: Path, times: list[float], height: int, prefix: str = "vf") -> list[tuple[float, Path]]:
@@ -262,7 +275,8 @@ def _select(gap: float, tail_from: float, scene: float | None = None) -> str:
     return "+".join(parts)
 
 
-def shrink_video(video: Path, duration: float | None) -> Path:
+def shrink_video(video: Path, duration: float | None, *, max_frames: int | None = None,
+                 frame_gap: float | None = None) -> Path:
     """Chọn các khung hình đáng xem, hạ độ phân giải, bỏ tiếng.
 
     Chỉ lấy khung lúc đổi cảnh là KHÔNG đủ: chữ nổi (tên quán, địa chỉ, giờ mở cửa) thường hiện giữa một cảnh hoặc ở
@@ -271,19 +285,21 @@ def shrink_video(video: Path, duration: float | None) -> Path:
     Quá ít / quá nhiều khung thì dùng bản `even.mp4` (chỉ đều + đuôi). Hai bản được ghi trong MỘT lần giải mã.
     """
     s = get_settings()
+    max_frames = max_frames or s.max_frames          # đoạn của video dài truyền trần riêng để tổng khung không phình ra
+    gap = frame_gap or s.frame_gap_s
     scene, even = video.with_name("scene.mp4"), video.with_name("even.mp4")
     dur = duration or probe_duration(video) or 60
-    target = min(max(int(dur / 2), s.min_frames), s.max_frames)
+    target = min(max(int(dur / 2), s.min_frames), max_frames)
     tail_from = max(dur - s.tail_seconds, 0)
-    scene_gap = max(s.frame_gap_s, dur / s.max_frames)   # riêng khung theo thời gian không vượt max_frames
+    scene_gap = max(gap, dur / max_frames)   # riêng khung theo thời gian không vượt max_frames
     scale = f"scale=-2:{s.video_height}"
     graph = (f"[0:v:0]split[a][b];"
              f"[a]select='{_select(scene_gap, tail_from, s.scene_threshold)}',{scale}[s];"
              f"[b]select='{_select(dur / target, tail_from)}',{scale}[e]")
     enc = ["-an", "-fps_mode", "vfr", "-c:v", "libx264", "-preset", "veryfast", "-crf", "32"]
     _ffmpeg("-i", str(video), "-filter_complex", graph,
-            "-map", "[s]", *enc, "-frames:v", str(s.max_frames + 1), str(scene),
-            "-map", "[e]", *enc, "-frames:v", str(s.max_frames + 8), str(even))
-    if s.min_frames <= count_frames(scene) <= s.max_frames and scene.stat().st_size <= s.max_video_mb * 1024 * 1024:
+            "-map", "[s]", *enc, "-frames:v", str(max_frames + 1), str(scene),
+            "-map", "[e]", *enc, "-frames:v", str(max_frames + 8), str(even))
+    if s.min_frames <= count_frames(scene) <= max_frames and scene.stat().st_size <= s.max_video_mb * 1024 * 1024:
         return scene
     return even

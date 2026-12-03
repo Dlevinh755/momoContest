@@ -166,3 +166,17 @@ Batch API của OpenRouter giảm 50% giá token nhưng hiện chỉ cho văn b�
 
 ## Chưa làm (hoãn)
 Chia video dài theo đoạn (Q10), thử model khác, bỏ ASR khi chỉ có nhạc, bỏ khung gần giống, kết quả sớm trên giao diện, nút chạy lại cho admin trên web.
+
+
+## Chia video dài theo đoạn (Q10): làm xong, để TẮT mặc định (`CHUNK_LONG_VIDEOS=false`)
+Video > 45s chia đoạn 30s gối 4s, mỗi đoạn có khung + Whisper + lời gọi riêng (song song, tối đa 20 khung mỗi đoạn), rồi gộp trùng (`extraction/segments.py`). Thử trên hai video dài (#5 76s, #6 88s), kết quả thô ở `docs/eval/2026-12-03-chunked/`:
+
+| | Không chia đoạn (cấu hình mặc định) | Chia đoạn |
+|---|---|---|
+| Đúng tên | 5/5 | 5/5 |
+| Đúng địa chỉ | **3/5** | **5/5** (#5 đủ 4/4) |
+| Quán thừa (không có trong đáp án) | **0** | **2** (#5 một mục "Quán mì Ý (tên không rõ)", #6 một mục "Yatai Ten") |
+| Chi phí TB / lớn nhất | $0,00115 / $0,00144 | $0,00253 / $0,00301 (gấp ~2,2 lần) |
+| Thời gian TB | 30s | 33s |
+
+Kết luận: chia đoạn đọc được địa chỉ của video nhiều quán tốt hơn, nhưng đoạn lẻ đôi khi bịa thêm quán (người dùng không muốn thư viện có quán giả; chúng được lưu thẳng vào thư viện) và chi phí gấp đôi, chạm trần $0,003. Mới thử 2 video, một lần mỗi video, nên chưa đủ để bật mặc định; công tắc có sẵn. Hướng cải thiện: loại mục chỉ có `confidence < 0.6`, không có địa chỉ và không trùng quán nào ở đoạn kề; hoặc chỉ chia đoạn khi tầng 1 báo `may_have_more_places`. `bench/score.py` giờ đếm thêm "quán thừa" vì thước đo cũ chỉ đo recall (quán đáp án tìm được) mà không phạt quán bịa.

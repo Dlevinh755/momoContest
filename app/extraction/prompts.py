@@ -47,7 +47,7 @@ Quy tắc:
 - Không có quán nào thì trả "places": []."""
 
 
-def build_user_text(meta: dict, transcript: str | None, has_video: bool) -> str:
+def build_user_text(meta: dict, transcript: str | None, has_video: bool, window: tuple[float, float] | None = None) -> str:
     parts = ["## METADATA", json.dumps(
         {k: meta.get(k) for k in ("platform", "title", "description", "tags", "location", "uploader")},
         ensure_ascii=False, indent=1)]
@@ -55,4 +55,8 @@ def build_user_text(meta: dict, transcript: str | None, has_video: bool) -> str:
         parts += ["## TRANSCRIPT (có thể sai)", transcript or "(không có lời nói)"]
     if has_video:
         parts.append("## VIDEO đính kèm: đọc biển hiệu, chữ trên màn hình, menu, giá.")
+    if window:
+        a, b = (f"{int(t) // 60:02d}:{int(t) % 60:02d}" for t in window)
+        parts.append(f"## ĐOẠN: video và transcript trên chỉ là đoạn {a}-{b} của một video dài, gối nhau vài giây với "
+                     "đoạn kế bên. Chỉ liệt kê quán xuất hiện trong đoạn này; mốc `timestamps` tính từ đầu ĐOẠN này (mm:ss).")
     return "\n".join(parts)

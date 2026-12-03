@@ -26,7 +26,7 @@ from ..core.events import log_event
 from ..places import library
 from ..places import resolver as places
 from ..places import shared
-from . import fetch, jobs, prompts, verify
+from . import fetch, jobs, prompts, segments, verify
 from .schema import Extraction, LLMExtraction
 
 log = logging.getLogger("uvicorn.error")
@@ -95,8 +95,8 @@ class RunOutput:
 
 
 def _extract(meta: dict, transcript: str | None, video: Path | None, *, model: str | None,
-             job_id: str | None, tier: int) -> tuple[LLMExtraction, float]:
-    user = prompts.build_user_text(meta, transcript, video is not None)
+             job_id: str | None, tier: int, window: tuple[float, float] | None = None) -> tuple[LLMExtraction, float]:
+    user = prompts.build_user_text(meta, transcript, video is not None, window)
     res = openrouter.chat(prompts.SYSTEM, user, video_path=video, model=model, job_id=job_id, tier=tier)
     cost = res.cost_usd
     try:
@@ -138,6 +138,26 @@ def _prepare_frames(media: Path, url: str, workdir: Path, info: dict | None, can
             video = fetch.download_video(url, workdir, info, cancel)
     with _timed(timings, "shrink"):
         return video, fetch.shrink_video(video, duration)
+
+
+def _run_window(i: int, window: tuple[float, float], media: Path, video: Path, meta: dict, workdir: Path,
+                asr_model: str | None, llm_model: str | None, job_id: str | None) -> tuple[str, LLMExtraction, float]:
+    """Một đoạn của video dài: cắt tiếng + hình, Whisper, thu nhỏ khung, một lời gọi LLM. → (transcript, kết quả, chi phí)."""
+    start, end = window
+    length = end - start
+    cost = 0.0
+    transcript = ""
+    audio = fetch.extract_audio(media, start=start, length=length, name=f"audio{i}.mp3")
+    if audio:
+        asr = openrouter.transcribe(audio, model=asr_model, job_id=job_id)
+        cost += asr.cost_usd
+        transcript = clean_transcript(asr.text)
+    clip = fetch.cut_clip(video, start, length, workdir / f"win{i}" / "clip.mp4")
+    cfg = get_settings()
+    small = fetch.shrink_video(clip, length, max_frames=cfg.chunk_max_frames, frame_gap=cfg.chunk_frame_gap_s)
+    ex, c = _extract(meta, transcript, small, model=llm_model, job_id=job_id, tier=3, window=window)
+    segments.shift_places(ex.places, start)
+    return transcript, ex, cost + c
 
 
 def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
@@ -241,6 +261,30 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                 return out
             if s.merge_tier2 and not too_long:
                 # Một lời gọi duy nhất có đủ ngữ cảnh; ASR và thu nhỏ video chạy chồng lên nhau
+                windows = (segments.plan_windows(out.meta.get("duration"), s.chunk_min_s, s.chunk_s, s.chunk_overlap_s)
+                           if s.chunk_long_videos else [])
+                if windows:
+                    # Video dài: mỗi đoạn có khung + lời nói + lời gọi riêng, chạy song song rồi gộp trùng
+                    tier = 3
+                    jobs.set_stage(job_id, "tier3")
+                    if fetch.has_video(media):
+                        video_src = media
+                    else:
+                        with _timed(timings, "download_video"):
+                            video_src = fetch.download_video(url, workdir, info, cancel)
+                    with _timed(timings, "chunks"), ThreadPoolExecutor(
+                            max_workers=max(1, s.chunk_workers), thread_name_prefix="win") as pool:
+                        futs = [pool.submit(_run_window, i, w, media, video_src, out.meta, workdir, asr_model,
+                                            llm_model, job_id) for i, w in enumerate(windows)]
+                        results = [f.result() for f in futs]
+                    total += sum(r[2] for r in results)
+                    transcript = chr(10).join(f"[{segments.shift_timestamp('00:00', w[0])}] {r[0]}"
+                                           for w, r in zip(windows, results) if r[0])
+                    merged = LLMExtraction(places=segments.merge_windows([r[1].places for r in results]),
+                                           may_have_more_places=any(r[1].may_have_more_places for r in results))
+                    out.extraction = finish(merged, 3, transcript)
+                    verify_step(video_src)
+                    return out
                 tier = 2   # nhãn lỗi: bước nghe (ASR) là "tầng 2", lời gọi có hình là "tầng 3"
                 frames = spawn(_prepare_frames, media, url, workdir, info, cancel, out.meta.get("duration"), timings)
                 transcript = ""

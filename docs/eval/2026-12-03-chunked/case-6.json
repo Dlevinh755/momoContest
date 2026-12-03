@@ -1,0 +1,155 @@
+{
+ "case": {
+  "id": 6,
+  "url": "https://www.tiktok.com/@kilalareview/video/7696096527869054215?lang=vi-VN",
+  "kind": "single_place_speech_early_address",
+  "note": "Mô tả của bạn: voice review sơ qua nhiều quán, địa chỉ gần đoạn đầu, cuối video nói sơ qua về giá. Thực tế video chỉ có MỘT quán (tập 'P3' của series ramen), nhiều món.",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình)",
+   "places": [
+    {
+     "name": "Yabai-Ten Ramen",
+     "address": "1119 Hoàng Sa, P. Nhiêu Lộc",
+     "district": null,
+     "hours": null,
+     "extra": "Giá nói trong voice: 50-120k; chấm điểm từng món (ramen miso cay 8.5/10, cơm lươn nướng 8.5/10, xiên nướng 7.5/10...)"
+    }
+   ],
+   "speech": "có",
+   "address_on": "hình, ~12-15 giây"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7696096527869054215",
+  "platform": "tiktok",
+  "title": "Xe #ramen này vừa ngon vừa chill nè #yatai #japanesefood #saigon #kil...",
+  "description": "Xe #ramen này vừa ngon vừa chill nè #yatai #japanesefood #saigon #kilalareview",
+  "tags": [],
+  "location": null,
+  "uploader": "kilalareview",
+  "duration": 88,
+  "upload_date": "20261013",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/o4B4GilBiInIwWZqwOfNOIKAKkB11B0WgCTwAu~tplv-tiktokx-origin.image?dr=14575&x-expires=1796479200&x-signature=ZOxAdYE%2FLKs94Pczi948AcaxCvY%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Yabai-Ten Ramen",
+    "address": "1119 Hoàng Sa",
+    "district": "Phú Nhuận",
+    "city": "TP.HCM",
+    "dishes": [
+     "Ramen miso cay"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [
+     "xe ramen đường phố",
+     "nhộn nhịp",
+     "ngồi quầy xem đầu bếp chế biến",
+     "bàn thấp thoải mái"
+    ],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": null,
+    "review": "Ramen miso cay được chấm 8.5/10 - nước hầm xương ngọt béo kết hợp miso đậm đà, dầu ớt thơm thoảng cay nhẹ; quán đông nhưng nhiều nhân viên nên món lên nhanh.",
+    "timestamps": [
+     "00:08",
+     "00:18",
+     "00:22"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech",
+     "caption"
+    ],
+    "confidence": 0.85,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Yatai Ten",
+    "address": null,
+    "district": null,
+    "city": "TP.HCM",
+    "dishes": [
+     "Cơm lươn nướng",
+     "Gà nướng (yakitori)",
+     "Ramen",
+     "Coca Cola",
+     "Trà tắc",
+     "Cơm cá ngừ",
+     "Cơm tam san",
+     "Gà ram karaage",
+     "Gà nướng muối ớt",
+     "Đùi gà nướng",
+     "Cánh gà nướng",
+     "Vị nướng",
+     "Bắp nướng",
+     "Sụn nướng",
+     "Thịt nướng xiên"
+    ],
+    "price_range": "50k-120k",
+    "category": "lẩu nướng",
+    "vibe_tags": [
+     "xe ramen đường phố",
+     "ngồi ngoài trời",
+     "nhộn nhịp",
+     "đông khách"
+    ],
+    "price_min": 50000,
+    "price_max": 120000,
+    "opening_hours": null,
+    "review": "Quán ramen đường phố phong cách yatai Nhật, chấm 9/10; đông đặc biệt vào cao điểm khoảng 7 giờ tối nên có thể phải chờ chỗ ngồi.",
+    "timestamps": [
+     "01:02",
+     "01:13",
+     "01:20"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech",
+     "caption"
+    ],
+    "confidence": 0.8,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": true,
+  "stopped_at_tier": 3,
+  "needs_review": true,
+  "cost_usd": 0.002056,
+  "transcript": "[00:00] Đúng là không phải tự nhiên mà quán ramen đường phố này viral trên sợi chỉ. Đây cũng là một xe ramen mà hợp khẩu với tụi mình nhất cho đến hiện tại.  Tiếp tục khám phá bản đồ Gata ramen. Điểm nhường hôm nay của Okilala là Gia Baiten Ramen.  Nằm trên đường hoàn xa, Gia Baiten có đúng cái file mà tụi mình thích, có không hứng nhộn nhịp này.  Có thể ngồi ngay quầy đợi xem đầu bếp chế biến, hoặc là chọn một đàn ngồi thoải mái hơn.  Quán đông nhưng bù lại có nhiều nhân viên nên món lên khá nhanh, không phải chờ quá lâu.  Đầu tiên tụi mình thử ramen miso cay. Tô này có nền nước đường ngọt béo thừa xương, kết hợp với miso nên khá đậm đà.  Dầu ớt tại.\n[00:26] nước dùng ngọt béo từ xưa kết hợp với miso nên khá đậm đà. Dầu ớt tạo mùi thơm thoáng thoáng, cay nhẹ. Mình thích kiểu cay này ở chỗ, nó khá có thích vị giác nhưng vẫn cảm nhận được vị umami đặc trưng của miso và độ ngọt của nước dùng. Miso 3 thì được xào cùng thịt heo và bắp cải trên lửa lớn nên vừa ra bàn đã nghe mùi thơm bị chào nóng rồi. Sợi mì quyện đều với phần sốt đậm đà, bắp cải vẫn có chút giòn. Phía trên thì phủ thơm mayone béo ngậy và cá bào katsuobushi to bán hòa vị rất là bắt miệng. Ngoài 2 món mì, nếu muốn ăn non bụng hơn thì mọi người có thể thử thêm cân lưu.\n[00:52] Ngoài 2 món mì, nếu muốn ăn no bụng hơn thì mọi người có thể thử thêm cơm lưu mướn nè, lớp trứng phủ mềm mượt, béo nhẹ, kết hợp với phần lưu mướn mềm mọng và lớp xốt ngọt mặn, ống mắm rất là ngon.  Gà đánh carai ghê hoặc gà các loại xin nướng ở đây có bổ nát.  Với mức giá khoảng 50-120 cành, giá bai tên là một lựa chọn đáng cân nhắc nếu mọi người đang tìm một quán ramen đường phố có không thiếu nhộn nhịp và món ăn phù hợp với khẩu vị người Việt mình.  Một lưu ý nhỏ là quán khá đông, đặc biệt vào cao điểm thầm 7 giờ tối, nên đi trễ có thể phải chờ chỗ ngồi nha.  Tổng quan tự mình chấm giá bai tên ramen 9 trên 10.  Nhiệm",
+  "duration_s": null,
+  "timings": {
+   "metadata": 4.56,
+   "llm1": 1.45,
+   "download": 5.75,
+   "audio": 0.52,
+   "chunks": 14.75,
+   "total": 25.62
+  },
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 25.6
+}

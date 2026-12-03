@@ -61,8 +61,12 @@ def score_case(truth_places: list[dict], got_places: list[dict]) -> dict:
                      if fuzz.token_set_ratio(_name(t["name"]), norm(p.get("name"))) >= NAME_OK] or ([best] if best else [])
             if any(address_ok(t["address"], p.get("address")) for p in cands):
                 addr_ok += 1
+    # quán thừa: mục pipeline trả mà không khớp tên quán nào trong đáp án (quán bịa / mục vụn). Pipeline lưu thẳng vào thư
+    # viện người dùng nên quán thừa gây hại hơn một địa chỉ thiếu; đây là thước đo độ chính xác (precision) còn thiếu.
+    extra = sum(1 for p in got_places if not any(
+        fuzz.token_set_ratio(_name(t["name"]), norm(p.get("name"))) >= NAME_OK for t in truth_places))
     return {"places": len(truth_places), "name_ok": name_ok, "addr_total": addr_total, "addr_ok": addr_ok,
-            "got": len(got_places)}
+            "got": len(got_places), "extra": extra}
 
 
 def percentile(values: list[float], q: float) -> float:
@@ -80,6 +84,7 @@ def summarize(rows: list[dict]) -> dict:
     names = sum(r["score"]["name_ok"] for r in ok)
     addr_total = sum(r["score"]["addr_total"] for r in ok)
     addrs = sum(r["score"]["addr_ok"] for r in ok)
+    extra = sum(r["score"].get("extra", 0) for r in ok)
     done = [r for r in rows if r.get("status") == "done"]
     costs = [r["cost"] for r in done if r.get("cost") is not None]
     lats = [r["latency"] for r in done if r.get("latency") is not None]
@@ -90,7 +95,7 @@ def summarize(rows: list[dict]) -> dict:
     return {
         "cases": len(rows), "done": len(done), "failed": len(rows) - len(done),
         "places": places, "name_ok": names, "name_pct": round(100 * names / places, 1) if places else None,
-        "addr_total": addr_total, "addr_ok": addrs,
+        "addr_total": addr_total, "addr_ok": addrs, "extra": extra,
         "addr_pct": round(100 * addrs / addr_total, 1) if addr_total else None,
         "cost_mean": round(statistics.mean(costs), 5) if costs else None, "cost_max": max(costs, default=None),
         "lat_median": round(statistics.median(lats), 1) if lats else None, "lat_p95": percentile(lats, 0.95) or None,
@@ -106,6 +111,7 @@ def format_summary(s: dict) -> str:
         f"- Video xử lý được: {s['done']}/{s['cases']} (lỗi tải/không hỗ trợ: {s['failed']})",
         f"- Đúng tên: {pct(s['name_ok'], s['places'], s['name_pct'])} — mục tiêu ≥ 90%",
         f"- Đúng địa chỉ: {pct(s['addr_ok'], s['addr_total'], s['addr_pct'])} — mục tiêu ≥ 80%",
+        f"- Quán thừa (không có trong đáp án): {s['extra']} — càng ít càng tốt",
         f"- Chi phí TB / lớn nhất: ${s['cost_mean']} / ${s['cost_max']} — trần ${0.003}",
         f"- Thời gian trung vị / p95 / TB: {s['lat_median']}s / {s['lat_p95']}s / {s['lat_mean']}s — p95 ≤ 60s",
         f"- Thời gian TB từng bước (s): {s['step_mean_s']}",

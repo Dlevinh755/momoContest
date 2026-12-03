@@ -1,0 +1,250 @@
+{
+ "case": {
+  "id": 5,
+  "url": "https://www.tiktok.com/@tieusanhanuong/video/7598071233158302983?lang=vi-VN",
+  "kind": "multi_place_speech",
+  "note": "Nhiều quán trong một video, voice review sơ mỗi quán, địa chỉ hiện ở cuối đoạn trước khi sang quán mới.",
+  "truth": {
+   "verified": "2026-12-03 (xem khung hình + nghe lại bằng âm thanh của file video)",
+   "places": [
+    {
+     "name": "Bún riêu cay Mận (tên cách điệu, khó đọc; voice nói 'bún riêu cay mận', 'bán gần 50 năm')",
+     "address": "350 Hoà Hảo, F.8, Q.10",
+     "hours": "13:30 - hết"
+    },
+    {
+     "name": "Khải Ký Mì Gia",
+     "address": "119 Vĩnh Viễn, Q.10",
+     "hours": "6:00-11:00 & 17:00-23:00"
+    },
+    {
+     "name": "Cơm Tấm Nga",
+     "address": "746 Sư Vạn Hạnh, Q.10",
+     "hours": "7:00-22:00"
+    },
+    {
+     "name": "Sợi & Sốt - Mì Ý - Hoà Hảo",
+     "address": "494/28 Hoà Hảo, F.8, Q.10",
+     "hours": "9:00-19:00"
+    }
+   ],
+   "speech": "có, 4 quán, nhưng chỉ nằm trong âm thanh của file video, KHÔNG có trong luồng audio-only mà TikTok trả về",
+   "address_on": "hình, mỗi quán một đoạn"
+  }
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7598071233158302983",
+  "platform": "tiktok",
+  "title": "Tổng Hợp các quán ăn ngon tại Quận 10 với nhiều món ngon lắm nè. Quận...",
+  "description": "Tổng Hợp các quán ăn ngon tại Quận 10 với nhiều món ngon lắm nè. Quận 10 ăn gì ? #tieusanhdaily #ancungtiktok #reviewanngon #anngon #amthuc ",
+  "tags": [],
+  "location": null,
+  "uploader": "tieusanhanuong",
+  "duration": 75,
+  "upload_date": "20260122",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/ooCXAxt4TLJecI4FQSIGvbeeQtT3AokjDoxlOj~tplv-tiktokx-origin.image?dr=14575&x-expires=1796479200&x-signature=SGCspWK2m9gpilZA%2F1dEdhEUuvc%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Bún Riêu Cây Mận",
+    "address": "350 Hoà Hảo",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "Bún riêu riêu đậu cà"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [
+     "siêu local",
+     "bán gần 50 năm"
+    ],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "13:30 - đến hết",
+    "review": "Quán siêu local bán gần 50 năm, tô bún riêu tối giản chỉ có riêu đậu cà, vị cay mận, bán nhanh hết.",
+    "timestamps": [
+     "00:20"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech"
+    ],
+    "confidence": 0.85,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Khải Kỳ Mỹ Gia",
+    "address": "119 Vĩnh Viễn",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "hoành thánh - từ 40k-60k",
+     "mì hoành thánh"
+    ],
+    "price_range": "40k-60k",
+    "category": "quán ăn",
+    "vibe_tags": [
+     "bình dân",
+     "ngăn nắp",
+     "vệ sinh sạch sẽ"
+    ],
+    "price_min": 40000,
+    "price_max": 60000,
+    "opening_hours": "6h-11h & 17h-23h",
+    "review": "Quán hoành thánh ngăn nắp, vệ sinh sạch sẽ, giá 40-60k; sườn rim với thịt nướng nướng mỡ hành được khen là lạ miệng, bao nhiêu cũng ăn được.",
+    "timestamps": [
+     "00:32"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech"
+    ],
+    "confidence": 0.8,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Cơm Tấm Nga",
+    "address": "746 Sư Vạn Hạnh",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "cơm tấm sườn bì chả"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [
+     "bình dân"
+    ],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "7h-22h",
+    "review": "Món ăn đa dạng, có nạc giòn và sườn ướp ngon, nước mắm xuất sắc, có các món mới lạ như chả cua đập, sườn mại tôm.",
+    "timestamps": [
+     "00:43"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech"
+    ],
+    "confidence": 0.7,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Quán mì Ý (tên không rõ)",
+    "address": null,
+    "district": null,
+    "city": null,
+    "dishes": [
+     "mì Ý sốt bò bằm",
+     "mì Ý kem nấm"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": null,
+    "review": "Quán chỉ bán mang đi, các món mì Ý sốt bò bằm và kem nấm được review với phần dây mì nhiều.",
+    "timestamps": [
+     "00:47"
+    ],
+    "evidence": [
+     "speech"
+    ],
+    "confidence": 0.4,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Sợi & Sốt - Mì Ý - Hoà Hào",
+    "address": "494/28 Hoà Hào",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "Mì Ý sốt bò bằm - từ 29k",
+     "Mì Ý kem nấm - từ 29k",
+     "Bò lúc lắc",
+     "Mì sò bò"
+    ],
+    "price_range": "từ 29k",
+    "category": "quán ăn",
+    "vibe_tags": [
+     "mang đi"
+    ],
+    "price_min": 29000,
+    "price_max": null,
+    "opening_hours": "9:00-19:00",
+    "review": "Quán chỉ bán mang đi, giá từ 29k; các món bò như bò lúc lắc, mì sò bò được đánh giá xuất sắc.",
+    "timestamps": [
+     "00:59"
+    ],
+    "evidence": [
+     "onscreen",
+     "speech"
+    ],
+    "confidence": 0.7,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": true,
+  "stopped_at_tier": 3,
+  "needs_review": true,
+  "cost_usd": 0.003008,
+  "transcript": "[00:00] Đây rồi, tổng hợp các quán ngon tại quận 10. Dân quận 10 ăn gì ở đâu thì nhớ comment thêm trong clip này để Tiểu Sanh hoàn thiện hơn về cái series ăn ngon tại quận 10. Vì Tiểu Sanh tin chắc rằng quận 10 còn rất là nhiều quán ngon. Một quán siêu local ở quận 10 đã bán gần 50 năm. Và đây là bún riêu cay mận. Ông cái chiếc bún riêu mà tối giản nhất có thể nhưng mang một cái sợi lôi cũng ngon mị khó cưỡng. Một tô ở đây chỉ có riêu đậu cà với tâm khô à. Mà nó ngon mà nhanh hết dữ lắm. Tiếp theo là một tiệm hủ tiếu người Hoa. Đây là một quán rất là ngăn nắp, vệ sinh sạch sẽ mà giải thành cực kỳ yêu thương.\n[00:26] Đây là một quán rất ngăn nắp, vệ sinh sạch sẽ mà giá thành cực kỳ yêu thương, chỉ từ 40-50-60. Món ăn rất đa dạy nha. Hợp trẩm xá xíu cá, xíu quách. Đặc biệt là quán bán xương tết luôn á. Đây là quán cơm tắm nha. Là một trong những quán cơm tắm bán rất đa dạy món. Đặc biệt luôn là có nạt giòn, nạt sườn ướp rất ngon và các tất minh đều khá là chất lượng. Có các món khá là mới lạ như chả sồi điệp hay là siêu mại tôm. Một điểm cộng là nước mắm của quán là rất xuất sắc. Đây là một tiện chiên về các món mì ý, mì ý sốt bò bầm hoặc là mì ý kem nấm đỏ á. Quán chỉ bán mang đi và giá thành chất.\n[00:52] Mình ủy sốt bò bòm hoặc là mì ủy kem nấm đỏ. Quán chỉ bán mang đi và giá thành chỉ từ 29 canh. Đặc biệt các món bò ở quán như bò lúc lắc, mì sò bò. Rất xuất độ. Quán có dên xanh vàng cam. Các bạn sợ cái tên này nè. Một mình Tiểu Xanh nhỏ bé chưa thể khám phá được hết quận 10. Nên ở quận 10 có quán nào ngon. Đặc biệt là các bán đô cồ lâu năm. Thì mấy ní nhớ comment chỉ cho Tiểu Xanh với nha. Xin chào và hẹn gặp lại các bạn ở các phần tiếp theo. Nhớ lưu video này lại để có các bạn.",
+  "duration_s": null,
+  "timings": {
+   "metadata": 9.95,
+   "llm1": 3.52,
+   "download": 10.28,
+   "audio": 0.88,
+   "chunks": 13.81,
+   "verify": 6.06,
+   "total": 41.09
+  },
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 41.1
+}

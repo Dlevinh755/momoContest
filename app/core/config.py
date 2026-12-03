@@ -89,6 +89,17 @@ class Settings(BaseSettings):
     # Đọc lại tên / địa chỉ / giờ từ vài ảnh độ phân giải cao quanh lúc chúng hiện trên hình (một lời gọi cho cả video),
     # chỉ với quán có địa chỉ lấy từ hình. Hai lần đọc khác nhau thì needs_review. Tắt = bỏ bước này.
     verify_address: bool = True
+    # Video dài (> chunk_min_s giây): chia thành các đoạn chunk_s giây gối nhau chunk_overlap_s giây, mỗi đoạn có khung
+    # hình + Whisper riêng và một lời gọi riêng (chạy SONG SONG), rồi gộp trùng (extraction/segments.py). TẮT mặc định:
+    # đọc địa chỉ video nhiều quán tốt hơn (#5: 4/4 thay vì 2-3/4) nhưng đoạn lẻ đôi khi bịa thêm quán (#6 ra 2 quán thay
+    # vì 1) và tốn khoảng 1,5-2 lần chi phí; cần đo thêm trên nhiều video trước khi bật. Chỉ áp khi merge_tier2 bật.
+    chunk_long_videos: bool = False
+    chunk_min_s: float = 45.0
+    chunk_s: float = 30.0
+    chunk_overlap_s: float = 4.0
+    chunk_workers: int = 3
+    chunk_max_frames: int = 20     # trần khung MỖI đoạn (không để tổng token của video dài vượt xa một lời gọi 40 khung)
+    chunk_frame_gap_s: float = 2.2
     verify_height: int = 1024     # cao hơn khung gửi tầng 3 (video_height) để chữ nhỏ rõ hơn
     verify_max_frames: int = 8
 
