@@ -79,6 +79,10 @@ class Settings(BaseSettings):
     # Sau tầng 2: mọi quán có tên và confidence ≥ ngưỡng này thì dừng luôn (đánh dấu needs_review
     # nếu < min_confidence) thay vì chạy tầng 3 đắt nhất. Đặt = min_confidence để tắt.
     tier2_accept_confidence: float = 0.6
+    # Quán chưa có địa chỉ thì chưa coi là xong (không dừng ở tầng 1/2, và tầng 3 xong vẫn thiếu thì needs_review):
+    # địa chỉ hay chỉ hiện trên hình ở cuối video nên chỉ tầng 3 đọc được. Tắt (false) nếu chi phí trung bình
+    # vượt mục tiêu; đổi lại sẽ dừng sớm với quán chỉ có tên. Chỉ áp khi không dùng place_id của resolver.
+    require_address: bool = True
 
     # Chống spam / trần chi phí. Ngày tính theo giờ Việt Nam (UTC+7). 0 = không giới hạn.
     daily_budget_usd: float = 1.0

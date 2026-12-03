@@ -13,9 +13,12 @@ from ..core.config import get_settings
 log = logging.getLogger("uvicorn.error")
 
 MAX_FILESIZE = 300 * 1024 * 1024  # chặn file quá lớn làm đầy đĩa / RAM của server nhỏ
-# Tầng 2 chỉ cần tiếng: lấy luồng âm thanh nhỏ nếu nền tảng tách riêng (YouTube, Facebook). TikTok gộp sẵn
-# hình + tiếng nên rơi xuống bản gộp, và tầng 3 dùng lại file đó chứ không tải lần hai.
+# Tầng 2 chỉ cần tiếng: lấy luồng âm thanh nhỏ nếu nền tảng tách riêng (YouTube, Facebook).
 AUDIO_FORMAT = "ba[abr<=64]/ba/b[height<=480]/b/bv*[height<=480]/bv*"
+# TikTok: KHÔNG dùng luồng audio-only (`media.mp3`). Với video có giọng đọc thêm lúc dựng, luồng đó chỉ là nhạc nền
+# và Whisper bịa ra "Hãy subscribe..." (đo ở docs/pipeline-eval-2026-12-03.md, F1). Bản gộp (3-20 MB) có đủ tiếng,
+# và vì có sẵn hình nên tầng 3 dùng lại luôn, khỏi tải lần hai.
+MUXED_FORMAT = "b/bv*+ba"
 # Tầng 3 chỉ cần hình và sẽ thu về 360p: tải luồng hình không tiếng, khỏi phải ghép
 VIDEO_FORMAT = "bv*[height<=360]/bv*[height<=480]/b[height<=480]/b"
 
@@ -165,8 +168,9 @@ def _download(url: str, workdir: Path, name: str, fmt: str, info: dict | None,
 
 def download_audio(url: str, workdir: Path, info: dict | None = None,
                    cancel: threading.Event | None = None) -> Path:
-    """Tải nguồn tiếng (có thể là file gộp cả hình nếu nền tảng không tách)."""
-    return _download(url, workdir, "media", AUDIO_FORMAT, info, cancel)
+    """Tải nguồn tiếng: luồng âm thanh nhỏ, riêng TikTok là bản gộp cả hình (xem MUXED_FORMAT)."""
+    tiktok = _platform(url, (info or {}).get("extractor_key")) == "tiktok"
+    return _download(url, workdir, "media", MUXED_FORMAT if tiktok else AUDIO_FORMAT, info, cancel)
 
 
 def download_video(url: str, workdir: Path, info: dict | None = None,

@@ -40,15 +40,29 @@ def parse_llm(text: str) -> LLMExtraction:
     return LLMExtraction.model_validate(json.loads(t[start:end + 1]))
 
 
-def is_done(ex: LLMExtraction, min_conf: float, min_match: float, require_place: bool = True) -> bool:
-    """Đủ tốt để dừng. require_place=False khi đang tắt resolver: chỉ cần tên + confidence."""
+def is_done(ex: LLMExtraction, min_conf: float, min_match: float, require_place: bool = True,
+            require_address: bool = False) -> bool:
+    """Đủ tốt để dừng. require_place=False khi đang tắt resolver: không cần place_id; khi đó require_address=True
+    đòi mỗi quán phải có địa chỉ (không có địa chỉ thì chưa biết quán ở đâu, dù tên và confidence đã ổn)."""
     if not ex.places or ex.may_have_more_places:
         return False
     return all(
         p.name and p.confidence >= min_conf
-        and (not require_place or (p.place_id and (p.match or 0) >= min_match))
+        and ((p.place_id and (p.match or 0) >= min_match) if require_place
+             else (not require_address or bool((p.address or "").strip())))
         for p in ex.places
     )
+
+
+# Whisper bịa câu này (học từ phụ đề video YouTube) ở đoạn im lặng / chỉ có nhạc; tên kênh thay đổi
+_HALLUCINATED = re.compile(
+    r"h[ãa]y\s+(?:subscribe|đăng\s*ký)\s+cho\s+k[êe]nh\s+[^.!?\n]{0,60}?\s+để\s+không\s+bỏ\s+lỡ\s+những\s+video\s+hấp\s+dẫn\s*[.!]?",
+    re.IGNORECASE)
+
+
+def clean_transcript(text: str) -> str:
+    """Bỏ câu Whisper bịa ở đoạn không có lời. Còn lại rỗng nghĩa là video không có lời nói."""
+    return re.sub(r"\s{2,}", "  ", _HALLUCINATED.sub(" ", text or "")).strip()
 
 
 @dataclass
@@ -107,7 +121,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                           stopped_at_tier=tier, cost_usd=round(total, 6), transcript=transcript)
 
     def good(ex: Extraction) -> bool:
-        return not force_all and is_done(ex, s.min_confidence, s.min_match, resolver is not None)
+        return not force_all and is_done(ex, s.min_confidence, s.min_match, resolver is not None, s.require_address)
 
     try:
         # Tầng 1
@@ -157,7 +171,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                 jobs.set_stage(job_id, "asr")
                 asr = openrouter.transcribe(audio, model=asr_model, job_id=job_id)
                 total += asr.cost_usd
-                transcript = asr.text
+                transcript = clean_transcript(asr.text)
             jobs.set_stage(job_id, "tier2")
             # Chưa có hình thì tải sẵn trong lúc tầng 2 phân tích; tầng 2 đủ tốt thì bỏ dở
             picture = None if too_long or fetch.has_video(media) else spawn(fetch.download_video, url, workdir, info, cancel)
@@ -169,8 +183,10 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                 return out
             if good(out.extraction):
                 return out
-            # Tầng 3 là bước đắt nhất: đã có tên quán đủ tin cậy thì dừng, đánh dấu cần xem lại
-            if not force_all and is_done(out.extraction, s.tier2_accept_confidence, s.min_match, False):
+            # Tầng 3 là bước đắt nhất: đã có tên quán đủ tin cậy VÀ địa chỉ thì dừng, đánh dấu cần xem lại.
+            # Thiếu địa chỉ thì vẫn lên tầng 3: địa chỉ thường chỉ hiện trên hình ở cuối video.
+            if not force_all and is_done(out.extraction, s.tier2_accept_confidence, s.min_match, False,
+                                         s.require_address):
                 out.extraction.needs_review = True
                 return out
 
@@ -183,7 +199,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
             total += c
             out.extraction = finish(ex3, 3, transcript)
             out.extraction.needs_review = not is_done(out.extraction, s.min_confidence, s.min_match,
-                                                      resolver is not None)
+                                                      resolver is not None, s.require_address)
             return out
         except Exception as e:  # noqa: BLE001 — giữ kết quả tốt nhất đã có
             out.status = "partial"
