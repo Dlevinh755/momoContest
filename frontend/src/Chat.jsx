@@ -14,10 +14,10 @@ import PlatformIcon from "./PlatformIcon.jsx";
 import { GroupPlaces, PollCard, PollComposer } from "./Polls.jsx";
 
 const field =
-  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
+  "w-full rounded-2xl border border-line bg-paper px-4 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-ink";
 const btn = "rounded-full px-3 py-1.5 text-xs font-bold transition disabled:opacity-40";
 const primary = `${btn} bg-brand-500 text-white hover:bg-brand-600`;
-const ghost = `${btn} bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300`;
+const ghost = `${btn} bg-paper text-ink hover:bg-line`;
 
 // Đã mở nút gửi quán lần nào chưa: chưa thì có chú thích "Gửi quán ăn ngay" nổi trên nút và nút đập nhịp
 const PLACE_HINT_KEY = "mealmeal_sent_place";
@@ -106,11 +106,11 @@ function LinkStatus({ link, mine }) {
   const st = linkStatus(link);
   if (!st) return null;
   const color = mine
-    ? "text-white/90"
+    ? "text-canvas/90"
     : st.tone === "ok" ? "text-emerald-700 dark:text-emerald-400" : st.tone === "error" ? "text-rose-600 dark:text-rose-400" : "text-stone-500 dark:text-stone-400";
   return (
     <p role="status" className={`mt-1 flex items-center gap-1.5 text-xs font-semibold ${color}`}>
-      {st.tone === "busy" ? <CatBusy className="size-6 shrink-0" {...(mine ? { body: "#fff6e8", face: "#ff6a1f" } : {})} /> : st.tone === "ok" ? <Check className="size-3.5 shrink-0" strokeWidth={3} /> : <AlertCircle className="size-3.5 shrink-0" />}
+      {st.tone === "busy" ? <CatBusy className="size-6 shrink-0" {...(mine ? { body: "#fff6e8", face: "#f25c0a" } : {})} /> : st.tone === "ok" ? <Check className="size-3.5 shrink-0" strokeWidth={3} /> : <AlertCircle className="size-3.5 shrink-0" />}
       <span className="min-w-0">{st.text}</span>
     </p>
   );
@@ -120,7 +120,7 @@ function LinkChip({ link, mine }) {
   const href = /^https?:\/\//i.test(link.url) ? link.url : `https://${link.url}`;
   return (
     <a href={href} target="_blank" rel="noreferrer noopener" title={link.url}
-      className={`my-1 flex max-w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-sm font-semibold no-underline transition ${mine ? "bg-white/20 text-white hover:bg-white/30" : "bg-white text-stone-700 shadow-sm hover:bg-orange-50 dark:bg-stone-900 dark:text-stone-200"}`}>
+      className={`my-1 flex max-w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-sm font-semibold no-underline transition ${mine ? "bg-canvas/15 text-canvas hover:bg-canvas/25" : "bg-canvas text-ink hover:bg-line"}`}>
       {link.kind === "maps" ? <MapPin className="size-5 shrink-0 text-rose-500" />
         : link.platform ? <PlatformIcon platform={link.platform} className="size-5" /> : <Link2 className="size-5 shrink-0" />}
       <span className="min-w-0 flex-1 truncate">{shortLabel(link.url)}</span>
@@ -185,16 +185,16 @@ function Bubble({ msg, conv, meId, polls, onDelete, onReport, onSaveCard }) {
         <div className="flex items-end gap-1">
           {mine && (del || rep) && !msg.deleted && menuBtn}
           {msg.deleted ? (
-            <p className="rounded-2xl border border-dashed border-stone-300 px-3 py-1.5 text-sm italic text-stone-400 dark:border-stone-700">Tin nhắn đã xoá</p>
+            <p className="rounded-2xl border border-dashed border-line px-3 py-1.5 text-sm italic text-muted">Tin nhắn đã xoá</p>
           ) : msg.kind === "place" ? (
             <ul className="w-72 max-w-full"><PlaceMini card={msg.card} onSave={mine ? undefined : () => onSaveCard(msg)} /></ul>
           ) : bot ? (
-            <div className="rounded-2xl rounded-bl-md border border-brand-200 bg-brand-50 px-3.5 py-2 text-[0.95rem] text-stone-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-stone-100">
+            <div className="rounded-2xl rounded-bl-md bg-brand-100 px-3.5 py-2 text-[0.95rem] text-black dark:bg-brand-500/25 dark:text-ink">
               <p className="whitespace-pre-wrap break-words">{msg.text}</p>
               {msg.poll_draft && <DraftBox msg={msg} used={draftUsed(msg, polls.list)} onConfirm={polls.onConfirmDraft} />}
             </div>
           ) : (
-            <div className={`min-w-0 rounded-2xl px-3.5 py-2 text-[0.95rem] ${mine ? "rounded-br-md bg-brand-500 text-white" : "rounded-bl-md bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-100"}`}>
+            <div className={`min-w-0 rounded-2xl px-3.5 py-2 text-[0.95rem] ${mine ? "rounded-br-md bg-ink text-canvas" : "rounded-bl-md bg-paper text-ink"}`}>
               <MessageText msg={msg} mine={mine} />
             </div>
           )}
@@ -202,7 +202,7 @@ function Bubble({ msg, conv, meId, polls, onDelete, onReport, onSaveCard }) {
         </div>
         <span className="px-1 text-[0.65rem] text-stone-400">{timeOf(msg.created_at)}</span>
         {menu && (
-          <div className="mt-1 flex gap-3 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold shadow dark:bg-stone-900">
+          <div className="mt-1 flex gap-3 rounded-full bg-paper px-4 py-2 text-xs font-bold">
             {del && <button onClick={() => { setMenu(false); onDelete(msg); }} className="text-rose-600">Xoá tin</button>}
             {rep && <button onClick={() => { setMenu(false); onReport(msg); }} className="text-stone-600 dark:text-stone-300">Báo cáo</button>}
           </div>
@@ -231,15 +231,15 @@ function ReportBox({ msg, onSend, onCancel }) {
 }
 
 /* ---------- Một trang toàn màn hình trong tờ chat: thanh tiêu đề có nút quay lại + thân tự cuộn ---------- */
-const backBtn = "grid size-10 shrink-0 place-items-center rounded-full text-stone-700 hover:bg-orange-50 dark:text-stone-200 dark:hover:bg-stone-900";
-const bar = "-mx-4 flex shrink-0 items-center gap-1 border-b border-orange-100 px-2 py-2 dark:border-stone-800";
+const backBtn = "grid size-11 shrink-0 place-items-center rounded-full bg-paper";
+const bar = "-mx-4 flex shrink-0 items-center gap-3 px-4 pb-2 pt-4";
 
 function Page({ title, onBack, children }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className={bar}>
         <button onClick={onBack} aria-label="Quay lại" className={backBtn}><ChevronLeft className="size-6" /></button>
-        <h2 className="min-w-0 flex-1 truncate text-lg font-extrabold">{title}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-2xl font-black tracking-tight">{title}</h2>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-10 pt-4">{children}</div>
     </div>
@@ -589,19 +589,19 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
         <Avatar name={conv.name} className="size-9" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-bold leading-tight">{conv.name}</p>
-          <p className="text-xs text-stone-500">{conv.kind === "group" ? `${conv.members.length} thành viên` : "Nhắn riêng"}</p>
+          <p className="text-xs text-muted">{conv.kind === "group" ? `${conv.members.length} thành viên` : "Nhắn riêng"}</p>
         </div>
         {conv.kind === "group" && (
-          <button onClick={() => setComposer((v) => !v)} aria-label="Tạo bình chọn" title="Tạo bình chọn" className="grid size-10 place-items-center rounded-full text-stone-600 hover:bg-orange-50 hover:text-brand-600 dark:text-stone-300 dark:hover:bg-stone-900"><ListChecks className="size-6" /></button>
+          <button onClick={() => setComposer((v) => !v)} aria-label="Tạo bình chọn" title="Tạo bình chọn" className="grid size-11 place-items-center rounded-full bg-paper"><ListChecks className="size-5" /></button>
         )}
         {conv.kind === "group" && (
-          <button onClick={() => setSettings(true)} aria-label="Cài đặt nhóm" className="grid size-10 place-items-center rounded-full text-stone-600 hover:bg-orange-50 hover:text-brand-600 dark:text-stone-300 dark:hover:bg-stone-900"><Settings className="size-6" /></button>
+          <button onClick={() => setSettings(true)} aria-label="Cài đặt nhóm" className="grid size-11 place-items-center rounded-full bg-paper"><Settings className="size-5" /></button>
         )}
       </header>
-      <p className="mb-1 text-[0.68rem] text-stone-400">MealMeal AI đọc khoảng 30 tin gần đây và các quán đã gửi ở đây khi được gọi bằng @MealMeal; tin chữ sẽ được gửi tới nhà cung cấp AI.</p>
+      <p className="mb-1 px-1 text-[0.68rem] text-muted">@MealMeal đọc khoảng 30 tin gần đây và gửi cho nhà cung cấp AI.</p>
       {openPolls.length > 0 && (
         <div className="mb-1">
-          <button onClick={() => setPinned((v) => !v)} aria-expanded={pinned} className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+          <button onClick={() => setPinned((v) => !v)} aria-expanded={pinned} className="flex items-center gap-1.5 rounded-full bg-moss px-3.5 py-1.5 text-xs font-bold text-white">
             <ListChecks className="size-3.5" /> {openPolls.length} bình chọn đang mở
           </button>
           {pinned && (
@@ -658,7 +658,7 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000} placeholder="Nhắn tin… (gọi @MealMeal)" aria-label="Tin nhắn"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }}
           className={`${field} max-h-28 min-h-10 resize-none py-2`} />
-        <button disabled={!text.trim() || sending} aria-label="Gửi" className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-500 text-white hover:bg-brand-600 disabled:opacity-40">
+        <button disabled={!text.trim() || sending} aria-label="Gửi" className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-canvas hover:opacity-85 disabled:opacity-40">
           <Send className="size-4" />
         </button>
       </form>
@@ -802,29 +802,29 @@ export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryCh
   return (
     <Page title="Trò chuyện" onBack={onClose}>
     <div className="space-y-3">
-      <button onClick={() => setCreating(true)} className={`${primary} flex items-center gap-1.5 py-2.5 text-sm`}>
-        <Plus className="size-4" /> Cuộc trò chuyện mới
+      <button onClick={() => setCreating(true)} className={`${primary} flex items-center gap-1.5 py-2.5 pl-3 pr-4 text-sm`}>
+        <Plus className="size-4" strokeWidth={3} /> Mới
       </button>
       {!convs ? (
         <div className="grid place-items-center py-8"><Loader2 className="size-5 animate-spin text-brand-500" /></div>
       ) : convs.length === 0 ? (
         <div className="py-8 text-center">
           <CatArt pose="chat" />
-          <p className="mt-2 text-sm text-stone-500">Chưa có cuộc trò chuyện nào. Nhắn cho bạn bè hoặc tạo nhóm để cùng chọn quán.</p>
+          <p className="mt-2 font-bold">Chưa có cuộc trò chuyện</p>
         </div>
       ) : (
-        <ul className="divide-y divide-orange-50 dark:divide-stone-800">
+        <ul className="space-y-2">
           {convs.map((c) => (
             <li key={c.id}>
               <button onClick={() => { setOpenId(c.id); setConvs((x) => markConversationRead(x, c.id)); }}
-                className="flex w-full items-center gap-3 py-3 text-left hover:bg-orange-50/60 dark:hover:bg-stone-900">
+                className="card flex w-full items-center gap-3 p-3 text-left transition hover:bg-line">
                 {c.kind === "group" ? (
-                  <div className="grid size-11 shrink-0 place-items-center rounded-full bg-orange-100 text-brand-600 dark:bg-stone-800"><Users className="size-5" /></div>
+                  <div className="grid size-11 shrink-0 place-items-center rounded-full bg-canvas"><Users className="size-5" /></div>
                 ) : (
                   <Avatar name={c.name} className="size-11" />
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 truncate font-bold">{c.name}{c.kind === "group" && <span className="text-xs font-semibold text-stone-400">{c.members.length}</span>}</p>
+                  <p className="flex items-center gap-2 truncate font-bold">{c.name}{c.kind === "group" && <span className="text-xs font-semibold text-muted">{c.members.length}</span>}</p>
                   <p className={`truncate text-sm ${c.unread ? "font-semibold text-stone-800 dark:text-stone-100" : "text-stone-500"}`}>
                     {c.kind === "group" && c.last_message?.sender && c.last_message.sender.id !== meId && c.last_message.kind !== "system" ? `${senderName(c.last_message.sender)}: ` : ""}
                     {previewText(c.last_message, meId)}
@@ -879,7 +879,7 @@ export function JoinPage({ code, user, onLogin, onJoined, onHome }) {
           <h1 className="mt-1 text-2xl font-extrabold">{info.name}</h1>
           <p className="mt-1 text-sm text-stone-500">{info.members} thành viên</p>
           <button onClick={join} disabled={busy || info.full}
-            className="mt-6 w-full rounded-full bg-brand-500 py-3 font-bold text-white hover:bg-brand-600 disabled:opacity-50">
+            className="mt-6 w-full rounded-full bg-ink py-3 font-bold text-canvas hover:opacity-85 disabled:opacity-50">
             {info.full ? "Nhóm đã đủ thành viên" : user ? "Tham gia nhóm" : "Đăng nhập để tham gia"}
           </button>
           <p className="mt-3 text-xs text-stone-400">Vào nhóm không tự thành bạn bè và không ai xem được thư viện của bạn.</p>

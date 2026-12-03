@@ -48,7 +48,7 @@ export default function SharedPage({ kind, token, user, onLogin, onHome, onSaved
         {user ? (
           <button onClick={onHome} className="text-sm font-semibold text-brand-600">Về thư viện của tôi</button>
         ) : (
-          <button onClick={onLogin} className="rounded-full bg-brand-500 px-4 py-1.5 text-sm font-bold text-white hover:bg-brand-600">Đăng nhập</button>
+          <button onClick={onLogin} className="rounded-full bg-ink px-4 py-1.5 text-sm font-bold text-canvas hover:opacity-85">Đăng nhập</button>
         )}
       </header>
 

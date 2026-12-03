@@ -2,12 +2,38 @@
 
 @theme {
   --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
-  --color-brand-50: #fff4ed;
-  --color-brand-100: #ffe6d4;
-  --color-brand-400: #ff9d5e;
-  --color-brand-500: #ff7f36;
-  --color-brand-600: #f26d1f;
-  --color-brand-700: #c73a0b;
+
+  /* Bảng màu: kem + trắng + đen, một điểm nhấn cam-đỏ, xanh rêu cho trang chi tiết */
+  --color-canvas: #f2eee6;      /* nền */
+  --color-paper: #ffffff;       /* thẻ */
+  --color-ink: #000000;         /* chữ chính, thanh điều hướng, nút chính */
+  --color-muted: #6b665e;       /* chữ phụ */
+  --color-line: #e3ddd1;        /* đường kẻ mảnh */
+  --color-moss: #1f4d2e;        /* hero trang chi tiết */
+  --color-open: #0e8a2f;        /* "đang mở" */
+
+  --color-brand-50: #fff0e8;
+  --color-brand-100: #ffdfd0;
+  --color-brand-400: #ff7a45;
+  --color-brand-500: #f04e16;
+  --color-brand-600: #e04210;
+  --color-brand-700: #b8340a;
+
+  /* Các panel cũ dùng orange-50/100 làm nền ô nhập, đường viền, hover: đổi sang tông kem để cả app đồng bộ */
+  --color-orange-50: #f7f3ec;
+  --color-orange-100: #e3ddd1;
+  --color-orange-200: #d6cebf;
+}
+
+/* Chế độ tối theo hệ thống: nền gần đen, thẻ xám đậm ấm; ink đảo thành trắng */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-canvas: #0c0c0b;
+    --color-paper: #1b1a18;
+    --color-ink: #f4f1ea;
+    --color-muted: #9a958b;
+    --color-line: #2c2a26;
+  }
 }
 
 html,
@@ -17,16 +43,19 @@ body,
 }
 
 body {
-  @apply bg-[#fff1dc] text-stone-900 antialiased dark:bg-stone-950 dark:text-stone-100;
-  background-image:
-    radial-gradient(48rem 26rem at 0% 0%, rgb(255 214 120 / 0.38), transparent 62%),
-    radial-gradient(44rem 26rem at 100% 100%, rgb(255 160 80 / 0.26), transparent 62%);
-  background-attachment: fixed;
+  @apply bg-canvas text-ink antialiased;
+  font-weight: 500;
 }
 
 @layer components {
+  /* Thẻ trắng bo tròn lớn, không bóng đổ: phân cấp bằng nền trắng trên nền kem */
   .card {
-    @apply rounded-3xl border border-orange-100 bg-white shadow-[0_8px_24px_-14px_rgba(255,106,31,0.5)] dark:border-stone-800 dark:bg-stone-900 dark:shadow-none;
+    @apply rounded-[1.75rem] bg-paper;
+  }
+  /* Tấm tag: khuyết tròn ở giữa mép trên, bo hai góc trên */
+  .tag-shape {
+    -webkit-mask-image: radial-gradient(circle at 50% 0, transparent 0 var(--notch, 2.1rem), #000 calc(var(--notch, 2.1rem) + 0.06rem));
+    mask-image: radial-gradient(circle at 50% 0, transparent 0 var(--notch, 2.1rem), #000 calc(var(--notch, 2.1rem) + 0.06rem));
   }
 }
 
@@ -35,7 +64,7 @@ body {
   to { background-position: 200% 0; }
 }
 .shimmer {
-  background: linear-gradient(90deg, transparent, rgb(255 106 31 / 0.25), transparent);
+  background: linear-gradient(90deg, transparent, rgb(240 78 22 / 0.25), transparent);
   background-size: 200% 100%;
   animation: shimmer 1.6s linear infinite;
 }
@@ -98,8 +127,8 @@ body {
 
 /* Nút gửi quán trong chat: đập nhịp + chú thích nảy nhẹ cho tới khi người dùng bấm lần đầu */
 @keyframes place-pulse {
-  0% { box-shadow: 0 0 0 0 rgb(255 127 54 / 0.55); }
-  70%, 100% { box-shadow: 0 0 0 12px rgb(255 127 54 / 0); }
+  0% { box-shadow: 0 0 0 0 rgb(240 78 22 / 0.5); }
+  70%, 100% { box-shadow: 0 0 0 12px rgb(240 78 22 / 0); }
 }
 @keyframes place-hint {
   0%, 100% { transform: translateY(0); }
@@ -110,3 +139,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .place-pulse, .place-hint { animation: none; }
 }
+
+/* Nền bản đồ OSM ngả sang tông kem-đào để hợp với giao diện */
+.leaflet-tile-pane { filter: sepia(0.32) saturate(1.2) hue-rotate(-12deg) brightness(1.03); }
+.leaflet-control-zoom a { border-radius: 9999px !important; }
+.leaflet-container { font-family: inherit; }

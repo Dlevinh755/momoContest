@@ -6,7 +6,7 @@ import { FriendLists } from "./Lists.jsx";
 import { CatArt, UserAvatar } from "./art.jsx";
 
 const field =
-  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
+  "w-full rounded-2xl border border-line bg-paper px-4 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-ink";
 const btn = "rounded-full px-3 py-1 text-xs font-bold transition disabled:opacity-40";
 const primary = `${btn} bg-brand-500 text-white hover:bg-brand-600`;
 const ghost = `${btn} bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300`;
@@ -190,9 +190,8 @@ export default function FriendsPanel({ onToast, onChanged, onSaved }) {
             </Person>
           </ul>
         )}
-        <div className="mt-3 rounded-xl bg-orange-50/60 p-3 dark:bg-stone-900">
-          <p className="text-xs font-semibold">Hoặc gửi link mời của bạn</p>
-          <p className="mt-0.5 text-xs text-stone-500">Ai mở link và đồng ý là thành bạn ngay (kể cả người chưa có tài khoản, nếu đang cho đăng ký).</p>
+        <div className="card mt-3 p-3">
+          <p className="text-sm font-extrabold">Link mời của bạn</p>
           <div className="mt-2 flex items-center gap-2">
             <input readOnly value={link} className={`${field} min-w-0 text-xs`} onFocus={(e) => e.target.select()} aria-label="Link mời" />
             <button onClick={copy} className={primary} aria-label="Sao chép"><Copy className="size-3.5" /></button>
@@ -204,7 +203,7 @@ export default function FriendsPanel({ onToast, onChanged, onSaved }) {
 
       <Section title="Bạn bè" count={data.friends.length}>
         {data.friends.length === 0 ? (
-          <div className="py-3 text-center"><CatArt pose="friends" className="mx-auto h-24 w-auto" /><p className="mt-2 text-sm text-stone-500">Chưa có bạn nào. Thêm bạn để thấy sao của họ trên các quán bạn cùng lưu.</p></div>
+          <div className="py-3 text-center"><CatArt pose="friends" className="mx-auto h-24 w-auto" /><p className="mt-2 font-bold">Chưa có bạn nào</p></div>
         ) : (
           <ul className="divide-y divide-orange-50 dark:divide-stone-800">
             {data.friends.map((f) =>

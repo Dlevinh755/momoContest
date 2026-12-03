@@ -7,7 +7,7 @@ import { PlaceMini } from "./Lists.jsx";
 import { placeAddress } from "./placeText.js";
 
 const field =
-  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
+  "w-full rounded-2xl border border-line bg-paper px-4 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-ink";
 const btn = "rounded-full px-3 py-1.5 text-xs font-bold transition disabled:opacity-40";
 const primary = `${btn} bg-brand-500 text-white hover:bg-brand-600`;
 const ghost = `${btn} bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300`;

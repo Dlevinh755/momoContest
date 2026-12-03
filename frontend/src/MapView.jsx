@@ -6,25 +6,30 @@ import "leaflet/dist/leaflet.css";
 import { Loader2, LocateFixed, Navigation } from "lucide-react";
 import { api } from "./api.js";
 import { HCM, boundsOf, geoProblem, mapPins, mapSummary, userPosition } from "./mapPins.js";
+import { placeArtUrl } from "./art.jsx";
 import { mapsUrl } from "./placeText.js";
 
 // Đổi nhà cung cấp tile qua biến môi trường khi lượng dùng tăng (chính sách tile công cộng của OSM: có ghi công, không dùng nặng)
 const TILE_URL = import.meta.env.VITE_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTRIBUTION = import.meta.env.VITE_TILE_ATTRIBUTION || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
-function pinIcon(approx) {
-  const fill = approx ? "#fff" : "#ff6a1f";
-  const stroke = "#ff6a1f";
-  const dash = approx ? 'stroke-dasharray="3 2.5"' : "";
-  return L.divIcon({
-    className: "",
-    iconSize: [30, 38],
-    iconAnchor: [15, 36],
-    popupAnchor: [0, -32],
-    html: `<svg width="30" height="38" viewBox="0 0 30 38" aria-hidden="true">
-      <path d="M15 36C15 36 3 22.5 3 14.5a12 12 0 0 1 24 0C27 22.5 15 36 15 36z" fill="${fill}" stroke="${stroke}" stroke-width="2.4" ${dash}/>
-      <circle cx="15" cy="14.5" r="4.5" fill="${approx ? stroke : "#fff"}"/></svg>`,
-  });
+// Ghim = ảnh vuông bo góc của quán + tên bên dưới. Viền trắng = vị trí chính xác; viền cam đứt = ước lượng từ địa chỉ.
+function pinIcon(pin) {
+  const root = document.createElement("div");
+  root.style.cssText = "display:flex;flex-direction:column;align-items:center;width:88px;pointer-events:auto";
+  const img = document.createElement("img");
+  img.src = pin.thumb || placeArtUrl(pin.category, pin.name);
+  img.alt = "";
+  img.referrerPolicy = "no-referrer";
+  img.onerror = () => { img.onerror = null; img.src = placeArtUrl(pin.category, pin.name); };
+  img.style.cssText = `width:46px;height:46px;border-radius:15px;object-fit:cover;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3);` +
+    (pin.approx ? "border:3px dashed #f04e16;opacity:.92" : "border:3px solid #fff");
+  const label = document.createElement("span");
+  label.textContent = pin.name;
+  label.style.cssText = "margin-top:3px;max-width:88px;text-align:center;font:800 11px/1.15 'Be Vietnam Pro',sans-serif;color:#000;" +
+    "text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 4px #fff;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical";
+  root.append(img, label);
+  return L.divIcon({ className: "", iconSize: [88, 72], iconAnchor: [44, 23], popupAnchor: [0, -26], html: root });
 }
 
 function popupNode(pin, onOpen) {
@@ -42,21 +47,21 @@ function popupNode(pin, onOpen) {
   if (pin.approx) {
     const n = document.createElement("div");
     n.style.cssText = "margin-top:4px;font-size:11px;color:#b45309";
-    n.textContent = "Vị trí ước lượng từ địa chỉ, có thể lệch.";
+    n.textContent = "Vị trí ước lượng, có thể lệch.";
     root.append(n);
   }
   const row = document.createElement("div");
   row.style.cssText = "margin-top:8px;display:flex;gap:12px;align-items:center";
   const open = document.createElement("button");
   open.type = "button";
-  open.textContent = "Xem thẻ quán";
+  open.textContent = "Xem quán";
   open.style.cssText = "font-weight:700;color:#ea580c;background:none;border:0;padding:0;cursor:pointer";
   open.onclick = () => onOpen(pin);
   const maps = document.createElement("a");
   maps.href = mapsUrl(pin.place);
   maps.target = "_blank";
   maps.rel = "noreferrer";
-  maps.textContent = "Mở Google Maps";
+  maps.textContent = "Google Maps";
   maps.style.cssText = "font-size:12px;color:#78716c";
   row.append(open, maps);
   root.append(row);
@@ -78,7 +83,8 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
 
   // Khởi tạo bản đồ một lần
   useEffect(() => {
-    const m = L.map(box.current, { zoomControl: true, attributionControl: true }).setView(HCM, 12);
+    const m = L.map(box.current, { zoomControl: false, attributionControl: true }).setView(HCM, 12);
+    L.control.zoom({ position: "topright" }).addTo(m);
     L.tileLayer(TILE_URL, { maxZoom: 19, attribution: ATTRIBUTION }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
     map.current = m;
@@ -99,7 +105,7 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
     if (!map.current) return;
     layer.current.clearLayers();
     for (const pin of info.pins) {
-      L.marker([pin.lat, pin.lon], { icon: pinIcon(pin.approx), title: pin.name, riseOnHover: true })
+      L.marker([pin.lat, pin.lon], { icon: pinIcon(pin), title: pin.name, riseOnHover: true })
         .bindPopup(() => popupNode(pin, (p) => onOpenEntry(p.key)))
         .addTo(layer.current);
     }
@@ -174,31 +180,26 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 pb-3">
-      <div className="flex items-center justify-between gap-3 px-1 pt-1">
-        <p className="text-sm text-stone-600 dark:text-stone-300" aria-live="polite">{mapSummary(info)}</p>
-        {info.locatable > 0 && (
-          <button onClick={locate} disabled={locating}
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-brand-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-brand-600 disabled:opacity-60">
-            {locating ? <Loader2 className="size-3.5 animate-spin" /> : <LocateFixed className="size-3.5" />}
-            {locating ? "Đang tìm…" : `Tìm vị trí cho ${info.locatable} quán`}
-          </button>
-        )}
-      </div>
-      <div className="relative z-0 flex min-h-[18rem] flex-1">
-        <div ref={box} role="application" aria-label="Bản đồ các quán đã lưu"
-          className="min-h-[18rem] flex-1 overflow-hidden rounded-2xl border border-orange-100 dark:border-stone-700" />
-        <button type="button" onClick={goToMe} aria-label="Về vị trí của tôi" title="Về vị trí của tôi"
-          className={`absolute bottom-6 right-3 z-[800] grid size-10 place-items-center rounded-full bg-white shadow-lg ring-1 ring-stone-200 hover:bg-stone-50 ${me ? "text-blue-600" : "text-stone-400"}`}>
-          <Navigation className="size-5" />
+    <div className="relative flex min-h-0 flex-1 pb-3">
+      <div ref={box} role="application" aria-label="Bản đồ các quán đã lưu"
+        className="min-h-[18rem] flex-1 overflow-hidden rounded-[2rem] bg-paper" />
+      <p aria-live="polite" className="absolute left-3 top-3 z-[800] max-w-[62%] rounded-full bg-paper px-4 py-2 text-sm font-bold shadow-lg">{mapSummary(info)}</p>
+      {info.approx > 0 && (
+        <p className="absolute left-3 top-[3.75rem] z-[800] flex items-center gap-1.5 rounded-full bg-paper px-3.5 py-1.5 text-xs font-bold shadow-lg">
+          <i className="inline-block size-3 rounded-[0.3rem] border-2 border-dashed border-brand-500 bg-paper" />Ước lượng từ địa chỉ
+        </p>
+      )}
+      {info.locatable > 0 && (
+        <button onClick={locate} disabled={locating}
+          className="absolute bottom-8 left-1/2 z-[800] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-black px-5 py-3 text-sm font-extrabold text-white shadow-xl disabled:opacity-70">
+          {locating ? <Loader2 className="size-4 animate-spin" /> : <LocateFixed className="size-4" />}
+          {locating ? "Đang tìm" : `Tìm vị trí ${info.locatable} quán`}
         </button>
-      </div>
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-stone-500">
-        <span className="flex items-center gap-1.5"><i className="inline-block size-3 rounded-full bg-brand-500" /> Vị trí chính xác</span>
-        <span className="flex items-center gap-1.5"><i className="inline-block size-3 rounded-full border-2 border-dashed border-brand-500 bg-white" /> Ước lượng từ địa chỉ (OpenStreetMap), có thể lệch</span>
-        <span className="flex items-center gap-1.5"><i className="inline-block size-3 rounded-full border-2 border-white bg-blue-600 ring-1 ring-blue-600" /> Vị trí của bạn (chỉ hiện trên máy bạn)</span>
-      </p>
-      {geoErr && !me && <p className="px-1 text-xs text-stone-500" role="status">{geoErr}</p>}
+      )}
+      <button type="button" onClick={goToMe} aria-label="Về vị trí của tôi"
+        className={`absolute bottom-8 right-3 z-[800] grid size-12 place-items-center rounded-full bg-paper shadow-xl ${me ? "text-blue-600" : "text-muted"}`}>
+        <Navigation className="size-5" />
+      </button>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { Check, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "./api.js";
 
 const field =
-  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
+  "w-full rounded-2xl border border-line bg-paper px-4 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-ink";
 
 const usd = (v) => `$${(+v || 0).toFixed(v >= 1 ? 2 : 4)}`;
 
@@ -159,7 +159,7 @@ function CreateUser({ onCreated, onError }) {
         <input type="checkbox" checked={f.is_admin} onChange={set("is_admin")} /> Cấp quyền admin
       </label>
       <button disabled={busy || f.username.trim().length < 3 || f.password.length < 8}
-        className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-2.5 text-sm font-bold text-white disabled:opacity-40">
+        className="flex w-full items-center justify-center gap-2 rounded-full bg-ink py-2.5 text-sm font-bold text-canvas disabled:opacity-40">
         {busy && <Loader2 className="size-4 animate-spin" />} Tạo tài khoản
       </button>
     </form>
@@ -265,7 +265,7 @@ export default function AdminPanel({ meId, onToast }) {
           {MODES.map(([key, name]) => (
             <button key={key} role="radio" aria-checked={ov.signup_mode === key} disabled={busy} onClick={() => setMode(key)}
               className={`rounded-lg px-2 py-2 text-xs font-bold transition ${ov.signup_mode === key
-                ? (key === "open" ? "bg-emerald-500 text-white" : key === "invite" ? "bg-brand-500 text-white" : "bg-white text-stone-800 shadow dark:bg-stone-700 dark:text-stone-100")
+                ? (key === "open" ? "bg-emerald-500 text-white" : key === "invite" ? "bg-ink text-canvas" : "bg-white text-stone-800 shadow dark:bg-stone-700 dark:text-stone-100")
                 : "text-stone-500"}`}>
               {name}
             </button>

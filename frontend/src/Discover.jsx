@@ -5,7 +5,7 @@ import { PlaceMini } from "./Lists.jsx";
 import { CatArt } from "./art.jsx";
 
 const input =
-  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
+  "w-full rounded-2xl border border-line bg-paper px-4 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-ink";
 
 const who = (f) => f.display_name || f.username;
 
@@ -70,7 +70,7 @@ export default function DiscoverPanel({ onToast, onSaved, onOpenFriends }) {
       <form onSubmit={(e) => { e.preventDefault(); load(city, district); }} className="grid grid-cols-2 gap-2">
         <input className={input} placeholder="Thành phố (vd: TP.HCM)" aria-label="Thành phố" value={city} onChange={(e) => setCity(e.target.value)} />
         <input className={input} placeholder="Quận / khu vực (vd: Quận 4)" aria-label="Quận hoặc khu vực" value={district} onChange={(e) => setDistrict(e.target.value)} />
-        <button disabled={busy} className="col-span-2 flex items-center justify-center gap-2 rounded-full bg-brand-500 py-2 text-sm font-bold text-white hover:bg-brand-600 disabled:opacity-50">
+        <button disabled={busy} className="col-span-2 flex items-center justify-center gap-2 rounded-full bg-ink py-2 text-sm font-bold text-canvas hover:opacity-85 disabled:opacity-50">
           <Search className="size-4" /> {filtered ? "Lọc theo khu vực" : "Làm mới"}
         </button>
       </form>
@@ -80,8 +80,8 @@ export default function DiscoverPanel({ onToast, onSaved, onOpenFriends }) {
       ) : data.friends === 0 ? (
         <div className="space-y-3 py-8 text-center">
           <CatArt pose="explore" />
-          <p className="text-sm text-stone-500">Khám phá hiện quán bạn bè của bạn đang lưu và chấm sao. Kết bạn trước để xem nhé.</p>
-          {onOpenFriends && <button onClick={onOpenFriends} className="rounded-full bg-brand-500 px-4 py-2 text-sm font-bold text-white hover:bg-brand-600">Mở danh sách bạn bè</button>}
+          <p className="font-bold">Kết bạn để xem quán họ lưu</p>
+          {onOpenFriends && <button onClick={onOpenFriends} className="rounded-full bg-ink px-4 py-2 text-sm font-bold text-canvas hover:opacity-85">Bạn bè</button>}
         </div>
       ) : items.length === 0 ? (
         <div className="py-8 text-center"><CatArt pose="sad" />

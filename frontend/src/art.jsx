@@ -1,7 +1,9 @@
 // Ảnh minh hoạ của app (frontend/public/img): avatar, ảnh mặc định của quán, mèo cho màn hình trống, icon điều hướng.
 // Tên file theo NỘI DUNG; muốn đổi ảnh chỉ cần thay file cùng tên.
 
-const art = (name) => `/img/${name}.webp`;
+// ART_VERSION: tăng số này mỗi khi thay ảnh (tên file giữ nguyên) để trình duyệt tải lại thay vì dùng bản cũ trong bộ nhớ đệm
+const ART_VERSION = 2;
+const art = (name) => `/img/${name}.webp?v=${ART_VERSION}`;
 
 const hashOf = (s) => [...String(s || "?")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
@@ -22,9 +24,13 @@ const PLACE_BY_CATEGORY = {
 };
 const PLACE_ALL = Object.values(PLACE_BY_CATEGORY);
 
+/** URL ảnh mặc định của quán (cùng quy tắc với PlaceArt), dùng ngoài React như ghim bản đồ. */
+export function placeArtUrl(label, seed) {
+  return art(PLACE_BY_CATEGORY[(label || "").toLowerCase()] || PLACE_ALL[hashOf(seed) % PLACE_ALL.length]);
+}
+
 export function PlaceArt({ label, seed, className = "" }) {
-  const name = PLACE_BY_CATEGORY[label] || PLACE_ALL[hashOf(seed) % PLACE_ALL.length];
-  return <img src={art(name)} alt="" loading="lazy" draggable="false" className={`object-cover ${className}`} />;
+  return <img src={placeArtUrl(label, seed)} alt="" loading="lazy" draggable="false" className={`object-cover ${className}`} />;
 }
 
 /** Mèo cho màn hình trống: wait | happy | sad | eating | chat | friends | explore */

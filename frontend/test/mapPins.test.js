@@ -35,10 +35,10 @@ test("boundsOf ôm hết các ghim", () => {
 });
 
 test("mapSummary nói rõ số ước lượng và số chưa có vị trí", () => {
-  assert.equal(mapSummary(mapPins(entries)), "2 quán trên bản đồ · 1 vị trí ước lượng · 3 quán chưa có vị trí");
-  assert.equal(mapSummary(mapPins([entries[0]])), "1 quán trên bản đồ");
-  assert.equal(mapSummary(mapPins([entries[3]])), "Chưa quán nào có vị trí (1 quán).");
-  assert.equal(mapSummary(mapPins([])), "Chưa có quán nào.");
+  assert.equal(mapSummary(mapPins(entries)), "2 quán, 1 ước lượng, 3 chưa có vị trí");
+  assert.equal(mapSummary(mapPins([entries[0]])), "1 quán");
+  assert.equal(mapSummary(mapPins([entries[3]])), "1 quán chưa có vị trí");
+  assert.equal(mapSummary(mapPins([])), "Chưa có quán");
 });
 
 test("userPosition nhận vị trí hợp lệ và bỏ vị trí hỏng", () => {

@@ -11,13 +11,13 @@ export function ConfirmBadge({ entry, onOpen }) {
   if (state === "unconfirmed")
     return (
       <button type="button" onClick={onOpen} title="MealMeal chưa chắc đây đúng quán/chi nhánh. Bấm để kiểm tra."
-        className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800 hover:bg-amber-200 dark:bg-amber-500/15 dark:text-amber-400">
+        className="mt-1 inline-flex items-center gap-1 rounded-full bg-brand-500 px-2.5 py-0.5 text-xs font-extrabold text-black hover:bg-brand-400">
         Chưa xác nhận · Kiểm tra
       </button>
     );
   if (state === "user" || state === "friend")
     return (
-      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
+      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-0.5 text-xs font-bold text-open">
         <ShieldCheck className="size-3.5" />
         {state === "user" ? "Bạn đã xác nhận" : "Bạn bè đã chọn chi nhánh"}
       </span>
@@ -30,7 +30,7 @@ export function OriginBadge({ entry }) {
   const label = originLabel(entry.origin);
   if (!label) return null;
   return (
-    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-500/10 dark:text-sky-400">
+    <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-canvas px-2.5 py-0.5 text-xs font-bold text-muted">
       <MapPin className="size-3.5" /> {label}
     </span>
   );
@@ -55,7 +55,7 @@ export function PlaceFixBody({ entry, onAction, onClose }) {
       setBusy(false);
     }
   };
-  const field = "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 outline-none focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
+  const field = "w-full rounded-2xl border border-line bg-paper px-4 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-ink";
   const confirmed = entry.confirmation === "user";
 
   return (
@@ -118,7 +118,7 @@ export function PlaceFixBody({ entry, onAction, onClose }) {
           )}
           {!own && <p className="text-xs text-stone-400">Sửa địa chỉ thì vị trí cũ trên bản đồ được bỏ; nút Maps sẽ tìm theo tên và địa chỉ mới.</p>}
           <button disabled={busy || !(name.trim() || address.trim() || (own && note !== (entry.note || "")))}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3 font-bold text-white hover:bg-brand-600 disabled:opacity-40">
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-ink py-3 font-bold text-canvas hover:opacity-85 disabled:opacity-40">
             {busy && <Loader2 className="size-4 animate-spin" />} Lưu chỉnh sửa
           </button>
         </form>

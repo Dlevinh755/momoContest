@@ -5,7 +5,7 @@ import { formatPrice, mapsUrl, placeAddress } from "./placeText.js";
 import { listUrl, notInList, toggleId, VISIBILITY_LABEL } from "./shareLinks.js";
 
 const field =
-  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
+  "w-full rounded-2xl border border-line bg-paper px-4 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-ink";
 const btn = "rounded-full px-3 py-1.5 text-xs font-bold transition disabled:opacity-40";
 const primary = `${btn} bg-brand-500 text-white hover:bg-brand-600`;
 const ghost = `${btn} bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300`;
@@ -74,7 +74,7 @@ export function ListView({ data, onSave, saving, onBack }) {
       </header>
       {onSave && places.length > 0 && (
         <button onClick={() => onSave(null)} disabled={saving}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3 font-bold text-white hover:bg-brand-600 disabled:opacity-50">
+          className="flex w-full items-center justify-center gap-2 rounded-full bg-ink py-3 font-bold text-canvas hover:opacity-85 disabled:opacity-50">
           {saving && <Loader2 className="size-4 animate-spin" />} Lưu tất cả {places.length} quán
         </button>
       )}
@@ -282,7 +282,7 @@ function ListEditor({ listId, places, onBack, onChanged, onToast }) {
         {adding && (
           <div className="mb-3 rounded-2xl bg-orange-50/60 p-3 dark:bg-stone-900">
             {candidates.length === 0 ? (
-              <p className="text-sm text-stone-500">Mọi quán bạn đã lưu đều đã nằm trong danh sách này.</p>
+              <p className="text-sm text-muted">Đã thêm hết quán.</p>
             ) : (
               <>
                 <ul className="max-h-56 space-y-1 overflow-y-auto">
@@ -301,7 +301,7 @@ function ListEditor({ listId, places, onBack, onChanged, onToast }) {
           </div>
         )}
         {data.places.length === 0 ? (
-          <p className="text-sm text-stone-500">Chưa có quán nào. Bấm "Thêm quán" hoặc dùng "Thêm vào danh sách" trên thẻ quán.</p>
+          <p className="text-sm text-muted">Chưa có quán nào.</p>
         ) : (
           <ul className="space-y-2">
             {data.places.map((c) => (
@@ -389,7 +389,7 @@ export default function ListsPanel({ places, onChanged, onToast, initialId }) {
       {!lists ? (
         <div className="grid place-items-center py-6"><Loader2 className="size-5 animate-spin text-brand-500" /></div>
       ) : lists.length === 0 ? (
-        <p className="text-sm text-stone-500">Chưa có danh sách nào. Gom những quán yêu thích vào một danh sách rồi chia sẻ cho bạn bè.</p>
+        <p className="font-bold">Chưa có danh sách nào</p>
       ) : (
         <ul className="space-y-2">
           {lists.map((l) => (
@@ -437,7 +437,7 @@ export function ListMembership({ entry, lists, onChanged, onToast, onCreate }) {
             const on = l.place_ids.includes(entry.id);
             return (
               <button key={l.id} onClick={() => toggle(l)} disabled={busy === l.id} aria-pressed={on}
-                className={`rounded-full px-2.5 py-1 font-semibold transition ${on ? "bg-brand-500 text-white" : "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300"}`}>
+                className={`rounded-full px-2.5 py-1 font-semibold transition ${on ? "bg-ink text-canvas" : "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300"}`}>
                 {on ? "✓ " : "+ "}{l.name}
               </button>
             );

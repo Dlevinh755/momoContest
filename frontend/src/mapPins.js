@@ -20,6 +20,8 @@ export function mapPins(entries) {
         lon: e.geo.lon,
         approx: e.geo.precision === "approx",
         name: e.place?.name || "Chưa rõ tên quán",
+        category: e.place?.category || null,
+        thumb: e.job?.result?.thumbnail || null,
         address: e.place?.resolved_address || e.place?.address || "",
         place: e.place,
       });
@@ -54,9 +56,9 @@ export function boundsOf(pins) {
 
 /** Câu trạng thái dưới tiêu đề bản đồ. */
 export function mapSummary({ pins, approx, missing }) {
-  if (!pins.length) return missing ? `Chưa quán nào có vị trí (${missing} quán).` : "Chưa có quán nào.";
-  const bits = [`${pins.length} quán trên bản đồ`];
-  if (approx) bits.push(`${approx} vị trí ước lượng`);
-  if (missing) bits.push(`${missing} quán chưa có vị trí`);
-  return bits.join(" · ");
+  if (!pins.length) return missing ? `${missing} quán chưa có vị trí` : "Chưa có quán";
+  const bits = [`${pins.length} quán`];
+  if (approx) bits.push(`${approx} ước lượng`);
+  if (missing) bits.push(`${missing} chưa có vị trí`);
+  return bits.join(", ");
 }

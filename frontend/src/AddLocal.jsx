@@ -39,7 +39,7 @@ export default function AddLocal({ onSubmit, busy }) {
   };
 
   const canSave = !!pos || !!address.trim();
-  const field = "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 outline-none focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
+  const field = "w-full rounded-2xl border border-line bg-paper px-4 py-2.5 text-sm outline-none transition placeholder:text-muted/70 focus:border-ink";
 
   return (
     <form
@@ -80,7 +80,7 @@ export default function AddLocal({ onSubmit, busy }) {
         <p className="text-xs text-stone-400">MealMeal sẽ thử tra địa chỉ từ vị trí này bằng OpenStreetMap. Chưa có địa chỉ thì quán chỉ mình bạn thấy, chưa gửi cho bạn bè được.</p>
       )}
       <button disabled={!canSave || busy}
-        className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 py-3.5 font-bold text-white shadow-lg shadow-brand-500/30 transition hover:bg-brand-600 disabled:opacity-40 disabled:shadow-none">
+        className="flex w-full items-center justify-center gap-2 rounded-full bg-ink py-3.5 font-bold text-canvas transition hover:opacity-85 disabled:opacity-40 ">
         {busy && <Loader2 className="size-5 animate-spin" />} Lưu quán này
       </button>
     </form>

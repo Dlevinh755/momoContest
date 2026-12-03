@@ -21,7 +21,7 @@ function Shapes({ body, face }) {
   );
 }
 
-export function Mark({ className = "", body = "#ff6a1f", face = "#fff6e8" }) {
+export function Mark({ className = "", body = "#f25c0a", face = "#fff6e8" }) {
   return (
     <svg viewBox="0 0 100 100" className={className} aria-hidden="true" role="presentation">
       <Shapes body={body} face={face} />
@@ -31,7 +31,7 @@ export function Mark({ className = "", body = "#ff6a1f", face = "#fff6e8" }) {
 
 // Mèo "đang làm việc": cùng hình với Mark nhưng tách từng phần để cử động (lắc lư, đũa gõ nhịp, chớp mắt).
 // Chuyển động nằm trong index.css (.cat-*), tự tắt khi người dùng chọn giảm chuyển động.
-export function CatBusy({ className = "", body = "#ff6a1f", face = "#fff6e8" }) {
+export function CatBusy({ className = "", body = "#f25c0a", face = "#fff6e8" }) {
   return (
     <svg viewBox="0 0 100 100" className={className} aria-hidden="true" role="presentation">
       <ellipse className="cat-shadow" cx="50" cy="95" rx="30" ry="3.2" fill="#000" opacity=".12" />
@@ -52,9 +52,9 @@ export function CatBusy({ className = "", body = "#ff6a1f", face = "#fff6e8" }) 
 export function Icon({ className = "" }) {
   return (
     <svg viewBox="0 0 100 100" className={className} aria-hidden="true" role="presentation">
-      <rect width="100" height="100" rx="28" fill="#ff6a1f" />
+      <rect width="100" height="100" rx="28" fill="#f25c0a" />
       <g transform="translate(17 19) scale(.66)">
-        <Shapes body="#fff6e8" face="#ff6a1f" />
+        <Shapes body="#fff6e8" face="#f25c0a" />
       </g>
     </svg>
   );
