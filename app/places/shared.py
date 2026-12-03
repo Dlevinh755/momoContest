@@ -759,6 +759,46 @@ def save_from_snapshot(viewer_id: int, snapshot: dict, from_user_id: int | None)
 
 
 # ---------- xoá tài khoản / xuất dữ liệu ----------
+def purge_job_sources(job_ids: list[str], dry_run: bool = False) -> dict:
+    """Gỡ mọi liên kết quán ↔ các job này (nguồn video và nguồn 'mượn' từ người khác). Quán đã lưu mà không còn
+    nguồn nào khác (không video khác, không mượn, không phải quán thêm tay) bị xoá hẳn kèm rating / comment / list.
+    dry_run chỉ đếm (giao dịch bị huỷ)."""
+    out = {"sources": 0, "places": 0, "places_rated": 0}
+    ids = list(job_ids)
+    if not ids:
+        return out
+    with db._lock:
+        conn = db.connect()
+        try:
+            candidates: set[int] = set()
+            for chunk in db.chunks(ids):
+                q = ",".join("?" * len(chunk))
+                candidates.update(r[0] for r in conn.execute(
+                    f"SELECT user_place_id FROM user_place_sources WHERE job_id IN ({q})", chunk))
+                candidates.update(r[0] for r in conn.execute(
+                    f"SELECT user_place_id FROM user_place_borrowed WHERE job_id IN ({q})", chunk))
+                out["sources"] += conn.execute(f"DELETE FROM user_place_sources WHERE job_id IN ({q})", chunk).rowcount
+                conn.execute(f"DELETE FROM user_place_borrowed WHERE job_id IN ({q})", chunk)
+            for upid in candidates:
+                still_backed = conn.execute(
+                    "SELECT 1 FROM user_place_sources WHERE user_place_id=? "
+                    "UNION ALL SELECT 1 FROM user_place_borrowed WHERE user_place_id=? "
+                    "UNION ALL SELECT 1 FROM user_place_manual WHERE user_place_id=? LIMIT 1",
+                    (upid, upid, upid)).fetchone()
+                if still_backed:
+                    continue
+                if conn.execute("SELECT 1 FROM user_places WHERE id=? AND (stars IS NOT NULL OR comment IS NOT NULL)",
+                                (upid,)).fetchone():
+                    out["places_rated"] += 1
+                for table in ("list_places", "user_place_geo"):
+                    conn.execute(f"DELETE FROM {table} WHERE user_place_id=?", (upid,))
+                out["places"] += conn.execute("DELETE FROM user_places WHERE id=?", (upid,)).rowcount
+            conn.rollback() if dry_run else conn.commit()
+        finally:
+            conn.close()
+    return out
+
+
 def delete_user_places(user_id: int) -> None:
     """Xoá hẳn quán đã lưu của user (quán dùng chung giữ lại: không chứa dữ liệu cá nhân)."""
     with db._lock, db.connect() as conn:

@@ -13,6 +13,13 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def chunks(items, size: int = 500):
+    """Cắt danh sách để `IN (?,?,...)` không vượt giới hạn số tham số của SQLite."""
+    items = list(items)
+    for i in range(0, len(items), size):
+        yield items[i:i + size]
+
+
 def connect() -> sqlite3.Connection:
     path = get_settings().db_path
     if path != ":memory:":

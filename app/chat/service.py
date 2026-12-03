@@ -972,6 +972,38 @@ def resolve_owner_report(user_id: int, conv_id: int, report_id: int) -> bool:
                                  (db.now(), user_id, report_id, conv_id)).rowcount)
 
 
+# ---------- dọn dữ liệu (CLI `purge`) ----------
+def purge(before: str | None = None, dry_run: bool = False) -> dict:
+    """Xoá HẲN dữ liệu chat. Không có `before`: mọi cuộc trò chuyện, thành viên, tin nhắn, poll, báo cáo, link.
+    Có `before` (ISO, vd '2026-12-01'): chỉ tin nhắn / poll tạo trước mốc đó (cuộc trò chuyện và thành viên giữ nguyên).
+    dry_run chỉ đếm (giao dịch bị huỷ). Không phát SSE: client đang mở cần tải lại trang."""
+    out = {"conversations": 0, "members": 0, "messages": 0, "polls": 0, "chat_links": 0, "reports": 0}
+    with db._lock:
+        conn = db.connect()
+        try:
+            if before is None:
+                msg_filter, poll_filter, args = "", "", ()
+            else:
+                msg_filter, poll_filter, args = " WHERE created_at < ?", " WHERE created_at < ?", (before,)
+            gone_msgs = f"SELECT id FROM messages{msg_filter}"
+            gone_polls = f"SELECT id FROM polls{poll_filter}"
+            conn.execute(f"DELETE FROM poll_votes WHERE poll_id IN ({gone_polls})", args)
+            out["polls"] = conn.execute(f"DELETE FROM polls{poll_filter}", args).rowcount
+            out["chat_links"] = conn.execute(f"DELETE FROM chat_links WHERE message_id IN ({gone_msgs})", args).rowcount
+            out["reports"] = conn.execute(f"DELETE FROM message_reports WHERE message_id IN ({gone_msgs})",
+                                          args).rowcount
+            conn.execute("DELETE FROM conversation_place_removals" + ("" if before is None else " WHERE removed_at < ?"),
+                         args)
+            out["messages"] = conn.execute(f"DELETE FROM messages{msg_filter}", args).rowcount
+            if before is None:
+                out["members"] = conn.execute("DELETE FROM conversation_members").rowcount
+                out["conversations"] = conn.execute("DELETE FROM conversations").rowcount
+            conn.rollback() if dry_run else conn.commit()
+        finally:
+            conn.close()
+    return out
+
+
 # ---------- xoá tài khoản / xuất dữ liệu ----------
 def delete_user_data(user_id: int, delete_messages: bool = False) -> None:
     """Rời mọi nhóm (chủ nhóm chuyển cho người vào sớm nhất, nhóm trống thì đóng); tin của user thành

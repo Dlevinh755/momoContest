@@ -103,6 +103,24 @@ def active_jobs(user_id: int) -> list[dict]:
             "WHERE v.user_id=? AND v.deleted_at IS NULL AND j.status IN ('queued','running')", (user_id,))]
 
 
+def purge_jobs(job_ids: list[str], dry_run: bool = False) -> dict:
+    """Xoá hẳn video (kể cả đã xoá mềm) của các job này khỏi thư viện mọi user, cùng quán chỉ đến từ chúng.
+    Dùng để dọn dữ liệu hỏng; gọi TRƯỚC `jobs.delete_jobs`."""
+    out = shared.purge_job_sources(job_ids, dry_run)
+    out["library_videos"] = 0
+    with db._lock:
+        conn = db.connect()
+        try:
+            for chunk in db.chunks(job_ids):
+                q = ",".join("?" * len(chunk))
+                out["library_videos"] += conn.execute(
+                    f"DELETE FROM user_videos WHERE job_id IN ({q})", chunk).rowcount
+            conn.rollback() if dry_run else conn.commit()
+        finally:
+            conn.close()
+    return out
+
+
 def delete_user_data(user_id: int) -> None:
     """Xoá hẳn toàn bộ thư viện của user (quán đã lưu, rating, video, ghi chú)."""
     shared.delete_user_places(user_id)

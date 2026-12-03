@@ -99,6 +99,45 @@ def fail_stale() -> None:
         )
 
 
+def find_bad(include_review: bool = True) -> list[dict]:
+    """Job đã kết thúc nhưng kết quả hỏng hoặc thiếu: lỗi (error / download_failed / partial), và nếu
+    include_review thì cả job 'done' còn đánh dấu needs_review. Job đang chờ / đang chạy không bao giờ lọt vào đây."""
+    with db.connect() as conn:
+        rows = conn.execute("SELECT id, url, status, result FROM jobs "
+                            "WHERE status IN ('error','download_failed','partial','done')").fetchall()
+    out = []
+    for r in rows:
+        if r["status"] != "done":
+            reason = "failed"
+        else:
+            try:
+                needs_review = bool(r["result"] and json.loads(r["result"]).get("needs_review"))
+                reason = "review" if needs_review and include_review else None
+            except ValueError:  # 'done' mà result không đọc được: coi như hỏng
+                reason = "failed"
+        if reason:
+            out.append({"id": r["id"], "url": r["url"], "status": r["status"], "reason": reason})
+    return out
+
+
+def delete_jobs(job_ids: list[str], dry_run: bool = False) -> dict:
+    """Xoá hẳn job và metadata/transcript thô của chúng. Gọi SAU khi đã gỡ quán và thư viện trỏ vào các job này.
+    dry_run chỉ đếm (giao dịch bị huỷ). Bảng calls (chi phí) được giữ lại để số liệu chi tiêu không đổi."""
+    out = {"jobs": 0, "videos": 0}
+    with db._lock:
+        conn = db.connect()
+        try:
+            for chunk in db.chunks(job_ids):
+                q = ",".join("?" * len(chunk))
+                out["videos"] += conn.execute(f"DELETE FROM videos WHERE job_id IN ({q})", chunk).rowcount
+                out["jobs"] += conn.execute(
+                    f"DELETE FROM jobs WHERE id IN ({q}) AND status NOT IN ('queued','running')", chunk).rowcount
+            conn.rollback() if dry_run else conn.commit()
+        finally:
+            conn.close()
+    return out
+
+
 def count() -> int:
     with db.connect() as conn:
         return conn.execute("SELECT COUNT(*) FROM jobs").fetchone()[0]
