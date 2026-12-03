@@ -1,0 +1,210 @@
+{
+ "case": {
+  "id": 5,
+  "url": "https://www.tiktok.com/@tieusanhanuong/video/7598071233158302983?lang=vi-VN",
+  "kind": "multi_place_speech",
+  "expect": {
+   "places": "many",
+   "address": "onscreen_end_of_each_segment",
+   "speech": "yes"
+  },
+  "note": "Nhiều quán trong một video, voice review sơ mỗi quán, địa chỉ hiện ở cuối đoạn trước khi sang quán mới."
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7598071233158302983",
+  "platform": "tiktok",
+  "title": "Tổng Hợp các quán ăn ngon tại Quận 10 với nhiều món ngon lắm nè. Quận...",
+  "description": "Tổng Hợp các quán ăn ngon tại Quận 10 với nhiều món ngon lắm nè. Quận 10 ăn gì ? #tieusanhdaily #ancungtiktok #reviewanngon #anngon #amthuc ",
+  "tags": [],
+  "location": null,
+  "uploader": "tieusanhanuong",
+  "duration": 75,
+  "upload_date": "20260122",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/ooCXAxt4TLJecI4FQSIGvbeeQtT3AokjDoxlOj~tplv-tiktokx-origin.image?dr=14575&x-expires=1796472000&x-signature=KyHdkXDoX0Fa4fsPhcQIOhzCEZs%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": null,
+    "address": "Hoà Hảo, F.8",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "mì trộn"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [
+     "bình dân"
+    ],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "13:30 - hết",
+    "review": "Quán mì trộn gần 50 năm, siêu mì đậu cứng.",
+    "timestamps": [
+     "00:18"
+    ],
+    "evidence": [
+     "onscreen"
+    ],
+    "confidence": 0.4,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Khải Ký Mì Gia",
+    "address": "119 Vĩnh Viễn",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "mì trộn",
+     "mì vằn thắn",
+     "hoành thánh"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [
+     "bình dân"
+    ],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "6:00 - 11:00 & 17:00 - 23:00",
+    "review": "Mì trộn đặc biệt với mì vằn thắn hoành thánh.",
+    "timestamps": [
+     "00:27"
+    ],
+    "evidence": [
+     "onscreen"
+    ],
+    "confidence": 0.9,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": null,
+    "address": null,
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "cơm sườn nướng",
+     "cá nướng"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": null,
+    "review": "Cơm sườn nướng và cá nướng ngon.",
+    "timestamps": [
+     "00:33",
+     "00:39"
+    ],
+    "evidence": [
+     "onscreen"
+    ],
+    "confidence": 0.3,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": null,
+    "address": "Hạnh, Q.10",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "mì xíu mại"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "đến 22:00",
+    "review": "Tiệm xíu mại về mì trộn.",
+    "timestamps": [
+     "00:42"
+    ],
+    "evidence": [
+     "onscreen"
+    ],
+    "confidence": 0.3,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   },
+   {
+    "name": "Sợi & Sốt - Mì Ý - Hoà Hảo",
+    "address": "494/28 Hoà Hảo, F.8",
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "mì Ý",
+     "bò xào",
+     "gà rán lá chanh"
+    ],
+    "price_range": null,
+    "category": "quán ăn",
+    "vibe_tags": [],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": "9:00 - 19:00",
+    "review": "Quán mì Ý với sốt bò và gà rán lá chanh.",
+    "timestamps": [
+     "00:54",
+     "00:57"
+    ],
+    "evidence": [
+     "onscreen"
+    ],
+    "confidence": 0.9,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": true,
+  "stopped_at_tier": 3,
+  "needs_review": true,
+  "cost_usd": 0.002189,
+  "transcript": "Hãy subscribe cho kênh Ghiền Mì Gõ Để không bỏ lỡ những video hấp dẫn Hãy subscribe cho kênh Ghiền Mì Gõ Để không bỏ lỡ những video hấp dẫn Hãy subscribe cho kênh La La School Để không bỏ lỡ những video hấp dẫn",
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 62.8
+}

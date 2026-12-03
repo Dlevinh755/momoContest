@@ -43,7 +43,8 @@ Ghi lại những gì phát hiện hoặc chấp nhận đánh đổi trong đ�
 ### A7. Cần cải thiện pipeline trích xuất: chính xác hơn, nhanh hơn, rẻ hơn (chủ dự án yêu cầu 2026-12-03)
 - **Vì sao gấp:** Google resolver không dùng được (A1) nên không có "đáp án ngoài" để kiểm tra tên / địa chỉ; chất lượng phụ thuộc hoàn toàn vào model và các tầng. Ba mục tiêu kéo nhau: tầng 3 (hình 720p) chính xác nhất nhưng đắt nhất và chậm nhất (A2, A3).
 - **Mục tiêu đo (đã có sẵn trong `INTENT.md`):** ≥ 90% đúng tên quán, ≥ 80% đúng địa chỉ, ≤ 0,001 USD mỗi video; thêm độ trễ trung bình do `extraction_finished.latency_s` ghi.
-- **Chưa làm được đúng cách vì thiếu thước đo:** `bench/testset.jsonl` còn trống (CAP-04). Mọi thay đổi pipeline cần chạy lại trên bộ ~25 video thật trước và sau; nếu không thì không biết cải tiến hay làm hỏng.
+- **Đã có đánh giá đầu tiên (2026-12-03, 7 video TikTok thật):** xem `docs/pipeline-eval-2026-12-03.md` (phát hiện F1-F8: audio-only của TikTok mất giọng, tầng 2 dừng khi thiếu địa chỉ, bài ảnh `/photo/` chưa hỗ trợ...) và bộ case `bench/cases.jsonl` (chạy bằng `python -m bench.probe`).
+- **Chưa làm được đúng cách vì thiếu thước đo:** `bench/testset.jsonl` còn trống (CAP-04); `bench/cases.jsonl` mới có 7 video. Mọi thay đổi pipeline cần chạy lại trên bộ ~25 video thật trước và sau; nếu không thì không biết cải tiến hay làm hỏng.
 - **Việc đề xuất (chưa làm, xếp theo giá trị / chi phí):**
   1. Lấy số đo thật từ bảng `calls` và event `extraction_finished` trên server: tầng nào dừng nhiều nhất, chi phí và độ trễ mỗi tầng, tỉ lệ `needs_review` (không cần thêm video).
   2. Địa chỉ chỉ đọc từ hình (`onscreen`) thì đọc hai lần hoặc hạ độ tin cậy (A2).

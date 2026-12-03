@@ -1,0 +1,82 @@
+{
+ "case": {
+  "id": 6,
+  "url": "https://www.tiktok.com/@kilalareview/video/7696096527869054215?lang=vi-VN",
+  "kind": "multi_place_speech_early_address",
+  "expect": {
+   "places": "many",
+   "address": "onscreen_early",
+   "speech": "yes"
+  },
+  "note": "Voice review sơ qua nhiều quán, địa chỉ ở gần đoạn đầu (cuối đoạn giới thiệu), cuối video nói sơ qua về giá."
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7696096527869054215",
+  "platform": "tiktok",
+  "title": "Xe #ramen này vừa ngon vừa chill nè #yatai #japanesefood #saigon #kil...",
+  "description": "Xe #ramen này vừa ngon vừa chill nè #yatai #japanesefood #saigon #kilalareview",
+  "tags": [],
+  "location": null,
+  "uploader": "kilalareview",
+  "duration": 88,
+  "upload_date": "20261013",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/o4B4GilBiInIwWZqwOfNOIKAKkB11B0WgCTwAu~tplv-tiktokx-origin.image?dr=14575&x-expires=1796472000&x-signature=v%2BqD%2BpTG%2BaA4Q2k5tyTqwrgNjQY%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Dabai Ten Ramen",
+    "address": "đường Hoàng Sa (theo transcript, có thể sai)",
+    "district": null,
+    "city": "TP.HCM",
+    "dishes": [
+     "ramen miso cay",
+     "mì xào miso 3 thì",
+     "cơm lươn nướng",
+     "gà rán Karaage",
+     "xà lách trộn"
+    ],
+    "price_range": "50k-120k",
+    "category": "quán ăn",
+    "vibe_tags": [
+     "đường phố",
+     "nhộn nhịp",
+     "ngồi quầy xem đầu bếp chế biến"
+    ],
+    "price_min": 50000,
+    "price_max": 120000,
+    "opening_hours": null,
+    "review": "Xe ramen đường phố kiểu yatai hợp khẩu vị người Việt, món đậm đà, lên món nhanh. Quán đông đặc biệt tầm 7h tối, chấm 9/10.",
+    "timestamps": [],
+    "evidence": [
+     "caption",
+     "speech"
+    ],
+    "confidence": 0.6,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 2,
+  "needs_review": true,
+  "cost_usd": 0.000642,
+  "transcript": "Đúng là không phải tự nhiên mà quán ramen đường phố này vai rồi trên sợi chỉ.  Đây cũng là một xe ramen mà hợp khẩu vị tụi mình nhất cho đến hiện tại.  Tiếp tục khám phá bản đồ da ta ramen, điểm nhường hôm nay của Kidala là da bai ten ramen.  Nằm trên đường hoàn xa, da bai ten có đúng cái file mà tụi mình thích, có không hiếm nhọn nhịp nè.  Có thể ngồi ngay quầy đợi xem đầu bếp chế biến, hoặc là chọn một bàn ngồi thoải mái hơn.  Quán đông nhưng bù lại có nhiều nhân viên nên món lên khá nhanh, không phải chờ quá lâu.  Đầu tiên tụi mình thử ramen miso cay. Tô này có nền nước dùng ngọt để có thư xương, kết hợp với miso nên khá đậm đà.  Dầu ớt tại mùi thơm thoang thoáng, cay nhẹ.  cảm nhận được vị umami đặc trưng của miso và độ ngọt của nước dùng. Miso 3 thì được xào cùng thịt heo và bắp cải trên lửa lớn nên vừa ra bàn đã nghe mùi thơm bị chạm nóng rồi. Sợi mì quyện đều với phần sốt đậm đà, bắp cải vẫn có chút giòn. Phía trên thì phủ thêm mayonnaise béo ngậy và cái bào katsuobushi to bán thà vị rất là bắt miệng. Ngoài 2 món mì, nếu muốn ăn no bụng hơn thì mọi người có thể thử thêm cơm lưu nướng nè. Lớp trứng phủ mềm mượt, béo nhẹ kết hợp với phần lưu nướng mềm mộng và lớp sốt ngọt mặn ống mắm rất là ngon. Gà rán Karai Geo hoặc là các loại xin nước ở đây có bổ nát. Với mức giá khoảng 50-120 cành, giá biteen là một lựa chọn đáng cân ngắc.  Nếu mọi người đang tìm một quán ramen đường phố có không hiến nhộn nhịp và món ăn phù hợp với khẩu vị người Việt mình.  Một lưu ý nhỏ là quán khá đông, đặc biệt vào cao điểm tầm 7 giờ tối.  Nên đi trễ có thể phải chờ chỗ ngồi nha.  Tổng quan tự mình chấm nhà bay kênh ramen 9 chứ 10.  Bạn cũng luôn lại để trải nghiệm và đừng quên follow KiLaLa để khám phá thêm nhiều quán đem bên Nhật ngon nha.",
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 12.6
+}

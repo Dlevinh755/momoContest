@@ -1,0 +1,92 @@
+{
+ "case": {
+  "id": 1,
+  "url": "https://www.tiktok.com/@phucphungphinh203/video/7700935582217702664?lang=vi-VN",
+  "kind": "onscreen_prices",
+  "expect": {
+   "places": 1,
+   "address": "onscreen_near_end",
+   "speech": "unknown"
+  },
+  "note": "Quán có giá các loại vé, giá khác nhau theo ngày trong tuần, ưu đãi học sinh sinh viên; địa chỉ hiện trên hình gần cuối video."
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7700935582217702664",
+  "platform": "tiktok",
+  "title": "Buffet 169k mà có bò ở Bình Thạnh??? #AnCungTikTok #ReviewFood #phucp...",
+  "description": "Buffet 169k mà có bò ở Bình Thạnh??? #AnCungTikTok #ReviewFood #phucphungphinh #reviewdoan #binhthanhangi ",
+  "tags": [],
+  "location": null,
+  "uploader": "phucphungphinh203",
+  "duration": 57,
+  "upload_date": "20261026",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/oQOWQUEDoUfBNqUEOqzfEswQCwFw0RA3WBBv1g~tplv-tiktokx-origin.image?dr=14575&x-expires=1796472000&x-signature=Up80VFN%2Be9T8st4J7NuqwO2zPk8%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Hàn Quốc Quán",
+    "address": "300-302 Nguyễn Gia Trí",
+    "district": "Bình Thạnh",
+    "city": "TP.HCM",
+    "dishes": [
+     "buffet nướng",
+     "lẩu 2 ngăn",
+     "thịt bò",
+     "thịt heo",
+     "gà",
+     "món chiên",
+     "cơm chiên kim chi",
+     "kem",
+     "nước ngọt",
+     "tráng miệng"
+    ],
+    "price_range": "169k-187k",
+    "category": "lẩu nướng",
+    "vibe_tags": [
+     "bình dân",
+     "buffet"
+    ],
+    "price_min": 169000,
+    "price_max": 187000,
+    "opening_hours": "T2-T6 11h-16h (giá vé 169k), trưa T7-CN đi 4 tính 3",
+    "review": "Buffet lẩu nướng Hàn Quốc ~100 món gồm cả thịt bò, thịt giữ độ tươi không tẩm ướp quá đậm; nhân viên dễ thương nhiệt tình. Vé 169k T2-T6, cuối tuần ~187k, HSSV giảm 10%.",
+    "timestamps": [
+     "00:00",
+     "00:38",
+     "00:41",
+     "00:49"
+    ],
+    "evidence": [
+     "caption",
+     "speech",
+     "onscreen"
+    ],
+    "confidence": 0.9,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 3,
+  "needs_review": false,
+  "cost_usd": 0.001986,
+  "transcript": "Ngay người ta đồn ở Binh Thạnh chỉ cần cầm đúng 169k là được thưởng thức gần trăm món từ nướng đến lẩu, đặc biệt là có thịt bò luôn nha. Điều quan trọng là phải nói lại 3 lần luôn á. Trong vé 169k thì mọi người đã được thưởng thức buffet các món chiên rồi đến các món tráng miệng từ kem cho đến nước ngọt luôn rồi nha. Điều về menu nướng thì phải nói là rất là nhiều loại từ heo, bò cho đến gà. Thịt ở bên này tôi thấy nhà hàng không đi theo gu tẩm ướp quá nhiều gia vị vậy nên vẫn giữ lại tốt nhất độ tươi, thơm của trời đất ơi. Ta nói là nướng lên miếng thịt thơm phức luôn nha mọi người. Khi ăn thì mọi người nhớ cuốn với rau rồi chấm thêm miếng nước sốt là ngon nhức nhối luôn nha. Ăn nướng xong thì mọi người nhớ ăn thêm lẩu. Tôi thấy lẩu cũng ngon lắm á. Mọi người có thể lấy thêm topping trên quầy để bỏ vô lẩu cho ngon hơn nha. Mà ăn lẩu rồi nướng mà tôi quên mất là các món ăn sẵn ở bên này cũng rất là ngon. Cũng khá là đầy đủ nhiều loại để cho mọi người lựa chọn. Về giá vé 169k thì mọi người chỉ cần đi từ thứ 2 đến thứ 6 vào khung giờ như trên màn hình. Còn riêng vào ngày thứ 7 chủ nhật thì có chương trình đi 4 tiếng điền 3. Vậy nên tính ra thì chỉ có 187k mọi người. Chứ hết học sinh sinh viên thì sẽ được giảm 10% giá vé. Nhân viên ở quán thì siêu dễ thương, nhiệt tình, đặc biệt là chú giữ xe. Vậy nên nếu như mà có dịp thì mọi người nhớ cái đây trải nghiệm thử nha. Bye bye. Hãy subscribe cho kênh La La School Để không bỏ lỡ những video hấp dẫn",
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 38.0
+}

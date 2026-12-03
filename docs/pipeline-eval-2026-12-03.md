@@ -1,0 +1,92 @@
+# Đánh giá pipeline trích xuất trên 7 video TikTok thật (2026-12-03)
+
+Cấu hình: `LLM_MODEL=z-ai/glm-5.3-flash`, `ASR_MODEL=openai/whisper-large-v3-turbo`, `RESOLVER=none`, `VIDEO_HEIGHT=720`, chạy đúng như production (có dừng sớm), máy dev Windows.
+Bộ case: [`bench/cases.jsonl`](../bench/cases.jsonl) (7 link, mô tả của chủ dự án + đáp án đã kiểm tra bằng khung hình). Chạy lại: `python -m uv run python -m bench.probe [--ids 1,2] [--force-all-tiers]`. Kết quả thô từng case: [`docs/eval/2026-12-03/`](eval/2026-12-03/).
+
+Cách lấy đáp án: tải từng video, xem bảng khung hình mỗi 3 giây + 7 giây cuối, và nghe lại âm thanh bằng Whisper trên chính file video. Đáp án nằm trong trường `truth` của `bench/cases.jsonl`. Lưu ý: #6 chỉ có MỘT quán (mô tả ban đầu ghi "nhiều quán"); #3 chưa có đáp án vì không đọc được nội dung.
+
+## Kết quả từng case
+
+| # | Loại | Dừng ở | Chi phí | Thời gian | Tên | Địa chỉ | Đánh giá |
+|---|---|---|---|---|---|---|---|
+| 1 | Buffet, giá vé, địa chỉ cuối | tầng 3 | $0,00199 | 38s | ✅ Hàn Quốc Quán | ✅ 300-302 Nguyễn Gia Trí, Bình Thạnh | **Đạt phần lõi**, thiếu chi tiết giá (xem F7) |
+| 2 | Review có voice, địa chỉ trên hình cuối | tầng 2 (conf 0,6, `needs_review`) | $0,00052 | 20s | ⚠️ "Hankook" (đúng: **Hancook**) | ❌ trống | **Trượt** |
+| 3 | Bài ảnh TikTok `/photo/` | không chạy được | $0 | 29s | – | – | **Trượt**: `Unsupported URL` (F5) |
+| 4 | Chỉ chữ + nhạc Nhật | tầng 3 | $0,00132 | 26s | ✅ Robata AN | ✅ 15C Lê Thánh Tôn + giờ 10h30-23h30 | **Đạt hoàn toàn** |
+| 5 | Nhiều quán, voice, địa chỉ cuối mỗi đoạn | tầng 3 (`needs_review`) | $0,00219 | 63s | ⚠️ 2/4 quán có tên | ⚠️ 2/4 đúng | **Trượt một phần** (F1, F6) |
+| 6 | Một quán, voice, địa chỉ đầu video | tầng 2 (conf 0,6, `needs_review`) | $0,00064 | 13s | ⚠️ "Dabai Ten Ramen" (đúng: **Yabai-Ten**) | ⚠️ chỉ "đường Hoàng Sa" (đúng: 1119 Hoàng Sa, P. Nhiêu Lộc) | **Trượt một phần** |
+| 7 | Chỉ hình + chữ, địa chỉ cuối | tầng 2 (conf 0,6, `needs_review`) | $0,00050 | 7s | ✅ Fukatsu | ❌ trống (có 2 chi nhánh) | **Trượt một phần** |
+
+Tổng hợp trên 9 quán thực sự có trong 6 video chạy được (#1, 2, 4, 5×4, 6, 7):
+- Đúng tên chính xác: **5/9**; đúng tên nếu chấp nhận sai chính tả (Hankook, Dabai): **7/9** (mục tiêu ≥ 90%).
+- Đúng địa chỉ đầy đủ (số nhà + đường): **4/9** (mục tiêu ≥ 80%); thêm 1 quán đúng tên đường nhưng thiếu số nhà.
+- Chi phí trung bình **$0,00119/video** (mục tiêu ≤ $0,001): video dừng ở tầng 2 ≈ $0,0005-0,0006, video lên tầng 3 ≈ $0,0013-0,0022.
+- Thời gian trung bình **27,7s** (7s đến 63s), chưa tính lần thử lại do lỗi 403.
+- Cả hai video lên tầng 3 mà ra được địa chỉ (#1, #4) đều đúng; cả ba video dừng ở tầng 2 (#2, #6, #7) đều **mất địa chỉ**. Đây là mẫu hình rõ nhất của lần chạy này.
+
+## Phát hiện (xếp theo mức độ ảnh hưởng)
+
+### F1. Luồng audio-only của TikTok có thể không chứa lời nói → Whisper "bịa" (nghiêm trọng, đã chứng minh nguyên nhân)
+- #5: transcript của pipeline chỉ là câu bịa "Hãy subscribe cho kênh Ghiền Mì Gõ…" lặp lại. Cùng video, nếu tách âm thanh từ **file video đầy đủ** thì Whisper nghe ra đủ 4 quán ("bún riêu cay mận… tiệm hủ tiếu người Hoa… quán cơm tấm… mì Ý").
+- Đã loại trừ nguyên nhân tăng tốc 1,15x: luồng audio-only (`media.mp3`, tải bằng `AUDIO_FORMAT`) cho ra transcript bịa ở cả 1,0x lẫn 1,15x; âm thanh lấy từ file video cho kết quả đúng ở 1,15x. Vậy `media.mp3` của TikTok trong video này chỉ là nhạc nền, còn giọng đọc nằm ở nhánh khác.
+- Với #1, #2, #6 (giọng là âm thanh gốc) thì không bị. Nên lỗi **ngẫu nhiên theo video và im lặng**: không có cảnh báo nào, tầng 2 coi như "không có lời".
+- Đề xuất: với TikTok, lấy âm thanh từ bản gộp (video 3-20 MB, đã tải trong tầng 3 vẫn phải tải); hoặc phát hiện transcript bịa (cụm "Hãy subscribe…" lặp, quá ngắn so với độ dài video) rồi tải bản gộp và chạy lại ASR.
+
+### F2. Quy tắc dừng ở tầng 2 quá dễ: tên quán + conf ≥ 0,6 là dừng, không cần địa chỉ (nghiêm trọng)
+- `pipeline.run_tiers`: `is_done(out.extraction, tier2_accept_confidence, ..., False)` chỉ xét tên và độ tin cậy. #2, #6, #7 đều dừng ở đây với địa chỉ trống, trong khi địa chỉ nằm trên hình ở cuối video (đúng nơi tầng 3 đọc được, xem #1, #4).
+- Cái giá: đưa #2/#6/#7 lên tầng 3 thêm ≈ $0,0008-0,0014 mỗi video, kéo chi phí trung bình lên khoảng $0,0017-0,002/video, gấp đôi mục tiêu. Cần chọn: (a) chấp nhận vượt mục tiêu, (b) tầng 3 rẻ hơn khi chỉ cần địa chỉ (chỉ gửi khung đầu + đuôi, vài ảnh thay vì cả video), (c) chỉ vào tầng 3 khi thiếu địa chỉ/conf thấp (đang là 0,6 nên luôn dừng).
+- Ngay cả khi dừng, `needs_review` đã được bật, tức người dùng thấy cảnh báo "chưa chắc chắn", nhưng chưa có đường tự động bù địa chỉ.
+
+### F3. Tên quán sai chính tả vì lấy từ Whisper khi biển hiệu có chữ rõ (cao)
+- #2: "Hankook" thay vì "HANCOOK" (chữ lớn trên hình, xuất hiện nhiều giây). #6: "Dabai Ten Ramen" thay vì "Yabai-Ten Ramen" (chữ cách điệu trên hình). Tầng 2 không có hình nên chọn cách Whisper nghe được; conf chỉ 0,6, `needs_review` bật.
+- Hệ quả nối tiếp: tên sai → tìm sai trên bản đồ / không tra được quán. Sửa F2 cũng sửa luôn F3 cho các video này.
+
+### F4. Whisper bịa cụm "Hãy subscribe cho kênh …" ở đoạn không có tiếng (trung bình)
+- Xuất hiện trong 5/6 transcript (trừ #6): #4 chỉ có đúng câu đó, #5 chỉ toàn câu đó, các video có voice (#1, #2) thì thêm vào cuối, #7 nằm sau vài câu lời bài hát. Prompt đã dặn model bỏ qua nhưng vẫn tốn token, có lúc làm model tưởng "có lời".
+- Đề xuất: lọc các cụm bịa đã biết (và bất kỳ đoạn lặp ≥ 2 lần) trước khi đưa vào LLM; coi transcript chỉ gồm cụm bịa là "không có lời nói" (tầng 2 không thêm giá trị → có thể bỏ qua ASR ngay).
+
+### F5. Bài ảnh TikTok (`/photo/`) không được hỗ trợ (cao với nhóm video này)
+- yt-dlp: `Unsupported URL`; ứng dụng hiển thị thông báo chung "Không tải được video này… riêng tư/đã xoá/bị chặn", sai nguyên nhân và gợi ý bấm "Thử lại" vô ích.
+- Đã thử: lấy HTML trang bằng `curl_cffi` giả Chrome (trả 200 nhưng không có dữ liệu bài đăng, chỉ khung app) và thử đổi `/photo/` thành `/video/` (403, chưa kết luận vì 403 chập chờn, xem F6). Cần nghiên cứu thêm (API công khai của TikTok, oEmbed lấy caption, hoặc dịch vụ ngoài) trước khi hứa hỗ trợ.
+- Việc nhỏ nên làm ngay: nhận diện `/photo/` và trả thông báo riêng ("TikTok bài ảnh chưa được hỗ trợ"), kèm gợi ý nhập tay; không để dùng lượt/chờ vô ích.
+- Khi hỗ trợ được, pipeline sẽ khác: không có âm thanh để nghe, chỉ có caption + chữ trên ảnh (vision trên ảnh, không cần `shrink_video`).
+
+### F6. Video nhiều quán: bỏ sót tên rõ ràng và tách một quán thành nhiều mảnh (cao)
+Truth #5 có 4 quán; pipeline trả 5 mục:
+- Bún riêu (350 Hoà Hảo): tên null, địa chỉ cụt "Hoà Hảo, F.8" (mất số 350). Tên cách điệu khó đọc, nhưng Whisper bản đầy đủ có nói "bún riêu cay mận" (F1).
+- Khải Ký Mì Gia (119 Vĩnh Viễn) ✅, Sợi & Sốt - Mì Ý - Hoà Hảo (494/28 Hoà Hảo) ✅.
+- Cơm Tấm Nga (746 Sư Vạn Hạnh, 7:00-22:00): chữ **đọc rõ trong khung 480px** mà pipeline trả hai mục vụn: một mục "cơm sườn nướng, cá nướng" không tên/địa chỉ, một mục địa chỉ "Hạnh, Q.10", món "mì xíu mại", giờ "đến 22:00" (cũng không tên). Tức đã thấy khung nhưng đọc cắt dở và ghép sai.
+- Nguyên nhân khả dĩ: video 76s bị giới hạn `MAX_FRAMES=40` → khung cách nhau ~2s (`even.mp4`, 39 khung), mỗi địa chỉ chỉ hiện vài giây nên chỉ lọt 1-2 khung, có thể là khung đang chuyển cảnh; thêm vào đó model không có transcript để đối chiếu. Chưa xác minh khung nào bị mất (cần xem `even.mp4`).
+- `may_have_more_places=true` + `needs_review` đúng, nhưng chưa có cơ chế hợp nhất mục vụn (cùng quán).
+
+### F7. Schema không chứa giá theo hạng vé / khuyến mãi / nhiều chi nhánh; một số trường bị dùng sai (trung bình)
+- #1 (đúng yêu cầu của bạn): có vé 169k (T2-T6 11h-16h), 187k (trưa T7-CN, đi 4 tính 3), giảm 10% HSSV với vé 249k. Pipeline chỉ có `price_range: "169k-187k"` và nhét lịch của vé vào `opening_hours` ("T2-T6 11h-16h (giá vé 169k)…") thay vì giờ mở cửa; **mất hoàn toàn vé 249k và ưu đãi HSSV**.
+- #7: có 2 chi nhánh (D5 Thạnh Mỹ Tây và 407/4 Sư Vạn Hạnh), tên món + giá trên hình (155xu, 75xu); kết quả chỉ có `dishes: ["sushi"]`, không địa chỉ nào, `district: Quận 10` suy từ caption (đúng với CN2, sai với CN1).
+- #2: giá trên hình 45-85k, pipeline trả "30k-50k" theo lời nói mơ hồ.
+- `address` bị lẫn chú thích của model: #6 `"đường Hoàng Sa (theo transcript, có thể sai)"`; nên đưa vào `confidence`/cờ, không nhét vào chuỗi dữ liệu.
+- Đề xuất: thêm trường `price_notes` (chuỗi ngắn về hạng vé/ưu đãi) và `branches` (hoặc cho phép nhiều Place cùng tên khác địa chỉ), tách `opening_hours` khỏi lịch giá.
+
+### F8. Tải TikTok chập chờn lỗi 403 (trung bình, có thể chỉ do máy dev)
+- Lần chạy đầu: #1 và #5 hết 3 lần thử vẫn 403, #4 và #6 phải thử lại mới được; chạy lại vài phút sau cả hai thành công. Tức ~1/3 lần tải đầu tiên là 403.
+- Khoảng chờ giữa các lần thử chỉ 2s, 4s (`_with_retry`). Người dùng thấy "Không tải được video này" dù chỉ cần đợi.
+- Đề xuất: thử lại lâu hơn (vài chục giây, có jitter) cho riêng lỗi 403 của TikTok, và nút "Thử lại" ở UI cần giữ nguyên (đã có). Chưa rõ trên Railway có bị tương tự không: cần đo lại sau khi triển khai.
+
+## Điểm tốt đã thấy
+- Khi lên được tầng 3, đọc chữ trên hình khá chắc: #1 và #4 đúng tên, địa chỉ, giờ mở cửa, conf 0,9-0,95.
+- #5: hai quán lấy đủ địa chỉ có số nhà + giờ mở cửa đúng 100% (Khải Ký, Sợi & Sốt).
+- Cơ chế `needs_review` hoạt động đúng chỗ: mọi kết quả sai/thiếu (#2, #5, #6, #7) đều được gắn cờ; không có kết quả sai nào được báo conf cao.
+- Chi phí tầng 2 rất rẻ ($0,0005-0,0006, 7-20s).
+
+## Hạn chế của đánh giá này
+- Chỉ 7 video (6 chạy được), một lần chạy cho mỗi video (không lặp để đo độ dao động của model). Chưa chạy `--force-all-tiers` để so sánh tầng 3 với video dừng ở tầng 2.
+- Đáp án do tôi đọc từ khung hình và đối chiếu mô tả của bạn; #5 tên quán đầu (bún riêu) là chữ cách điệu, tôi không đọc chắc được.
+- `RESOLVER=none` nên không đo được khâu tra địa điểm (toạ độ, `place_id`).
+- Lỗi 403 và độ trễ đo trên máy dev Windows, chưa đại diện cho server.
+
+## Việc nên làm (đề xuất, chưa làm gì trong code)
+1. **F1**: lấy âm thanh từ bản gộp cho TikTok / phát hiện transcript bịa rồi chạy lại.
+2. **F2**: không dừng ở tầng 2 khi thiếu địa chỉ; kèm tầng 3 rẻ hơn (khung đầu + đuôi) để giữ chi phí.
+3. **F5**: thông báo riêng cho `/photo/`; nghiên cứu cách đọc bài ảnh.
+4. **F4/F7**: lọc cụm Whisper bịa, thêm trường giá/khuyến mãi/chi nhánh, bỏ chú thích khỏi `address`.
+5. **F6**: tăng khung cho video dài nhiều quán (hoặc cắt đoạn theo "đoạn có chữ nổi"), hợp nhất mục vụn cùng quán.
+6. Chạy lại bộ này sau mỗi thay đổi (`bench.probe`), ghi bảng kết quả mới vào file đánh giá có ngày.

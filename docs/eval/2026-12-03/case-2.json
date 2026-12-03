@@ -1,0 +1,79 @@
+{
+ "case": {
+  "id": 2,
+  "url": "https://www.tiktok.com/@minn.cookie/video/7677548939226369300?lang=vi-VN",
+  "kind": "speech_dishes_prices",
+  "expect": {
+   "places": 1,
+   "address": "onscreen_and_caption_end",
+   "speech": "yes"
+  },
+  "note": "Có mô tả quán, mô tả vài món và giá một vài món (có món chỉ mô tả, không nói giá); địa chỉ trên ảnh và script cuối video."
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7677548939226369300",
+  "platform": "tiktok",
+  "title": "Ở Sài Gòn, có một quán Mì Tương Đen học sinh sinh viên, ngon ơi là ng...",
+  "description": "Ở Sài Gòn, có một quán Mì Tương Đen học sinh sinh viên, ngon ơi là ngon #MinnCookie #AnCungTikTok #ReviewAnNgon #LearnOnTikTok #mituongden ",
+  "tags": [],
+  "location": null,
+  "uploader": "minn.cookie",
+  "duration": 104,
+  "upload_date": "20260824",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/oMR6LBsTAowIdChqICcFEDejIB2fkb7MTgDIEv~tplv-tiktokx-origin.image?dr=14575&x-expires=1796472000&x-signature=uRiHLjEzXy4rQOWhdqR95YNagOE%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Hankook Korean Fast Food",
+    "address": null,
+    "district": null,
+    "city": "TP.HCM",
+    "dishes": [
+     "mì tương đen",
+     "thịt heo chua ngọt",
+     "món ăn Hàn Quốc"
+    ],
+    "price_range": "30k-50k",
+    "category": "quán ăn",
+    "vibe_tags": [
+     "bình dân",
+     "học sinh sinh viên"
+    ],
+    "price_min": 30000,
+    "price_max": 50000,
+    "opening_hours": null,
+    "review": "Quán mì tương đen Hàn Quốc bình dân cho học sinh sinh viên, món nào cũng nhiều, vừa miệng và ngon, đông khách suốt 14 năm.",
+    "timestamps": [],
+    "evidence": [
+     "speech",
+     "caption"
+    ],
+    "confidence": 0.6,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 2,
+  "needs_review": true,
+  "cost_usd": 0.00052,
+  "transcript": "Giờ phát hiện ra quán này mà giờ mình với mấy đứa bạn đi ăn mì tương đen Hàn Quốc với thịt heo chua ngọt mà chỉ có mấy chục ngàn thôi  Thiệt sự từ lúc biết mỗi đứa chỉ phải bỏ ra hơn 50 ngàn là đã có thể thưởng thức mấy món ăn Hàn Quốc  Ngon ơi là ngon như thế này là tụi mình bị dính quán này quá trời quá đất  Xin chào mọi người, Mà là Minh Cookie nè  Và địa chỉ hôm nay mình đi là Hankook Korean Fast Food  Một nơi được mệnh danh là thiên đường món hàng giá bình dân cho học sinh sinh viên  Được cái là quán bán mấy chục ngàn một món mà món nào cũng nhiều cũng vừa miệng ăn dính lắm nha  Không tự nhiên mà suốt 14 năm nay quán vẫn đông hách quá chừng  Hãy subscribe cho kênh Ghiền Mì Gõ Để không bỏ lỡ những video hấp dẫn  Hãy subscribe cho kênh Ghiền Mì Gõ Để không bỏ lỡ những video hấp dẫn  Cậu uống ngon!",
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 19.8
+}

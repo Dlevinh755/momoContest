@@ -1,0 +1,31 @@
+{
+ "case": {
+  "id": 3,
+  "url": "https://www.tiktok.com/@hemfastfood/photo/7577073515132734740?lang=vi-VN",
+  "kind": "photo_post",
+  "expect": {
+   "places": 1,
+   "address": "unknown",
+   "speech": "music_with_lyrics_only"
+  },
+  "note": "Bài ảnh thật của TikTok (slideshow ảnh, không phải video ghép), có mô tả trên ảnh, nhạc có lời nhưng không có voice review."
+ },
+ "force_all": false,
+ "status": "download_failed",
+ "error": "ERROR: Unsupported URL: https://www.tiktok.com/@hemfastfood/photo/7577073515132734740?lang=vi-VN",
+ "meta": {},
+ "extraction": {
+  "places": [],
+  "may_have_more_places": false,
+  "stopped_at_tier": 0,
+  "needs_review": false,
+  "cost_usd": 0.0,
+  "transcript": null,
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 28.7
+}

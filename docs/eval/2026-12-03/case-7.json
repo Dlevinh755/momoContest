@@ -1,0 +1,76 @@
+{
+ "case": {
+  "id": 7,
+  "url": "https://www.tiktok.com/@toiladansaigon/video/7683894948382461205?lang=vi-VN",
+  "kind": "onscreen_no_voice",
+  "expect": {
+   "places": "unknown",
+   "address": "onscreen_end",
+   "speech": "none"
+  },
+  "note": "Không có voice review, chỉ hình + chữ trên video, lướt qua tên món và hình ảnh; địa chỉ cuối video."
+ },
+ "force_all": false,
+ "status": "done",
+ "error": null,
+ "meta": {
+  "id": "7683894948382461205",
+  "platform": "tiktok",
+  "title": "Hẹn hò quán Nhật núp hẻm quận 10 giá mềm check-in vibe đường phố Mang...",
+  "description": "Hẹn hò quán Nhật núp hẻm quận 10 giá mềm check-in vibe đường phố Manga 🥰 Fukatsu #toiladansaigon #japanesefood #fukatsu #sushi #foodreview ",
+  "tags": [],
+  "location": null,
+  "uploader": "toiladansaigon",
+  "duration": 40,
+  "upload_date": "20260910",
+  "thumbnail": "https://p16-common-sign.tiktokcdn.com/tos-alisg-p-0037/oEyyKCUDqBre0YKFEJNq7AIlEBhifoag2RIcuG~tplv-tiktokx-origin.image?dr=14575&x-expires=1796472000&x-signature=ljp3phjWPYcV4GviZpfj3Vz1sZY%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=my2",
+  "is_live": false
+ },
+ "extraction": {
+  "places": [
+   {
+    "name": "Fukatsu",
+    "address": null,
+    "district": "Quận 10",
+    "city": "TP.HCM",
+    "dishes": [
+     "sushi"
+    ],
+    "price_range": null,
+    "category": "nhà hàng",
+    "vibe_tags": [
+     "vibe đường phố",
+     "trong hẻm"
+    ],
+    "price_min": null,
+    "price_max": null,
+    "opening_hours": null,
+    "review": "Quán Nhật núp hẻm quận 10, giá mềm, phù hợp hẹn hò và check-in.",
+    "timestamps": [],
+    "evidence": [
+     "caption"
+    ],
+    "confidence": 0.6,
+    "place_id": null,
+    "resolved_name": null,
+    "resolved_address": null,
+    "lat": null,
+    "lon": null,
+    "maps_url": null,
+    "match": null,
+    "candidates": []
+   }
+  ],
+  "may_have_more_places": false,
+  "stopped_at_tier": 2,
+  "needs_review": true,
+  "cost_usd": 0.000503,
+  "transcript": "When some boe is in the party, everybody put up they hands  I get a half a meal for my piece, you get a kaboom  Hãy subscribe cho kênh Ghiền Mì Gõ Để không bỏ lỡ những video hấp dẫn",
+  "duration_s": null,
+  "reused_from": null,
+  "title": null,
+  "platform": null,
+  "thumbnail": null
+ },
+ "latency_s": 7.2
+}
