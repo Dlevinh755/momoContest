@@ -98,6 +98,31 @@ def test_done_without_resolver():
     assert is_done(ex, 0.8, 0.75, require_place=False)
 
 
+# --- địa chỉ: không có place_id thì phải có địa chỉ mới coi là xong ---
+def test_done_requires_address_when_asked():
+    ex = LLMExtraction(places=[_p(place_id=None, match=None)])
+    assert is_done(ex, 0.8, 0.75, require_place=False)
+    assert not is_done(ex, 0.8, 0.75, require_place=False, require_address=True)
+    assert not is_done(LLMExtraction(places=[_p(place_id=None, match=None, address="  ")]), 0.8, 0.75, False, True)
+    assert is_done(LLMExtraction(places=[_p(place_id=None, match=None, address="15C Lê Thánh Tôn")]), 0.8, 0.75, False, True)
+    # có place_id đã khớp thì không đòi địa chỉ
+    assert is_done(LLMExtraction(places=[_p()]), 0.8, 0.75, require_place=True, require_address=True)
+
+
+# --- câu Whisper bịa ở đoạn không có lời ---
+@pytest.mark.parametrize("raw,clean", [
+    ("Hãy subscribe cho kênh Ghiền Mì Gõ Để không bỏ lỡ những video hấp dẫn", ""),
+    ("Hãy subscribe cho kênh La La School Để không bỏ lỡ những video hấp dẫn. Hãy subscribe cho kênh Ghiền Mì Gõ "
+     "Để không bỏ lỡ những video hấp dẫn", ""),
+    ("Quán này ngon lắm. Hãy subscribe cho kênh Ghiền Mì Gõ Để không bỏ lỡ những video hấp dẫn", "Quán này ngon lắm."),
+    ("Mì giá 50k nha  Hãy đăng ký cho kênh ABC để không bỏ lỡ những video hấp dẫn!", "Mì giá 50k nha"),
+    ("Hãy subscribe cho kênh của quán", "Hãy subscribe cho kênh của quán"),   # không phải câu bịa quen thuộc
+    ("", ""),
+])
+def test_clean_transcript(raw, clean):
+    assert pipeline.clean_transcript(raw) == clean
+
+
 # --- cùng video_key đã xử lý → tái sử dụng, không gọi model ---
 def test_reuses_result_for_same_video(monkeypatch, tmp_path):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "t.db"))

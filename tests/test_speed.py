@@ -60,7 +60,7 @@ def test_download_starts_before_tier1_finishes(monkeypatch, tmp_path):
         if tier == 1:
             assert started.wait(3), "chưa bắt đầu tải khi tầng 1 đang chạy"
         assert "_info" not in meta  # dữ liệu thô không được lọt vào prompt / DB
-        return LLMExtraction(places=[Place(name="A", confidence=0.3 if tier == 1 else 0.9)]), 0.0
+        return LLMExtraction(places=[Place(name="A", address="1 Lê Lợi", confidence=0.3 if tier == 1 else 0.9)]), 0.0
 
     monkeypatch.setattr(pipeline, "_extract", fake)
     out = pipeline.run_tiers("https://youtu.be/x")
@@ -80,7 +80,7 @@ def test_tier1_success_does_not_wait_for_download(monkeypatch, tmp_path):
         raise fetch.Cancelled
 
     monkeypatch.setattr(pipeline.fetch, "download_audio", slow)
-    monkeypatch.setattr(pipeline, "_extract", lambda *a, **k: (LLMExtraction(places=[Place(name="A", confidence=0.95)]), 0.0))
+    monkeypatch.setattr(pipeline, "_extract", lambda *a, **k: (LLMExtraction(places=[Place(name="A", address="1 Lê Lợi", confidence=0.95)]), 0.0))
     t0 = time.monotonic()
     out = pipeline.run_tiers("https://youtu.be/x", job_id=jobs.create_job("https://youtu.be/x"))
     assert time.monotonic() - t0 < 2 and out.extraction.stopped_at_tier == 1
@@ -139,8 +139,11 @@ class _FakeYdl:
     log: list = []
     fail_info = False
 
+    formats: list = []
+
     def __init__(self, opts):
         self.out = opts["outtmpl"].replace("%(ext)s", "m4a")
+        _FakeYdl.formats.append(opts.get("format"))
 
     def __enter__(self):
         return self
@@ -169,6 +172,19 @@ def test_download_reuses_info_and_falls_back(monkeypatch, tmp_path, fail, expect
     monkeypatch.setattr(fetch.yt_dlp, "YoutubeDL", _FakeYdl)
     f = fetch.download_audio("https://youtu.be/x", tmp_path / "w", {"id": "1"})
     assert f.name == "media.m4a" and _FakeYdl.log == expected
+
+
+@pytest.mark.parametrize("url,info,muxed", [
+    ("https://www.tiktok.com/@a/video/1", None, True),
+    ("https://vt.tiktok.com/abc", {"id": "1", "extractor_key": "TikTok"}, True),
+    ("https://youtu.be/x", {"id": "1", "extractor_key": "Youtube"}, False),
+])
+def test_tiktok_audio_comes_from_muxed_video(monkeypatch, tmp_path, url, info, muxed):
+    """Luồng audio-only của TikTok có thể không có giọng đọc (chỉ nhạc nền) nên Whisper bịa; lấy tiếng từ bản gộp."""
+    _FakeYdl.log, _FakeYdl.fail_info, _FakeYdl.formats = [], False, []
+    monkeypatch.setattr(fetch.yt_dlp, "YoutubeDL", _FakeYdl)
+    fetch.download_audio(url, tmp_path / "w", info)
+    assert _FakeYdl.formats[0] == (fetch.MUXED_FORMAT if muxed else fetch.AUDIO_FORMAT)
 
 
 # ---------- ffmpeg thật ----------

@@ -32,12 +32,53 @@ def test_stops_at_tier2_with_medium_confidence(monkeypatch, tmp_path):
     def fake_extract(meta, transcript, video, *, model, job_id, tier):
         tiers.append(tier)
         conf = 0.5 if tier == 1 else 0.65
-        return LLMExtraction(places=[Place(name="Quán A", confidence=conf)]), 0.0001
+        return LLMExtraction(places=[Place(name="Quán A", address="1 Lê Lợi", confidence=conf)]), 0.0001
 
     monkeypatch.setattr(pipeline, "_extract", fake_extract)
     out = pipeline.run_tiers("https://tiktok.com/x")
     assert tiers == [1, 2]
-    assert out.extraction.stopped_at_tier == 2 and out.extraction.needs_review
+    assert out.extraction.stopped_at_tier == 2 and out.extraction.needs_review and out.status == "done"
+
+
+def test_tier2_without_address_goes_to_tier3(monkeypatch, tmp_path):
+    """Có tên + confidence 0.65 nhưng chưa có địa chỉ: địa chỉ thường chỉ hiện trên hình cuối video → lên tầng 3."""
+    _settings(monkeypatch, RESOLVER="none")
+    monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
+    monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
+    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda *a: None)
+    monkeypatch.setattr(pipeline.fetch, "has_video", lambda m: True)
+    monkeypatch.setattr(pipeline.fetch, "shrink_video", lambda *a: tmp_path / "s.mp4")
+    tiers = []
+
+    def fake_extract(meta, transcript, video, *, model, job_id, tier):
+        tiers.append(tier)
+        addr = "263 Nguyễn Tri Phương" if tier == 3 else None
+        return LLMExtraction(places=[Place(name="Hancook", address=addr, confidence=0.65 if tier < 3 else 0.9)]), 0.0001
+
+    monkeypatch.setattr(pipeline, "_extract", fake_extract)
+    out = pipeline.run_tiers("https://tiktok.com/x")
+    assert tiers == [1, 2, 3] and out.extraction.places[0].address and not out.extraction.needs_review
+
+
+def test_tier3_still_missing_address_needs_review(monkeypatch, tmp_path):
+    _settings(monkeypatch, RESOLVER="none")
+    monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
+    monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
+    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda *a: None)
+    monkeypatch.setattr(pipeline.fetch, "has_video", lambda m: True)
+    monkeypatch.setattr(pipeline.fetch, "shrink_video", lambda *a: tmp_path / "s.mp4")
+    monkeypatch.setattr(pipeline, "_extract", lambda *a, **k: (LLMExtraction(places=[Place(name="A", confidence=0.95)]), 0.0))
+    out = pipeline.run_tiers("https://tiktok.com/x")
+    assert out.extraction.stopped_at_tier == 3 and out.extraction.needs_review
+
+
+def test_require_address_can_be_turned_off(monkeypatch, tmp_path):
+    _settings(monkeypatch, RESOLVER="none", REQUIRE_ADDRESS="false")
+    monkeypatch.setattr(pipeline.fetch, "fetch_metadata", lambda url: {"id": "1", "platform": "tiktok"})
+    monkeypatch.setattr(pipeline.fetch, "download_audio", lambda *a: tmp_path / "v.mp4")
+    monkeypatch.setattr(pipeline.fetch, "extract_audio", lambda *a: None)
+    monkeypatch.setattr(pipeline, "_extract", lambda *a, **k: (LLMExtraction(places=[Place(name="A", confidence=0.95)]), 0.0))
+    assert pipeline.run_tiers("https://tiktok.com/x").extraction.stopped_at_tier == 1
 
 
 def test_low_confidence_still_goes_to_tier3(monkeypatch, tmp_path):
@@ -48,7 +89,7 @@ def test_low_confidence_still_goes_to_tier3(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline.fetch, "has_video", lambda m: True)
     monkeypatch.setattr(pipeline.fetch, "shrink_video", lambda *a: tmp_path / "s.mp4")
     monkeypatch.setattr(pipeline, "_extract", lambda *a, tier, **k: (
-        LLMExtraction(places=[Place(name="Quán A", confidence=0.9 if tier == 3 else 0.4)]), 0.0001))
+        LLMExtraction(places=[Place(name="Quán A", address="1 Lê Lợi", confidence=0.9 if tier == 3 else 0.4)]), 0.0001))
     out = pipeline.run_tiers("https://tiktok.com/x")
     assert out.extraction.stopped_at_tier == 3 and not out.extraction.needs_review
 
