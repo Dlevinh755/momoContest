@@ -379,7 +379,7 @@ function GroupSettings({ conv, meId, friends, onBack, onToast, onChanged, onLeft
 }
 
 /* ---------- Khung chat ---------- */
-function ChatView({ convId, meId, places, friends, onBack, onToast, onListChanged }) {
+function ChatView({ convId, meId, places, friends, onBack, onToast, onListChanged, hideBack = false }) {
   const [conv, setConv] = useState(null);
   const [messages, setMessages] = useState([]);
   const [hasMore, setHasMore] = useState(false);
@@ -585,7 +585,7 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className={`${bar} mb-1`}>
-        <button onClick={onBack} aria-label="Quay lại" className={backBtn}><ChevronLeft className="size-6" /></button>
+        {!hideBack && <button onClick={onBack} aria-label="Quay lại" className={backBtn}><ChevronLeft className="size-6" /></button>}
         <Avatar name={conv.name} className="size-9" />
         <div className="min-w-0 flex-1">
           <p className="truncate font-bold leading-tight">{conv.name}</p>
@@ -742,7 +742,8 @@ function NewChat({ friends, onOpen, onBack, onToast }) {
 }
 
 /* ---------- Danh sách cuộc trò chuyện (tờ "Trò chuyện") ---------- */
-export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryChanged, onClose, initialId }) {
+/** `split` (desktop): danh sách hội thoại luôn ở cột trái, cuộc trò chuyện đang chọn ở cột phải. */
+export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryChanged, onClose, initialId, split = false }) {
   const [convs, setConvs] = useState(null);
   const [friends, setFriends] = useState([]);
   const [openId, setOpenId] = useState(initialId ?? null);
@@ -791,20 +792,26 @@ export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryCh
     if (opts?.library) onLibraryChanged?.();
   };
 
-  if (openId != null)
-    return (
-      <ChatView convId={openId} meId={meId} places={places} friends={friends} onToast={onToast}
-        onBack={() => { setOpenId(null); load(); }} onListChanged={(o) => refresh(o)} />
-    );
-  if (creating)
-    return <NewChat friends={friends} onToast={onToast} onBack={() => setCreating(false)} onOpen={(id) => { setCreating(false); setOpenId(id); load(); }} />;
+  const chatView = openId != null && (
+    <ChatView key={openId} convId={openId} meId={meId} places={places} friends={friends} onToast={onToast} hideBack={split}
+      onBack={() => { setOpenId(null); load(); }} onListChanged={(o) => refresh(o)} />
+  );
+  const newChat = creating && (
+    <NewChat friends={friends} onToast={onToast} onBack={() => setCreating(false)} onOpen={(id) => { setCreating(false); setOpenId(id); load(); }} />
+  );
 
-  return (
-    <Page title="Trò chuyện" onBack={onClose}>
+  if (!split && openId != null) return chatView;
+  if (!split && creating) return newChat;
+
+  const newButton = (
+    <button onClick={() => { setOpenId(null); setCreating(true); }} className={`${primary} flex items-center gap-1.5 py-2.5 pl-3 pr-4 text-sm`}>
+      <Plus className="size-4" strokeWidth={3} /> Mới
+    </button>
+  );
+
+  const body = (
     <div className="space-y-3">
-      <button onClick={() => setCreating(true)} className={`${primary} flex items-center gap-1.5 py-2.5 pl-3 pr-4 text-sm`}>
-        <Plus className="size-4" strokeWidth={3} /> Mới
-      </button>
+      {!split && newButton}
       {!convs ? (
         <div className="grid place-items-center py-8"><Loader2 className="size-5 animate-spin text-brand-500" /></div>
       ) : convs.length === 0 ? (
@@ -817,7 +824,8 @@ export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryCh
           {convs.map((c) => (
             <li key={c.id}>
               <button onClick={() => { setOpenId(c.id); setConvs((x) => markConversationRead(x, c.id)); }}
-                className="card flex w-full items-center gap-3 p-3 text-left transition hover:bg-line">
+                aria-current={split && c.id === openId ? "true" : undefined}
+                className={`card flex w-full items-center gap-3 p-3 text-left transition hover:bg-line ${split && c.id === openId ? "ring-2 ring-ink" : ""}`}>
                 {c.kind === "group" ? (
                   <div className="grid size-11 shrink-0 place-items-center rounded-full bg-canvas"><Users className="size-5" /></div>
                 ) : (
@@ -837,6 +845,31 @@ export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryCh
         </ul>
       )}
     </div>
+  );
+
+  if (split)
+    return (
+      <div className="flex h-full min-h-0">
+        <aside className="flex w-80 shrink-0 flex-col border-r border-line px-4 pt-6">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-3xl font-black tracking-tight">Chat</h2>
+            {newButton}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8 pt-4">{body}</div>
+        </aside>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col px-6">
+          {chatView || newChat || (
+            <div className="grid flex-1 place-items-center text-center">
+              <CatArt pose="chat" className="mx-auto h-40 w-auto" />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+
+  return (
+    <Page title="Trò chuyện" onBack={onClose}>
+      {body}
     </Page>
   );
 }

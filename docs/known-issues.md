@@ -48,7 +48,7 @@ Ghi lại những gì phát hiện hoặc chấp nhận đánh đổi trong đ�
 - **Việc đề xuất (chưa làm, xếp theo giá trị / chi phí):**
   1. Lấy số đo thật từ bảng `calls` và event `extraction_finished` trên server: tầng nào dừng nhiều nhất, chi phí và độ trễ mỗi tầng, tỉ lệ `needs_review` (không cần thêm video).
   2. Địa chỉ chỉ đọc từ hình (`onscreen`) thì đọc hai lần hoặc hạ độ tin cậy (A2).
-  3. Giảm chi phí tầng 3: khung đuôi giữ 720p, khung thân hạ độ phân giải (A3); tầng 2 chỉ tải âm thanh (B2).
+  3. Giảm chi phí tầng 3: khung đuôi giữ 720p, khung thân hạ độ phân giải (A3); tầng 2 tải bản gộp cho TikTok (B2).
   4. Tăng tốc: tầng 1 chạy song song với tải âm thanh (đã có); xem lại số khung gửi và `ASR_SPEED`.
   5. Lấy thêm top bình luận để xác thực review: xem `docs/ideas/comments-verify.md` (mục tiêu là cả YouTube, TikTok, Facebook và Google Maps; hiện chỉ YouTube có đường rõ ràng; để sau).
 - **Cách làm an toàn:** mỗi thay đổi đo trên cùng bộ video, ghi chi phí và độ chính xác trước và sau vào `reports/` (lệnh `bench.run`).
@@ -74,10 +74,10 @@ Ghi lại những gì phát hiện hoặc chấp nhận đánh đổi trong đ�
 - **Đề xuất:** chữa ở gốc bằng cách xoá DNS giả trên các card ảo (`netsh interface ipv6 delete dnsservers ...`), hoặc theo dõi bản `curl_cffi` có tuỳ chọn DNS chính thức. Trên Railway/Linux để trống.
 - **Liên quan:** mỗi lần tải thử 3 lần × 20 giây chờ DNS nên người dùng đợi ~1 phút mới thấy lỗi; có thể giảm `socket_timeout` cho bước metadata.
 
-### B2. Tầng 2 của TikTok không còn dùng bản gộp hình + tiếng
-- **Thấy ở đâu:** TikTok hiện có định dạng âm thanh riêng (`media.mp3`), nên tầng 2 chỉ tải tiếng; tầng 3 tải video lần hai (bản gộp tốt nhất, 1080p, ~4 MB). Ghi chú cũ trong `CLAUDE.md` ("TikTok is muxed so tier 3 reuses that file") đã **sai**, đã sửa.
-- **Tác động:** thêm một lần tải ở tầng 3; `VIDEO_FORMAT` có điều kiện `height<=360/480` không bao giờ khớp (TikTok báo chiều cao 1024–1920) nên luôn rơi xuống bản tốt nhất.
-- **Đề xuất:** chọn định dạng 540p/720p h264 để tải nhẹ hơn (video chỉ cần 720p cho tầng 3); kiểm tra lại giả định này với Facebook và YouTube.
+### B2. TikTok: tầng 2 tải bản gộp hình + tiếng (đã đổi 2026-12-03, chờ đo trên server)
+- **Vì sao đổi:** luồng audio-only của TikTok có thể không có giọng đọc (chỉ nhạc nền), Whisper bịa "Hãy subscribe..." và mất cả tên quán nói trong video (đánh giá F1, `docs/pipeline-eval-2026-12-03.md`). Nên `fetch.download_audio` giờ lấy bản gộp tốt nhất (`MUXED_FORMAT`, 3-20 MB); vì file có hình nên tầng 3 dùng lại, không tải lần hai.
+- **Đánh đổi:** tầng 2 tải nặng hơn (vài MB thay vì ~1,4 MB); `VIDEO_FORMAT` có điều kiện `height<=360/480` vẫn không bao giờ khớp TikTok (chiều cao 1024-1920) nên luôn lấy bản tốt nhất.
+- **Còn lại:** chọn bản 540p/720p h264 để nhẹ hơn; kiểm tra giả định này với Facebook và YouTube (hai nền tảng đó vẫn dùng luồng audio-only).
 
 ### B3. Quá nhiều thay đổi chưa commit, trộn lẫn nhiều phiên
 - Working tree gồm P1, P2, P3, P4, OPS-03 và hai bản sửa lỗi; không có commit nào. Rủi ro mất công hoặc khó tách khi cần hoàn tác.
@@ -123,6 +123,11 @@ Ghi lại những gì phát hiện hoặc chấp nhận đánh đổi trong đ�
 ### C6. Đường dẫn link Google Maps dễ vỡ
 - Đọc tên/toạ độ từ địa chỉ đích của link; Google đổi định dạng hoặc chặn IP máy chủ (trang đồng ý cookie, captcha) thì lỗi. Chỉ nhận link một quán; không nhận danh sách đã lưu.
 - **Đề xuất:** theo dõi tỉ lệ lỗi của `from-maps-link` qua event; thêm vài link mẫu thật vào bộ kiểm thử.
+
+### C8. Giao diện desktop (từ 1024px) mới có phần khung chính
+- Đã có: thanh đen, danh sách, bản đồ liên động, Chat 2 ô (từ 1280px), các panel trong vùng làm việc, "Thêm quán" dạng hộp thoại giữa màn (xem `CLAUDE.md`, mục Frontend layout).
+- Chưa làm: trang chia sẻ công khai `/l/…` `/p/…`, màn đăng nhập/đặt lại mật khẩu, Admin và Bạn bè vẫn là một cột `max-w-3xl` (chưa tận dụng chiều ngang); biểu tượng ứng dụng và `og-share.png` chưa vẽ lại theo kiểu tag; chưa thử trên màn thật > 1920px và với bàn phím (Tab/Escape trong vùng làm việc, Escape chưa đóng panel).
+- Cột danh sách vẫn cuộn theo cột; nút Bản đồ ở thanh đen khi đang ở bản đồ không làm gì thêm.
 
 ---
 

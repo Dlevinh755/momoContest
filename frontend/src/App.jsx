@@ -18,6 +18,7 @@ import DiscoverPanel from "./Discover.jsx";
 import PlatformIcon, { PLATFORM_LABEL } from "./PlatformIcon.jsx";
 import { ConfirmBadge, OriginBadge, PlaceFixBody } from "./PlaceFix.jsx";
 import AddLocal from "./AddLocal.jsx";
+import { NavBadge, Pane, Rail, useDesktop, useWide } from "./desktop.jsx";
 
 const MapView = lazy(() => import("./MapView.jsx")); // Leaflet chỉ nạp khi mở bản đồ
 import SharedPage from "./SharedPage.jsx";
@@ -608,7 +609,7 @@ function VisibilityPicker({ entry, onVisibility, onToast }) {
 }
 
 /* ---------- Thẻ quán: ảnh vuông bên trái, tên, một dòng thông tin; chạm vào tên để mở chi tiết ---------- */
-function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, onFix, lists, onListsChanged, onCreateList, onToast, reason, relaxed, highlight }) {
+function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, onFix, lists, onListsChanged, onCreateList, onToast, onFocus, reason, relaxed, highlight }) {
   const { place: p, item, job } = entry;
   const [open, setOpen] = useState(false);
   const [fixing, setFixing] = useState(false); // tờ trượt "Kiểm tra quán"
@@ -627,6 +628,7 @@ function PlaceCard({ entry, onRemove, onUnsave, onRate, onVisibility, onFix, lis
     if (!open) {
       track("details_opened");
       if (reason) track("result_viewed", { from: "search" }); // mở một kết quả tìm kiếm (không ghi nội dung câu hỏi)
+      onFocus?.(entry.key); // desktop: bản đồ bay tới ghim của quán này
     }
     setOpen((v) => !v);
   };
@@ -799,9 +801,9 @@ function Sheet({ open, onClose, title, children, compact = false, flush = false,
   if (!open) return null;
   if (compact)
     return (
-      <div className="fixed inset-0 z-50 flex items-end bg-black/50" onClick={onClose}>
+      <div className="fixed inset-0 z-50 flex items-end bg-black/50 lg:items-center" onClick={onClose}>
         <div role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}
-          className="sheet-in mx-auto max-h-[90vh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-[2.25rem] bg-canvas p-5 pb-8">
+          className="sheet-in mx-auto max-h-[90vh] w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-[2.25rem] bg-canvas p-5 pb-8 lg:max-w-md lg:rounded-[2.25rem] lg:pb-6">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-2xl font-black tracking-tight">{title}</h2>
             <button onClick={onClose} aria-label="Đóng" className="grid size-10 place-items-center rounded-full bg-paper"><X className="size-4" /></button>
@@ -830,10 +832,6 @@ function Sheet({ open, onClose, title, children, compact = false, flush = false,
 }
 
 /* ---------- Thanh điều hướng đen: Quán, Bản đồ, nút + cam-đỏ, Chat, Bạn bè (huy hiệu số chưa đọc / lời mời) ---------- */
-function NavBadge({ n }) {
-  if (!n) return null;
-  return <span aria-hidden="true" className="absolute -right-2.5 -top-1.5 grid min-w-[1.1rem] place-items-center rounded-full bg-brand-500 px-1 text-[0.65rem] font-extrabold leading-[1.1rem] text-white ring-2 ring-black">{n > 99 ? "99+" : n}</span>;
-}
 
 function BottomNav({ onHome, onMap, onAdd, onChat, onFriends, chatUnread = 0, friendRequests = 0 }) {
   const item = "flex flex-col items-center gap-1 py-1 text-[0.72rem] font-bold text-white/60 transition hover:text-white active:scale-95";
@@ -995,6 +993,8 @@ function AccountSheet({ user, name, videos, friends, onFriends, onLogout, onAdmi
   );
 }
 
+const PANE_TITLE = { account: "Tài khoản", friends: "Bạn bè", discover: "Khám phá", chat: "Trò chuyện", lists: "Danh sách", admin: "Quản trị" };
+
 /* ---------- App ---------- */
 export default function App() {
   const [user, setUser] = useState(undefined); // undefined = đang kiểm tra phiên, null = chưa đăng nhập
@@ -1025,6 +1025,12 @@ export default function App() {
   const askRef = useRef(null);
   const tilesRef = useRef(null);
   const sheetTopRef = useRef(null);
+  const listRef = useRef(null); // desktop: cột danh sách tự cuộn (điện thoại cuộn cả trang)
+  const desktop = useDesktop();
+  const wide = useWide();
+  const [focus, setFocus] = useState(null); // desktop: { key, n } quán để bản đồ bay tới
+  const [adding, setAdding] = useState(false); // desktop: hộp thoại "Thêm quán" mở chồng lên panel đang xem (không làm mất panel)
+  const closeAdd = () => { setAdding(false); setSheet((s) => (s === "add" ? null : s)); };
 
   const handleErr = useCallback((e) => {
     if (e instanceof ApiError && e.status === 401) setUser(null);
@@ -1194,7 +1200,7 @@ export default function App() {
     setBusy(true);
     try {
       const entry = await call();
-      setSheet(null);
+      closeAdd();
       setConvo(null);
       setFilter(null);
       await loadLibrary();
@@ -1216,9 +1222,9 @@ export default function App() {
     try {
       const { cached, processing } = await api.extract(url);
       setToast(cached && !processing ? "Video này đã có trong danh sách." : "Đang xử lý video, quán sẽ hiện ngay khi xong.");
-      setSheet(null);
+      closeAdd();
       setConvo(null); // đóng kết quả tìm kiếm để thấy video đang xử lý
-      window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+      goTop();
       await loadLibrary();
       return true;
     } catch (e) {
@@ -1248,7 +1254,7 @@ export default function App() {
     setConvo({ q, loading: true, results: [], relaxed: [] });
     // Chỉ cuộn khi kết quả nằm quá thấp (điện thoại)
     const top = sheetTopRef.current?.getBoundingClientRect().top ?? 0;
-    if (top > window.innerHeight * 0.6) {
+    if (!desktop && top > window.innerHeight * 0.6) {
       sheetTopRef.current.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
     }
     try {
@@ -1342,16 +1348,19 @@ export default function App() {
     setUser(null);
   };
 
-  // Từ ghim trên bản đồ: đóng bản đồ, làm nổi thẻ quán đó và cuộn tới
+  // Từ ghim trên bản đồ: làm nổi thẻ quán đó và cuộn tới. Điện thoại: đóng bản đồ; desktop: bản đồ vẫn mở bên cạnh.
   const openFromMap = useCallback((key) => {
-    setSheet(null);
+    if (!desktop) setSheet(null);
     setConvo(null);
     setFilter(null);
     setFlash(key);
     setTimeout(() => document.getElementById(`place-${key}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }), 120);
-  }, []);
+  }, [desktop]);
 
-  const goTop = () => window.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+  const focusPlace = useCallback((key) => setFocus((f) => ({ key, n: (f?.n || 0) + 1 })), []);
+  function goTop() {
+    (desktop ? listRef.current : window)?.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+  }
   if (user === undefined)
     return (
       <div className="grid min-h-screen place-items-center bg-canvas">
@@ -1424,8 +1433,170 @@ export default function App() {
   const name = user.display_name || user.username;
 
   const openLists = (id = null) => { setListsOpenId(id); setSheet("lists"); };
-  const cardProps = { onRemove: remove, onUnsave: unsave, onRate: rate, onVisibility: setVisibility, onFix: fixPlace, lists: myLists, onListsChanged: loadLists, onCreateList: () => openLists(), onToast: setToast };
+  const cardProps = { onRemove: remove, onUnsave: unsave, onRate: rate, onVisibility: setVisibility, onFix: fixPlace, lists: myLists, onListsChanged: loadLists, onCreateList: () => openLists(), onToast: setToast, onFocus: desktop ? focusPlace : undefined };
 
+  const askBox = items.length > 0 && <AskForm onAsk={ask} onSave={submit} busy={convo?.loading} saving={busy} inputRef={askRef} />;
+
+  // Nội dung danh sách quán: dùng chung cho điện thoại (cả trang) và desktop (cột trái)
+  const mainList = (
+    <main ref={sheetTopRef} className="mt-4 space-y-3">
+      {user.source === "signup" && !user.email_verified && <VerifyBanner email={user.email} onToast={setToast} />}
+      {inviter && inviteCode && <InviteBanner inviter={inviter} onAccept={acceptInvite} onDismiss={() => setInviteCode(null)} />}
+
+      {convo && (
+        <Answer
+          convo={convo}
+          onClose={() => setConvo(null)}
+          renderPlace={(r) => {
+            const e = entryFor(r);
+            return e && <div key={e.key}><PlaceCard entry={e} {...cardProps} reason={r.reason} relaxed={r.relaxed} /></div>;
+          }}
+        />
+      )}
+
+      {pending.length > 0 && (
+        <div className="space-y-2.5">{pending.map((it) => <PendingCard key={it.id} item={it} onRemove={remove} onRetry={FAILED.has(it.job?.status) ? (x) => submit(x.url) : undefined} />)}</div>
+      )}
+
+      {!convo && places.length > 0 && (
+        <div ref={tilesRef} className="scroll-mt-4">
+          <FilterPills cats={cats} total={places.length} filter={filter} onPick={setFilter}
+            lists={myLists} onOpenList={openLists} onNewList={() => openLists()} />
+        </div>
+      )}
+
+      {!convo && shown.length > 0 && (
+        <div className="space-y-2.5">
+          {shown.map((e) => <PlaceCard key={e.key} entry={e} {...cardProps} highlight={flash === e.key} />)}
+        </div>
+      )}
+
+      {empty && (
+        <div className="py-14 text-center">
+          <CatArt pose="eating" className="mx-auto h-32 w-auto" />
+          <p className="mt-5 text-2xl font-black tracking-tight">Chưa có quán nào</p>
+          <button onClick={() => (desktop ? setAdding(true) : setSheet("add"))}
+            className="mt-5 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 font-extrabold text-canvas hover:opacity-85">
+            <Plus className="size-5" strokeWidth={3} /> Thêm quán
+          </button>
+        </div>
+      )}
+    </main>
+  );
+
+  // Nội dung các panel: dùng chung cho tờ trượt (điện thoại) và vùng làm việc (desktop, `split` = chat 2 ô)
+  const panelBody = (id, split = false) => {
+    switch (id) {
+      case "account":
+        return (
+          <AccountSheet
+            user={user}
+            name={name}
+            videos={items.length}
+            friends={friendsSummary}
+            onFriends={() => setSheet("friends")}
+            onLogout={logout}
+            onAdmin={() => setSheet("admin")}
+            onError={handleErr}
+            onDeleted={() => {
+              setSheet(null);
+              setNotice("Tài khoản của bạn đã được xoá cùng toàn bộ dữ liệu.");
+              setUser(null);
+            }}
+          />
+        );
+      case "friends":
+        return <FriendsPanel onToast={setToast} onSaved={loadLibrary} onChanged={() => { loadFriendsSummary(); loadLibrary(); }} />;
+      case "discover":
+        return <DiscoverPanel onToast={setToast} onSaved={loadLibrary} onOpenFriends={() => setSheet("friends")} />;
+      case "chat":
+        return (
+          <ChatPanel split={split} meId={user.id} places={places} initialId={chatOpenId} onToast={setToast} onUnread={setChatUnread}
+            onLibraryChanged={loadLibrary} onClose={() => { setSheet(null); loadChatSummary(); }} />
+        );
+      case "lists":
+        return <ListsPanel places={places} initialId={listsOpenId} onToast={setToast} onChanged={loadLists} />;
+      case "admin":
+        return user.is_admin ? <AdminPanel meId={user.id} onToast={setToast} /> : null;
+      default:
+        return null;
+    }
+  };
+
+  const addSheet = (
+    <Sheet compact open={sheet === "add" || adding} onClose={closeAdd} title="Thêm quán">
+      <div role="tablist" aria-label="Cách thêm quán" className="mb-4 grid grid-cols-2 gap-1 rounded-full bg-paper p-1 text-sm font-bold">
+        {[["link", "Dán link"], ["here", "Tại chỗ"]].map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={addTab === k} onClick={() => setAddTab(k)}
+            className={cx("rounded-full py-2.5 transition", addTab === k ? "bg-ink text-canvas" : "text-muted")}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {addTab === "link" ? (
+        <UrlForm onSubmit={submit} busy={busy} />
+      ) : (
+        <AddLocal busy={busy} onSubmit={(data) => addPlace(() => api.addManualPlace(data))} />
+      )}
+    </Sheet>
+  );
+
+  const toastEl = toast && (
+    <div role="status" className="fixed inset-x-4 bottom-24 z-[60] mx-auto w-fit max-w-md rounded-full bg-ink px-5 py-3 text-sm font-bold text-canvas lg:bottom-8">
+      {toast}
+    </div>
+  );
+
+  /* ---------- Desktop (>= 1024px): thanh đen | danh sách | vùng làm việc (bản đồ hoặc một panel) ---------- */
+  if (desktop) {
+    const pane = sheet && sheet !== "add" && PANE_TITLE[sheet] && (sheet !== "admin" || user.is_admin) ? sheet : "map";
+    const leavePane = () => {
+      if (pane === "chat") loadChatSummary();
+      if (pane === "lists") loadLists();
+    };
+    const closePane = () => { leavePane(); setSheet(null); };
+    const pick = (key) => {
+      if (key === "map" || key === pane) return closePane();
+      leavePane();
+      if (key === "chat") setChatOpenId(null);
+      setSheet(key);
+    };
+    return (
+      <div className="fixed inset-0 flex bg-canvas">
+        <Rail logo={<TagGlyph />} active={pane} onPick={pick} onAdd={() => setAdding(true)} initial={name.slice(0, 1)}
+          chatUnread={chatUnread} friendRequests={friendsSummary.incoming} />
+
+        <div ref={listRef} className="w-[24rem] shrink-0 overflow-y-auto overscroll-contain border-r border-line px-5 pb-10 xl:w-[28rem] 2xl:w-[30rem]">
+          <div className="sticky top-0 z-10 -mx-5 bg-canvas px-5 pb-1 pt-6">
+            <h1 className="text-[1.7rem] font-black leading-none tracking-[-0.05em]">MealMeal</h1>
+            {askBox && <div className="mt-4">{askBox}</div>}
+          </div>
+          {mainList}
+        </div>
+
+        <div className="min-w-0 flex-1 bg-backdrop p-3">
+          <div className="h-full overflow-hidden rounded-[2rem] bg-canvas ring-1 ring-line">
+            {pane === "map" ? (
+              <div className="flex h-full flex-col">
+                <Suspense fallback={<div className="grid flex-1 place-items-center"><Loader2 className="size-6 animate-spin text-ink" /></div>}>
+                  <MapView className="" entries={places} focus={focus} autoLocate={false} onReload={loadLibrary} onToast={setToast} onOpenEntry={openFromMap} />
+                </Suspense>
+              </div>
+            ) : (
+              <Pane title={PANE_TITLE[pane]} onClose={closePane} bare={pane === "chat"} flush={pane === "chat"}>
+                {pane === "chat" && !wide ? <div className="flex min-h-0 flex-1 flex-col px-6">{panelBody(pane, false)}</div> : panelBody(pane, wide)}
+              </Pane>
+            )}
+          </div>
+        </div>
+
+        {addSheet}
+        {toastEl}
+      </div>
+    );
+  }
+
+  /* ---------- Điện thoại / tablet: một cột, mỗi panel là một tờ toàn màn hình ---------- */
   return (
     <div className="min-h-screen bg-canvas md:bg-backdrop md:py-5">
       <div className="mx-auto max-w-xl bg-canvas px-4 pb-36 md:min-h-[calc(100vh-2.5rem)] md:rounded-[2.25rem] md:shadow-[0_24px_60px_-32px_rgba(0,0,0,0.45)] md:ring-1 md:ring-line">
@@ -1440,55 +1611,9 @@ export default function App() {
           </button>
         </header>
 
-        {items.length > 0 && (
-          <div className="mt-4">
-            <AskForm onAsk={ask} onSave={submit} busy={convo?.loading} saving={busy} inputRef={askRef} />
-          </div>
-        )}
+        {askBox && <div className="mt-4">{askBox}</div>}
 
-        <main ref={sheetTopRef} className="mt-4 space-y-3">
-          {user.source === "signup" && !user.email_verified && <VerifyBanner email={user.email} onToast={setToast} />}
-          {inviter && inviteCode && <InviteBanner inviter={inviter} onAccept={acceptInvite} onDismiss={() => setInviteCode(null)} />}
-
-          {convo && (
-            <Answer
-              convo={convo}
-              onClose={() => setConvo(null)}
-              renderPlace={(r) => {
-                const e = entryFor(r);
-                return e && <div key={e.key}><PlaceCard entry={e} {...cardProps} reason={r.reason} relaxed={r.relaxed} /></div>;
-              }}
-            />
-          )}
-
-          {pending.length > 0 && (
-            <div className="space-y-2.5">{pending.map((it) => <PendingCard key={it.id} item={it} onRemove={remove} onRetry={FAILED.has(it.job?.status) ? (x) => submit(x.url) : undefined} />)}</div>
-          )}
-
-          {!convo && places.length > 0 && (
-            <div ref={tilesRef} className="scroll-mt-4">
-              <FilterPills cats={cats} total={places.length} filter={filter} onPick={setFilter}
-                lists={myLists} onOpenList={openLists} onNewList={() => openLists()} />
-            </div>
-          )}
-
-          {!convo && shown.length > 0 && (
-            <div className="space-y-2.5">
-              {shown.map((e) => <PlaceCard key={e.key} entry={e} {...cardProps} highlight={flash === e.key} />)}
-            </div>
-          )}
-
-          {empty && (
-            <div className="py-14 text-center">
-              <CatArt pose="eating" className="mx-auto h-32 w-auto" />
-              <p className="mt-5 text-2xl font-black tracking-tight">Chưa có quán nào</p>
-              <button onClick={() => setSheet("add")}
-                className="mt-5 inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3.5 font-extrabold text-canvas hover:opacity-85">
-                <Plus className="size-5" strokeWidth={3} /> Thêm quán
-              </button>
-            </div>
-          )}
-        </main>
+        {mainList}
       </div>
 
       <BottomNav
@@ -1501,21 +1626,7 @@ export default function App() {
         onFriends={() => setSheet("friends")}
       />
 
-      <Sheet compact open={sheet === "add"} onClose={() => setSheet(null)} title="Thêm quán">
-        <div role="tablist" aria-label="Cách thêm quán" className="mb-4 grid grid-cols-2 gap-1 rounded-full bg-paper p-1 text-sm font-bold">
-          {[["link", "Dán link"], ["here", "Tại chỗ"]].map(([k, label]) => (
-            <button key={k} role="tab" aria-selected={addTab === k} onClick={() => setAddTab(k)}
-              className={cx("rounded-full py-2.5 transition", addTab === k ? "bg-ink text-canvas" : "text-muted")}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {addTab === "link" ? (
-          <UrlForm onSubmit={submit} busy={busy} />
-        ) : (
-          <AddLocal busy={busy} onSubmit={(data) => addPlace(() => api.addManualPlace(data))} />
-        )}
-      </Sheet>
+      {addSheet}
 
       <Sheet flush open={sheet === "map"} onClose={() => setSheet(null)} title="Bản đồ">
         {sheet === "map" && (
@@ -1526,53 +1637,32 @@ export default function App() {
       </Sheet>
 
       <Sheet open={sheet === "account"} onClose={() => setSheet(null)} title="Tài khoản">
-        <AccountSheet
-          user={user}
-          name={name}
-          videos={items.length}
-          friends={friendsSummary}
-          onFriends={() => setSheet("friends")}
-          onLogout={logout}
-          onAdmin={() => setSheet("admin")}
-          onError={handleErr}
-          onDeleted={() => {
-            setSheet(null);
-            setNotice("Tài khoản của bạn đã được xoá cùng toàn bộ dữ liệu.");
-            setUser(null);
-          }}
-        />
+        {sheet === "account" && panelBody("account")}
       </Sheet>
 
       <Sheet open={sheet === "friends"} onClose={() => setSheet(null)} title="Bạn bè">
-        {sheet === "friends" && <FriendsPanel onToast={setToast} onSaved={loadLibrary} onChanged={() => { loadFriendsSummary(); loadLibrary(); }} />}
+        {sheet === "friends" && panelBody("friends")}
       </Sheet>
 
       <Sheet open={sheet === "discover"} onClose={() => setSheet(null)} title="Khám phá">
-        {sheet === "discover" && <DiscoverPanel onToast={setToast} onSaved={loadLibrary} onOpenFriends={() => setSheet("friends")} />}
+        {sheet === "discover" && panelBody("discover")}
       </Sheet>
 
       <Sheet flush bare open={sheet === "chat"} onClose={() => { setSheet(null); loadChatSummary(); }} title="Trò chuyện">
-        {sheet === "chat" && (
-          <ChatPanel meId={user.id} places={places} initialId={chatOpenId} onToast={setToast} onUnread={setChatUnread}
-            onLibraryChanged={loadLibrary} onClose={() => { setSheet(null); loadChatSummary(); }} />
-        )}
+        {sheet === "chat" && panelBody("chat")}
       </Sheet>
 
       <Sheet open={sheet === "lists"} onClose={() => { setSheet(null); loadLists(); }} title="Danh sách">
-        {sheet === "lists" && <ListsPanel places={places} initialId={listsOpenId} onToast={setToast} onChanged={loadLists} />}
+        {sheet === "lists" && panelBody("lists")}
       </Sheet>
 
       {user.is_admin && (
         <Sheet open={sheet === "admin"} onClose={() => setSheet(null)} title="Quản trị">
-          {sheet === "admin" && <AdminPanel meId={user.id} onToast={setToast} />}
+          {sheet === "admin" && panelBody("admin")}
         </Sheet>
       )}
 
-      {toast && (
-        <div role="status" className="fixed inset-x-4 bottom-24 z-[60] mx-auto w-fit max-w-md rounded-full bg-ink px-5 py-3 text-sm font-bold text-canvas">
-          {toast}
-        </div>
-      )}
+      {toastEl}
     </div>
   );
 }

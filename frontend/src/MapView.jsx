@@ -68,10 +68,14 @@ function popupNode(pin, onOpen) {
   return root;
 }
 
-export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
+/** `focus` = { key, n }: bay tới ghim của quán `key` rồi mở popup (n tăng mỗi lần để bấm lại cùng quán vẫn bay).
+ *  `autoLocate` = false: chưa xin quyền vị trí cho tới khi người dùng bấm nút định vị (bản desktop mount bản đồ ngay khi vào app). */
+export default function MapView({ entries, onOpenEntry, onReload, onToast, focus = null, autoLocate = true, className = "pb-3" }) {
   const box = useRef(null);
   const map = useRef(null);
   const layer = useRef(null);
+  const markers = useRef(new Map());
+  const [watching, setWatching] = useState(autoLocate);
   const fitted = useRef(-1);
   const meDot = useRef(null);
   const meAcc = useRef(null);
@@ -104,10 +108,12 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
   useEffect(() => {
     if (!map.current) return;
     layer.current.clearLayers();
+    markers.current.clear();
     for (const pin of info.pins) {
-      L.marker([pin.lat, pin.lon], { icon: pinIcon(pin), title: pin.name, riseOnHover: true })
+      const mk = L.marker([pin.lat, pin.lon], { icon: pinIcon(pin), title: pin.name, riseOnHover: true })
         .bindPopup(() => popupNode(pin, (p) => onOpenEntry(p.key)))
         .addTo(layer.current);
+      markers.current.set(pin.key, mk);
     }
     if (fitted.current !== info.pins.length) {
       fitted.current = info.pins.length;
@@ -118,8 +124,21 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
     }
   }, [info.pins, onOpenEntry]);
 
+  // Bấm một thẻ quán ở cột danh sách: bay tới ghim và mở popup (quán chưa có vị trí thì không làm gì)
+  useEffect(() => {
+    const mk = focus && markers.current.get(focus.key);
+    const m = map.current;
+    if (!mk || !m) return;
+    const to = mk.getLatLng();
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    m.once("moveend", () => mk.openPopup());
+    if (reduce) m.setView(to, Math.max(m.getZoom(), 16), { animate: false });
+    else m.flyTo(to, Math.max(m.getZoom(), 16), { duration: 0.8 });
+  }, [focus]);
+
   // Theo dõi vị trí hiện tại của người dùng. Từ chối quyền hoặc không có GPS thì bản đồ vẫn dùng bình thường.
   useEffect(() => {
+    if (!watching) return undefined;
     if (!navigator.geolocation) {
       setGeoErr("Trình duyệt này không hỗ trợ định vị.");
       return undefined;
@@ -133,7 +152,7 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
       { enableHighAccuracy: false, maximumAge: 30000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, []);
+  }, [watching]);
 
   // Vẽ chấm xanh "Bạn ở đây" + vòng sai số; di chuyển chấm có sẵn thay vì vẽ lại. Chưa có quán nào thì đưa bản đồ về chỗ người dùng.
   useEffect(() => {
@@ -157,7 +176,8 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
       map.current?.setView([me.lat, me.lon], Math.max(map.current.getZoom(), 15));
       return;
     }
-    onToast(geoErr || "Đang lấy vị trí của bạn…");
+    if (!watching) setWatching(true); // lần bấm đầu mới xin quyền vị trí
+    else onToast(geoErr || "Đang lấy vị trí của bạn…");
   };
 
   // Tra vị trí ước lượng (OSM) cho các quán có địa chỉ mà chưa có toạ độ, từng nhóm nhỏ cho đến hết
@@ -180,7 +200,7 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
   };
 
   return (
-    <div className="relative flex min-h-0 flex-1 pb-3">
+    <div className={`relative isolate flex min-h-0 flex-1 ${className}`}>
       <div ref={box} role="application" aria-label="Bản đồ các quán đã lưu"
         className="min-h-[18rem] flex-1 overflow-hidden rounded-[2rem] bg-paper" />
       <p aria-live="polite" className="absolute left-3 top-3 z-[800] max-w-[62%] rounded-full bg-paper px-4 py-2 text-sm font-bold shadow-lg">{mapSummary(info)}</p>
