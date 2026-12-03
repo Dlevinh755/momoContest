@@ -3,6 +3,7 @@ import { Check, Copy, Loader2, Search, UserMinus, X } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { inviteUrl } from "./authLinks.js";
 import { FriendLists } from "./Lists.jsx";
+import { CatArt, UserAvatar } from "./art.jsx";
 
 const field =
   "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900";
@@ -34,9 +35,7 @@ function Section({ title, count, children }) {
 function Person({ user, children }) {
   return (
     <li className="flex items-center gap-3 py-2">
-      <div className="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-rose-500 text-sm font-bold uppercase text-white">
-        {label(user).slice(0, 1)}
-      </div>
+      <UserAvatar name={label(user)} className="size-9" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold">{label(user)}</p>
         <p className="truncate text-xs text-stone-500">@{user.username}</p>
@@ -205,7 +204,7 @@ export default function FriendsPanel({ onToast, onChanged, onSaved }) {
 
       <Section title="Bạn bè" count={data.friends.length}>
         {data.friends.length === 0 ? (
-          <p className="text-sm text-stone-500">Chưa có bạn nào. Thêm bạn để thấy sao của họ trên các quán bạn cùng lưu.</p>
+          <div className="py-3 text-center"><CatArt pose="friends" className="mx-auto h-24 w-auto" /><p className="mt-2 text-sm text-stone-500">Chưa có bạn nào. Thêm bạn để thấy sao của họ trên các quán bạn cùng lưu.</p></div>
         ) : (
           <ul className="divide-y divide-orange-50 dark:divide-stone-800">
             {data.friends.map((f) =>

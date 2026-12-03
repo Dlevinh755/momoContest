@@ -20,7 +20,10 @@ def render(path: str, title: str, description: str, status: int = 200) -> HTMLRe
         f'<meta property="og:title" content="{esc(title)}" />',
         f'<meta property="og:description" content="{esc(description)}" />',
         f'<meta property="og:url" content="{esc(base + path)}" />',
-        '<meta name="twitter:card" content="summary" />',
+        f'<meta property="og:image" content="{esc(base + "/img/og-share.png")}" />',
+        '<meta property="og:image:width" content="1200" />',
+        '<meta property="og:image:height" content="630" />',
+        '<meta name="twitter:card" content="summary_large_image" />',
         f'<meta name="description" content="{esc(description)}" />',
     ])
     index = _DIST / "index.html"

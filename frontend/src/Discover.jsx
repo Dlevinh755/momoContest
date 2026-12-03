@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, Compass, Loader2, Search, Users } from "lucide-react";
 import { api } from "./api.js";
 import { PlaceMini } from "./Lists.jsx";
+import { CatArt } from "./art.jsx";
 
 const input =
   "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900";
@@ -78,14 +79,15 @@ export default function DiscoverPanel({ onToast, onSaved, onOpenFriends }) {
         <div className="grid place-items-center py-8"><Loader2 className="size-5 animate-spin text-brand-500" /></div>
       ) : data.friends === 0 ? (
         <div className="space-y-3 py-8 text-center">
-          <Users className="mx-auto size-8 text-stone-300" />
+          <CatArt pose="explore" />
           <p className="text-sm text-stone-500">Khám phá hiện quán bạn bè của bạn đang lưu và chấm sao. Kết bạn trước để xem nhé.</p>
           {onOpenFriends && <button onClick={onOpenFriends} className="rounded-full bg-brand-500 px-4 py-2 text-sm font-bold text-white hover:bg-brand-600">Mở danh sách bạn bè</button>}
         </div>
       ) : items.length === 0 ? (
-        <p className="py-10 text-center text-sm text-stone-500">
+        <div className="py-8 text-center"><CatArt pose="sad" />
+        <p className="mt-2 text-sm text-stone-500">
           {filtered ? "Chưa có quán nào của bạn bè ở khu vực này (hoặc bạn đã lưu hết rồi). Thử khu vực khác nhé." : "Chưa có quán mới nào từ bạn bè. Quán bạn đã lưu rồi và quán bạn để riêng tư sẽ không hiện ở đây."}
-        </p>
+        </p></div>
       ) : (
         <ul className={`space-y-3 ${busy ? "opacity-60" : ""}`} aria-busy={busy}>
           {items.map((item) => {

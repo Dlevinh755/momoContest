@@ -6,6 +6,7 @@ import {
 import { api, ApiError } from "./api.js";
 import { FOOD_KINDS, FoodIcon } from "./FoodIcons.jsx";
 import { CatBusy, Icon, Mark } from "./Logo.jsx";
+import { CatArt, NavIcon, PlaceArt, UserAvatar } from "./art.jsx";
 import { readInput, readShareTarget } from "./link.js";
 import AdminPanel from "./Admin.jsx";
 import ChatPanel, { JoinPage } from "./Chat.jsx";
@@ -469,7 +470,7 @@ function Thumb({ src, seed, cat, className }) {
       <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)}
         className={cx("object-cover", className)} />
     );
-  return <div className={cx("grid place-items-center bg-[#f3ecd9] dark:bg-stone-800", className)}><FoodIcon kind={kind} className="size-14 drop-shadow-sm" /></div>;
+  return <PlaceArt label={cat?.label} seed={seed} className={className} />;
 }
 
 /* ---------- Video đang xử lý / lỗi ---------- */
@@ -950,8 +951,8 @@ function BottomNav({ onHome, onDiscover, onAdd, onChat, onFriends, chatUnread = 
   return (
     <nav aria-label="Điều hướng" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-3">
       <div className="pointer-events-auto relative mx-auto grid max-w-xl grid-cols-5 items-center rounded-[1.75rem] bg-white px-1 pb-1 pt-0.5 shadow-[0_10px_40px_-8px_rgba(120,53,15,0.4)] ring-1 ring-orange-100 dark:bg-stone-900 dark:ring-stone-800">
-        <button onClick={onHome} className={cx(item, "!text-brand-600")}><House className="size-6" strokeWidth={2.4} />Trang chủ</button>
-        <button onClick={onDiscover} className={item}><Compass className="size-6" strokeWidth={2.2} />Khám phá</button>
+        <button onClick={onHome} className={cx(item, "!text-brand-600")}><NavIcon name="home" active />Trang chủ</button>
+        <button onClick={onDiscover} className={item}><NavIcon name="discover" />Khám phá</button>
         <div className="relative h-9">
           <button onClick={onAdd} aria-label="Lưu quán mới"
             className="absolute -top-8 left-1/2 grid size-14 -translate-x-1/2 place-items-center rounded-full bg-brand-500 text-white shadow-lg shadow-brand-500/45 ring-4 ring-white transition hover:bg-brand-600 active:scale-95 dark:ring-stone-900">
@@ -959,10 +960,10 @@ function BottomNav({ onHome, onDiscover, onAdd, onChat, onFriends, chatUnread = 
           </button>
         </div>
         <button onClick={onChat} aria-label={`Trò chuyện${chatUnread ? `, ${chatUnread} tin chưa đọc` : ""}`} className={item}>
-          <span className={icon}><MessageCircle className="size-6" strokeWidth={2.2} /><NavBadge n={chatUnread} /></span>Trò chuyện
+          <span className={icon}><NavIcon name="chat" /><NavBadge n={chatUnread} /></span>Trò chuyện
         </button>
         <button onClick={onFriends} aria-label={`Bạn bè${friendRequests ? `, ${friendRequests} lời mời` : ""}`} className={item}>
-          <span className={icon}><Users className="size-6" strokeWidth={2.2} /><NavBadge n={friendRequests} /></span>Bạn bè
+          <span className={icon}><NavIcon name="friends" /><NavBadge n={friendRequests} /></span>Bạn bè
         </button>
       </div>
     </nav>
@@ -1045,7 +1046,7 @@ function AccountSheet({ user, name, videos, friends, onFriends, onLogout, onAdmi
   return (
     <>
       <div className="flex items-center gap-3">
-        <div className="grid size-12 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-rose-500 text-lg font-bold uppercase text-white">{name.slice(0, 1)}</div>
+        <UserAvatar name={name} className="size-12" />
         <div className="min-w-0">
           <p className="truncate font-bold">{name}</p>
           <p className="truncate text-sm text-stone-500">
@@ -1664,7 +1665,7 @@ export default function App() {
 
           {empty && (
             <div className="py-10 text-center">
-              <Icon className="mx-auto size-24 drop-shadow-[0_12px_20px_rgba(255,106,31,0.35)]" />
+              <CatArt pose="eating" className="mx-auto h-32 w-auto" />
               <p className="mt-5 text-lg font-extrabold">Chưa có quán nào</p>
               <p className="mx-auto mt-1 max-w-xs text-sm text-stone-500 dark:text-stone-400">Bấm nút + ở giữa, dán link video review đồ ăn và MealMeal sẽ ghi lại quán cho bạn.</p>
               <button onClick={() => setSheet("add")}

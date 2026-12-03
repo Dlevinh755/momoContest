@@ -9,6 +9,7 @@ import {
 import { shortLabel, splitLinks } from "./link.js";
 import { PlaceMini } from "./Lists.jsx";
 import { CatBusy } from "./Logo.jsx";
+import { CatArt, UserAvatar } from "./art.jsx";
 import PlatformIcon from "./PlatformIcon.jsx";
 import { GroupPlaces, PollCard, PollComposer } from "./Polls.jsx";
 
@@ -24,11 +25,7 @@ const PLACE_HINT_KEY = "mealmeal_sent_place";
 const REASONS =[["spam", "Spam / quảng cáo"], ["quay_roi", "Quấy rối"], ["gia_mao", "Giả mạo"], ["khac", "Lý do khác"]];
 
 function Avatar({ name, className = "size-10" }) {
-  return (
-    <div className={`${className} grid shrink-0 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-rose-500 text-sm font-bold uppercase text-white`}>
-      {(name || "?").slice(0, 1)}
-    </div>
-  );
+  return <UserAvatar name={name} className={className} />;
 }
 
 const timeOf = (iso) => {
@@ -706,7 +703,7 @@ function NewChat({ friends, onOpen, onBack, onToast }) {
         ))}
       </div>
       {friends.length === 0 ? (
-        <p className="text-sm text-stone-500">Bạn chưa có bạn bè nào. Hãy kết bạn trước trong mục Bạn bè.</p>
+        <div className="py-4 text-center"><CatArt pose="friends" /><p className="mt-2 text-sm text-stone-500">Bạn chưa có bạn bè nào. Hãy kết bạn trước trong mục Bạn bè.</p></div>
       ) : group ? (
         <form onSubmit={create} className="space-y-3">
           <input className={field} placeholder="Tên nhóm (vd: Hội ăn vặt)" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} aria-label="Tên nhóm" />
@@ -812,7 +809,7 @@ export default function ChatPanel({ meId, places, onToast, onUnread, onLibraryCh
         <div className="grid place-items-center py-8"><Loader2 className="size-5 animate-spin text-brand-500" /></div>
       ) : convs.length === 0 ? (
         <div className="py-8 text-center">
-          <MessageCircle className="mx-auto size-10 text-stone-300" />
+          <CatArt pose="chat" />
           <p className="mt-2 text-sm text-stone-500">Chưa có cuộc trò chuyện nào. Nhắn cho bạn bè hoặc tạo nhóm để cùng chọn quán.</p>
         </div>
       ) : (
