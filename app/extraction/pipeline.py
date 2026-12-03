@@ -248,6 +248,11 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
         out.extraction = finish(ex1, 1, None)
         if good(out.extraction):
             return out
+        if job_id and any(p.name for p in out.extraction.places):
+            try:
+                jobs.save_provisional(job_id, out.extraction)
+            except Exception:  # noqa: BLE001
+                log.exception("Không lưu được kết quả tạm của job %s", job_id)
 
         # Tầng 2 và 3: lỗi ở đây không được làm mất kết quả các tầng trước đã trả tiền.
         tier = 2

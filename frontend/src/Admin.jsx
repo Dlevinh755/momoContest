@@ -166,6 +166,56 @@ function CreateUser({ onCreated, onError }) {
   );
 }
 
+function Reextract({ onError }) {
+  const [only, setOnly] = useState("review");
+  const [preview, setPreview] = useState(null);
+  const [selected, setSelected] = useState([]);
+  const [batch, setBatch] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => {
+    try {
+      const p = await api.admin.reextractPreview(only);
+      setPreview(p);
+      setSelected(p.jobs.slice(0, 20).map((j) => j.id));
+    } catch (e) { onError(e.message); }
+  };
+  useEffect(() => { if (batch?.status === "running") {
+    const timer = setInterval(async () => { try { const state = await api.admin.reextractBatch(batch.batch_id); setBatch((prev) => ({ ...prev, ...state })); } catch (e) { onError(e.message); } }, 3000);
+    return () => clearInterval(timer);
+  } }, [batch?.batch_id, batch?.status, onError]);
+  const run = async () => {
+    const estimate = preview?.count ? selected.length * preview.estimated_cost_usd / preview.count : 0;
+    if (!window.confirm(`Ước tính ${usd(estimate)}. Chạy lại sẽ tốn tiền thật. Tiếp tục?`)) return;
+    setBusy(true);
+    try { const r = await api.admin.startReextract(selected); setBatch({ ...r, status: "running", done: 0, failed: 0, spent_usd: 0, items: [] }); }
+    catch (e) { onError(e.message); }
+    finally { setBusy(false); }
+  };
+  return <Card title="Chạy lại video cũ">
+    <div className="flex gap-2">
+      <select className={field} value={only} onChange={(e) => setOnly(e.target.value)}>
+        <option value="review">Cần xem lại</option><option value="noaddr">Thiếu địa chỉ</option><option value="all">Tất cả</option>
+      </select>
+      <button className="rounded-full bg-ink px-4 text-sm font-bold text-canvas" onClick={refresh}>Xem trước</button>
+    </div>
+    {preview && <>
+      <p className="mt-2 text-sm">{preview.count} video · ~{usd(preview.estimated_cost_usd)}</p>
+      <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-xs">
+        {preview.jobs.map((j) => <li key={j.id}><label className="flex gap-2"><input type="checkbox" checked={selected.includes(j.id)} disabled={!selected.includes(j.id) && selected.length >= 20}
+          onChange={(e) => setSelected(e.target.checked ? [...selected, j.id] : selected.filter((id) => id !== j.id))} />
+          <span className="truncate">{j.reason === "review" ? "Cần xem lại" : "Thiếu địa chỉ"} · {j.url}</span></label></li>)}
+      </ul>
+      <button disabled={!selected.length || busy} onClick={run} className="mt-3 rounded-full bg-ink px-4 py-2 text-sm font-bold text-canvas disabled:opacity-40">Chạy {selected.length} video</button>
+    </>}
+    {batch && <div className="mt-3 space-y-2 text-sm"><p>{batch.status === "running" ? "Đang chạy" : "Đã xong"} · {batch.done} xong · {batch.failed} lỗi · {usd(batch.spent_usd)}</p>
+      {!!batch.items?.length && <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-muted"><th className="p-1">Video</th><th className="p-1">Trước</th><th className="p-1">Sau</th></tr></thead>
+        <tbody>{batch.items.map((it) => <tr key={it.job_id} className="border-t border-line align-top"><td className="p-1">{it.job_id}<br />{it.ok ? "✓" : it.note}</td>
+          <td className="p-1">{it.before.map((p) => `${p.name || "?"}${p.address ? ` · ${p.address}` : ""}`).join(" / ") || "—"}</td>
+          <td className="p-1">{it.after.map((p) => `${p.name || "?"}${p.address ? ` · ${p.address}` : ""}`).join(" / ") || "—"}</td></tr>)}</tbody></table></div>}
+    </div>}
+  </Card>;
+}
+
 const MODES = [
   ["closed", "Đóng", "Chỉ admin tạo tài khoản"],
   ["invite", "Chỉ có link mời", "Người dùng mời được bạn bè; người lạ không đăng ký được"],
@@ -259,6 +309,7 @@ export default function AdminPanel({ meId, onToast }) {
       <BudgetBanner spend={ov.spend} />
       <Spend spend={ov.spend} />
       <Quality spend={ov.spend} />
+      <Reextract onError={onToast} />
 
       <Card title="Đăng ký tài khoản mới">
         <div role="radiogroup" aria-label="Chế độ đăng ký" className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-800">

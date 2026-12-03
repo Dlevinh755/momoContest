@@ -447,6 +447,8 @@ function PendingCard({ item, onRemove, onRetry }) {
               <span aria-hidden="true"><span className="wait-dot">.</span><span className="wait-dot">.</span><span className="wait-dot">.</span></span>
             </p>
             <p className="mt-0.5 text-sm text-muted">{STAGE_LABEL[j?.stage] || "Đang xử lý"}, {since(j.created_at).toFixed(0)}s</p>
+            {j?.preview?.places?.map((p, i) => <p key={`${p.name}-${i}`} className="mt-1 truncate text-sm text-muted/70">{p.name}{p.address ? ` · ${p.address}` : ""}</p>)}
+            {j?.preview?.places?.length > 0 && <p className="text-[0.65rem] text-muted/60">đang đọc địa chỉ…</p>}
             <a href={item.url} target="_blank" rel="noreferrer" className="mt-1 block truncate text-xs text-muted/70 hover:text-ink">{item.url}</a>
           </div>
         </div>
@@ -1150,7 +1152,7 @@ export default function App() {
           } else
             setItems((xs) => xs.map((it) => {
               const j = now.get(it.job?.id);
-              return j && (j.stage !== it.job.stage || j.status !== it.job.status) ? { ...it, job: { ...it.job, ...j } } : it;
+              return j ? { ...it, job: { ...it.job, ...j } } : it;
             }));
         } catch (e) {
           if (stop) return;

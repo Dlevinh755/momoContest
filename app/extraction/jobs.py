@@ -60,6 +60,16 @@ def update_job(job_id: str, status: str, result: Extraction | None = None, error
             conn.execute("UPDATE jobs SET pipeline_version=? WHERE id=?", (version, job_id))
 
 
+def save_provisional(job_id: str, extraction: Extraction) -> bool:
+    """Lưu bản xem trước khi job còn chạy; không đổi trạng thái và không tác động job đã kết thúc."""
+    preview = extraction.model_copy(update={"provisional": True})
+    with db._lock, db.connect() as conn:
+        return bool(conn.execute(
+            "UPDATE jobs SET result=?, updated_at=? WHERE id=? AND status='running'",
+            (preview.model_dump_json(), db.now(), job_id),
+        ).rowcount)
+
+
 def get_job(job_id: str) -> Job | None:
     with db.connect() as conn:
         row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
