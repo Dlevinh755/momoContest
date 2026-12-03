@@ -11,6 +11,7 @@
   --color-line: #e3ddd1;        /* đường kẻ mảnh */
   --color-moss: #1f4d2e;        /* hero trang chi tiết */
   --color-open: #0e8a2f;        /* "đang mở" */
+  --color-backdrop: #e6dfd1;    /* nền hai bên cột nội dung trên màn hình rộng, đậm hơn canvas để tách khung */
 
   --color-brand-50: #fff0e8;
   --color-brand-100: #ffdfd0;
@@ -33,6 +34,7 @@
     --color-ink: #f4f1ea;
     --color-muted: #9a958b;
     --color-line: #2c2a26;
+    --color-backdrop: #000000;
   }
 }
 

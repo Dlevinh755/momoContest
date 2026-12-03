@@ -811,8 +811,8 @@ function Sheet({ open, onClose, title, children, compact = false, flush = false,
       </div>
     );
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="sheet-in fixed inset-0 z-50 bg-canvas">
-      <div className="mx-auto flex h-full w-full max-w-xl flex-col">
+    <div role="dialog" aria-modal="true" aria-label={title} className="sheet-in fixed inset-0 z-50 bg-canvas md:bg-backdrop">
+      <div className="mx-auto flex h-full w-full max-w-xl flex-col bg-canvas md:my-5 md:h-[calc(100%-2.5rem)] md:overflow-hidden md:rounded-[2.25rem] md:shadow-[0_24px_60px_-32px_rgba(0,0,0,0.45)] md:ring-1 md:ring-line">
         {!bare && (
           <header className="flex shrink-0 items-center gap-3 px-4 pb-2 pt-4">
             <button onClick={onClose} aria-label="Quay lại" className="grid size-11 place-items-center rounded-full bg-paper">
@@ -839,7 +839,7 @@ function BottomNav({ onHome, onMap, onAdd, onChat, onFriends, chatUnread = 0, fr
   const item = "flex flex-col items-center gap-1 py-1 text-[0.72rem] font-bold text-white/60 transition hover:text-white active:scale-95";
   const icon = "relative grid place-items-center";
   return (
-    <nav aria-label="Điều hướng" className="fixed inset-x-0 bottom-0 z-40 bg-black pb-[env(safe-area-inset-bottom)] text-white">
+    <nav aria-label="Điều hướng" className="fixed inset-x-0 bottom-0 z-40 bg-black pb-[env(safe-area-inset-bottom)] text-white md:inset-x-auto md:bottom-5 md:left-1/2 md:w-full md:max-w-xl md:-translate-x-1/2 md:overflow-hidden md:rounded-b-[2.25rem] md:pb-0">
       <div className="mx-auto grid max-w-xl grid-cols-5 items-center px-2 pb-3 pt-2.5">
         <button onClick={onHome} className={cx(item, "!text-white")}><House className="size-6" strokeWidth={2.4} />Quán</button>
         <button onClick={onMap} className={item}><MapIcon className="size-6" />Bản đồ</button>
@@ -1427,8 +1427,8 @@ export default function App() {
   const cardProps = { onRemove: remove, onUnsave: unsave, onRate: rate, onVisibility: setVisibility, onFix: fixPlace, lists: myLists, onListsChanged: loadLists, onCreateList: () => openLists(), onToast: setToast };
 
   return (
-    <div className="min-h-screen bg-canvas">
-      <div className="mx-auto max-w-xl px-4 pb-36">
+    <div className="min-h-screen bg-canvas md:bg-backdrop">
+      <div className="mx-auto max-w-xl bg-canvas px-4 pb-36 md:my-5 md:min-h-[calc(100vh-2.5rem)] md:rounded-[2.25rem] md:shadow-[0_24px_60px_-32px_rgba(0,0,0,0.45)] md:ring-1 md:ring-line">
         <header className="flex items-center gap-2 pt-5">
           <Wordmark className="flex-1 text-[1.7rem]" />
           <button onClick={() => setSheet("discover")} aria-label="Khám phá" className="grid size-11 place-items-center rounded-full bg-paper">
