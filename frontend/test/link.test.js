@@ -57,3 +57,26 @@ test("đếm link khác nhau, lấy link đầu", () => {
   const r = readInput("https://youtu.be/a https://youtu.be/b https://youtu.be/a");
   assert.deepEqual([r.url, r.count], ["https://youtu.be/a", 2]);
 });
+
+test("splitLinks tách chữ và link, bỏ dấu câu dính cuối", async () => {
+  const { splitLinks } = await import("../src/link.js");
+  const parts = splitLinks("Ngon nè (https://vt.tiktok.com/ZS1/). Ăn thử maps.app.goo.gl/Ab1 nha");
+  assert.deepEqual(parts, [
+    { text: "Ngon nè (" },
+    { link: { url: "https://vt.tiktok.com/ZS1/", kind: "video", platform: "tiktok" } },
+    { text: "). Ăn thử " },
+    { link: { url: "maps.app.goo.gl/Ab1", kind: "maps", platform: null } },
+    { text: " nha" },
+  ]);
+  assert.deepEqual(splitLinks("chỉ chữ thôi"), [{ text: "chỉ chữ thôi" }]);
+  assert.deepEqual(splitLinks("https://example.com/a")[0].link, { url: "https://example.com/a", kind: "other", platform: null });
+  assert.equal(splitLinks("youtu.be/xyz")[0].link.platform, "youtube");
+  assert.deepEqual(splitLinks(""), []);
+});
+
+test("shortLabel rút gọn link", async () => {
+  const { shortLabel } = await import("../src/link.js");
+  assert.equal(shortLabel("https://www.tiktok.com/@oanh/video/7312345678901234567?lang=vi"), "tiktok.com/@oanh/video/731234…");
+  assert.equal(shortLabel("https://vt.tiktok.com/ZS1abc/"), "vt.tiktok.com/ZS1abc");
+  assert.equal(shortLabel("youtu.be/xyz?si=1"), "youtu.be/xyz");
+});

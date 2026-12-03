@@ -73,18 +73,39 @@ def _profile(uid: int | None, profiles: dict[int, dict]) -> dict | None:
     return profiles.get(uid)
 
 
-def _message(row: sqlite3.Row, profiles: dict[int, dict]) -> dict:
+def _link_json(r: sqlite3.Row) -> dict:
+    return {"url": r["url"], "platform": r["platform"], "kind": r["kind"], "status": r["status"],
+            "added": r["added"], "already": r["already"], "skipped": r["skipped"], "error": r["error"]}
+
+
+def _links_of(rows: list[sqlite3.Row]) -> dict[int, list[dict]]:
+    """Trạng thái xử lý các link dán trong những tin này (một truy vấn cho cả trang tin nhắn)."""
+    ids = [r["id"] for r in rows if r["kind"] == "text" and not r["deleted_at"]]
+    if not ids:
+        return {}
+    with db.connect() as conn:
+        found = conn.execute(f"SELECT * FROM chat_links WHERE message_id IN ({','.join('?' * len(ids))}) ORDER BY id",
+                             ids).fetchall()
+    out: dict[int, list[dict]] = {}
+    for r in found:
+        out.setdefault(r["message_id"], []).append(_link_json(r))
+    return out
+
+
+def _message(row: sqlite3.Row, profiles: dict[int, dict], links: list[dict] | None = None) -> dict:
     deleted = bool(row["deleted_at"])
     payload = json.loads(row["payload"]) if row["payload"] and not deleted else {}
     return {"id": row["id"], "conversation_id": row["conversation_id"], "kind": row["kind"],
             "sender": _profile(row["sender_id"], profiles), "text": None if deleted else row["body"],
             "card": payload.get("card"), "poll_id": payload.get("poll_id"), "poll_draft": payload.get("poll_draft"),
+            "links": [] if deleted else (links or []),
             "created_at": row["created_at"], "deleted": deleted}
 
 
 def _messages(rows: list[sqlite3.Row]) -> list[dict]:
     profiles = users.public_profiles([r["sender_id"] for r in rows if r["sender_id"]])
-    return [_message(r, profiles) for r in rows]
+    links = _links_of(rows)
+    return [_message(r, profiles, links.get(r["id"])) for r in rows]
 
 
 def _card_name(payload: str | None) -> str | None:
@@ -106,14 +127,24 @@ def _load(msg_id: int) -> dict:
     return _messages([row])[0]
 
 
-def _publish_message(msg_id: int) -> dict:
-    """Phát tin mới tới các thành viên (trừ người đã chặn người gửi)."""
+def load_message(msg_id: int) -> dict:
+    """Một tin theo id (kèm trạng thái link), cho nơi gọi cần trả lại bản mới nhất sau khi xử lý nền bắt đầu."""
+    return _load(msg_id)
+
+
+def _publish_message(msg_id: int, updated: bool = False) -> dict:
+    """Phát tin mới tới các thành viên (trừ người đã chặn người gửi).
+    `updated` = tin cũ vừa đổi (vd trạng thái link): sự kiện `message_updated` KHÔNG mang `id`, nếu không nó sẽ kéo
+    Last-Event-ID của SSE lùi lại; client bỏ lỡ thì đồng bộ lại khi kết nối lại (như `places_updated`)."""
     msg = _load(msg_id)
     sender = (msg["sender"] or {}).get("id")
     targets = [uid for uid in _member_ids(msg["conversation_id"])
                if not sender or sender not in social.blocked_ids(uid)]
-    realtime.broker.publish(targets, {"type": "message", "id": msg_id, "conversation_id": msg["conversation_id"],
-                                      "message": msg})
+    event = {"type": "message_updated" if updated else "message", "conversation_id": msg["conversation_id"],
+             "message": msg}
+    if not updated:
+        event["id"] = msg_id
+    realtime.broker.publish(targets, event)
     return msg
 
 
@@ -968,6 +999,7 @@ def delete_user_data(user_id: int, delete_messages: bool = False) -> None:
                 conn.execute("DELETE FROM poll_votes WHERE poll_id=?", (poll["id"],))
                 conn.execute("DELETE FROM polls WHERE id=?", (poll["id"],))
         conn.execute("DELETE FROM message_reports WHERE reporter_id=? OR reported_id=?", (user_id, user_id))
+        conn.execute("DELETE FROM chat_links WHERE user_id=?", (user_id,))
         conn.execute("UPDATE conversation_place_removals SET removed_by=? WHERE removed_by=?", (DELETED_USER, user_id))
     for m in mine:
         _notify(m["conversation_id"])

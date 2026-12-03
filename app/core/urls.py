@@ -41,6 +41,9 @@ def canonicalize(url: str) -> str:
 _VIDEO_HOSTS = r"tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|fb\.com|maps\.app\.goo\.gl"
 _LINK = re.compile(rf"https?://\S+|(?<![\w.-])(?:[\w-]+\.)*(?:{_VIDEO_HOSTS})/\S+", re.I)
 
+# Tách link trong một đoạn chat: giữ khớp với LINK trong frontend/src/link.js
+_FIND = re.compile(rf"https?://[^\s\"'<>]+|(?<![\w.-])(?:[\w-]+\.)*(?:{_VIDEO_HOSTS})/[^\s\"'<>]+", re.I)
+
 # Nền tảng được hỗ trợ: giữ khớp với HOSTS trong frontend/src/link.js
 _PLATFORM_HOSTS = {
     "tiktok": ("tiktok.com",),
@@ -52,6 +55,16 @@ _PLATFORM_HOSTS = {
 def has_link(text: str) -> bool:
     """Câu gửi vào ô hỏi có chứa link không (cùng quy tắc với frontend/src/link.js)."""
     return bool(_LINK.search(text))
+
+
+def find_links(text: str) -> list[str]:
+    """Các link trong đoạn chat, theo thứ tự xuất hiện, bỏ trùng và bỏ dấu câu dính ở cuối (cùng quy tắc readInput ở frontend)."""
+    out: list[str] = []
+    for m in _FIND.finditer(text or ""):
+        u = re.sub(r"[),.!?;:\]]+$", "", m.group(0))
+        if u and u not in out:
+            out.append(u)
+    return out
 
 
 def platform_of(url: str) -> str | None:

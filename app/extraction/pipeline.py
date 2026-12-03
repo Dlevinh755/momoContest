@@ -223,6 +223,24 @@ def shutdown_queue() -> None:
             _queue = None
 
 
+# Nơi khác (vd chat) muốn biết khi một job chạy xong mà extraction không phụ thuộc ngược vào họ
+_finish_listeners: list = []
+
+
+def add_finish_listener(fn) -> None:
+    """Đăng ký hàm fn(job_id) gọi sau khi job kết thúc (xong hoặc lỗi), đã đồng bộ quán. Lỗi trong fn không ảnh hưởng job."""
+    if fn not in _finish_listeners:
+        _finish_listeners.append(fn)
+
+
+def _notify_finished(job_id: str) -> None:
+    for fn in list(_finish_listeners):
+        try:
+            fn(job_id)
+        except Exception:  # noqa: BLE001
+            log.exception("Listener sau job %s bị lỗi", job_id)
+
+
 def run(job_id: str, url: str) -> None:
     jobs.update_job(job_id, "running")
     t0 = time.monotonic()
@@ -231,6 +249,7 @@ def run(job_id: str, url: str) -> None:
     except Exception as e:  # noqa: BLE001 — job nền phải luôn ghi lại lỗi
         jobs.update_job(job_id, "error", error=f"{type(e).__name__}: {e}"[:1000])
         _log_finished(job_id, url, "error", None, round(time.monotonic() - t0, 1))
+        _notify_finished(job_id)
         return
     ex = out.extraction
     ex.duration_s = round(time.monotonic() - t0, 1)
@@ -244,6 +263,7 @@ def run(job_id: str, url: str) -> None:
     except Exception:  # noqa: BLE001
         log.exception("Không đồng bộ được quán đã lưu của job %s", job_id)
     _log_finished(job_id, url, out.status, ex, ex.duration_s)
+    _notify_finished(job_id)
 
 
 def _log_finished(job_id: str, url: str, status: str, ex: Extraction | None, duration_s: float | None) -> None:

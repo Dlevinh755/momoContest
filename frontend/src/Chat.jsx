@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Copy, ListChecks, Loader2, MessageCircle, MoreHorizontal, Plus, Send, Settings, Sparkles, UtensilsCrossed, Users } from "lucide-react";
+import { AlertCircle, Check, ChevronLeft, Copy, ExternalLink, Link2, ListChecks, Loader2, MapPin, MessageCircle, MoreHorizontal, Plus, Send, Settings, Sparkles, UtensilsCrossed, Users } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { onChatEvent } from "./chatStream.js";
 import {
   applyMessage, canDelete, canReport, draftUsed, hasMention, joinUrl, markConversationRead, markDeleted, mergeMessages,
   notMembers, pollById, withMyVote, previewText, senderName, sendablePlaces, sortConversations,
 } from "./chatLogic.js";
+import { shortLabel, splitLinks } from "./link.js";
 import { PlaceMini } from "./Lists.jsx";
+import { CatBusy } from "./Logo.jsx";
+import PlatformIcon from "./PlatformIcon.jsx";
 import { GroupPlaces, PollCard, PollComposer } from "./Polls.jsx";
 
 const field =
@@ -81,6 +84,77 @@ function DraftBox({ msg, used, onConfirm }) {
   );
 }
 
+/* ---------- Link trong tin nhắn: chip rút gọn + trạng thái "đang lấy quán" ---------- */
+function linkStatus(l) {
+  const n = (k, one) => (k > 0 ? one(k) : null);
+  switch (l.status) {
+    case "pending":
+    case "working":
+      return { tone: "busy", text: "MealMeal đang lấy quán từ link này…" };
+    case "done": {
+      const parts = [n(l.added, (k) => `Đã thêm ${k} quán vào danh sách`), n(l.already, (k) => `${k} quán đã có trong danh sách`)].filter(Boolean);
+      return { tone: "ok", text: parts.join(" · ") || "Xong" };
+    }
+    case "empty":
+      return { tone: "info", text: l.skipped > 0 ? `Có ${l.skipped} quán nhưng chưa có địa chỉ nên chưa thêm vào danh sách` : "Không tìm thấy quán nào trong link này" };
+    case "failed":
+    case "limited":
+      return { tone: "error", text: l.error || "Không xử lý được link này" };
+    default:
+      return null;
+  }
+}
+
+function LinkStatus({ link, mine }) {
+  const st = linkStatus(link);
+  if (!st) return null;
+  const color = mine
+    ? "text-white/90"
+    : st.tone === "ok" ? "text-emerald-700 dark:text-emerald-400" : st.tone === "error" ? "text-rose-600 dark:text-rose-400" : "text-stone-500 dark:text-stone-400";
+  return (
+    <p role="status" className={`mt-1 flex items-center gap-1.5 text-xs font-semibold ${color}`}>
+      {st.tone === "busy" ? <CatBusy className="size-6 shrink-0" {...(mine ? { body: "#fff6e8", face: "#ff6a1f" } : {})} /> : st.tone === "ok" ? <Check className="size-3.5 shrink-0" strokeWidth={3} /> : <AlertCircle className="size-3.5 shrink-0" />}
+      <span className="min-w-0">{st.text}</span>
+    </p>
+  );
+}
+
+function LinkChip({ link, mine }) {
+  const href = /^https?:\/\//i.test(link.url) ? link.url : `https://${link.url}`;
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener" title={link.url}
+      className={`my-1 flex max-w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-sm font-semibold no-underline transition ${mine ? "bg-white/20 text-white hover:bg-white/30" : "bg-white text-stone-700 shadow-sm hover:bg-orange-50 dark:bg-stone-900 dark:text-stone-200"}`}>
+      {link.kind === "maps" ? <MapPin className="size-5 shrink-0 text-rose-500" />
+        : link.platform ? <PlatformIcon platform={link.platform} className="size-5" /> : <Link2 className="size-5 shrink-0" />}
+      <span className="min-w-0 flex-1 truncate">{shortLabel(link.url)}</span>
+      <ExternalLink className="size-3.5 shrink-0 opacity-60" />
+    </a>
+  );
+}
+
+/** Nội dung tin chữ: chữ thường + chip cho từng link; link xử lý được kèm dòng trạng thái từ msg.links. */
+function MessageText({ msg, mine }) {
+  const parts = splitLinks(msg.text || "");
+  const byUrl = new Map((msg.links || []).map((l) => [l.url, l]));
+  return (
+    <div className="min-w-0">
+      {parts.map((p, i) => {
+        if (p.link)
+          return (
+            <div key={i}>
+              <LinkChip link={p.link} mine={mine} />
+              {byUrl.has(p.link.url) && <LinkStatus link={byUrl.get(p.link.url)} mine={mine} />}
+            </div>
+          );
+        // khoảng trắng/xuống dòng sát chip bỏ đi (chip đã là một khối riêng), tránh dòng trống thừa
+        const t = (i > 0 ? p.text.trimStart() : p.text);
+        const text = i < parts.length - 1 ? t.trimEnd() : t;
+        return text ? <span key={i} className="block whitespace-pre-wrap break-words">{text}</span> : null;
+      })}
+    </div>
+  );
+}
+
 /* ---------- Một tin nhắn ---------- */
 function Bubble({ msg, conv, meId, polls, onDelete, onReport, onSaveCard }) {
   const [menu, setMenu] = useState(false);
@@ -123,9 +197,9 @@ function Bubble({ msg, conv, meId, polls, onDelete, onReport, onSaveCard }) {
               {msg.poll_draft && <DraftBox msg={msg} used={draftUsed(msg, polls.list)} onConfirm={polls.onConfirmDraft} />}
             </div>
           ) : (
-            <p className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[0.95rem] ${mine ? "rounded-br-md bg-brand-500 text-white" : "rounded-bl-md bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-100"}`}>
-              {msg.text}
-            </p>
+            <div className={`min-w-0 rounded-2xl px-3.5 py-2 text-[0.95rem] ${mine ? "rounded-br-md bg-brand-500 text-white" : "rounded-bl-md bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-100"}`}>
+              <MessageText msg={msg} mine={mine} />
+            </div>
           )}
           {!mine && (del || rep) && !msg.deleted && menuBtn}
         </div>
@@ -398,6 +472,8 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
             markRead(merged);
             return merged;
           });
+        } else if (ev.type === "message_updated") {
+          setMessages((m) => mergeMessages(m, [ev.message]));   // vd: link đang lấy quán → đã thêm N quán
         } else if (ev.type === "message_deleted") {
           setMessages((m) => markDeleted(m, ev.message_id));
         } else if (ev.type === "poll_updated") {

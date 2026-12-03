@@ -62,3 +62,29 @@ export function readInput(text) {
   }
   return { kind: "video", url: videos[0], platform: platformOf(videos[0]), count: videos.length };
 }
+
+/** Tách một tin chat thành các đoạn: chữ thường {text} và link {link: {url, kind, platform}} để vẽ chip rút gọn.
+ *  kind: "video" (TikTok/YouTube/Facebook, platform = "tiktok"|"youtube"|"facebook") | "maps" | "other".
+ *  Cùng quy tắc nhận link với readInput (và app/core/urls.py::find_links ở server). */
+export function splitLinks(text) {
+  const out = [];
+  let last = 0;
+  const re = new RegExp(LINK.source, "gi");
+  let m;
+  while ((m = re.exec(text || ""))) {
+    const url = m[0].replace(/[),.!?;:\]]+$/, "");
+    if (!url) continue;
+    if (m.index > last) out.push({ text: text.slice(last, m.index) });
+    const name = platformOf(url);
+    out.push({ link: { url, kind: name ? "video" : isMapsUrl(url) ? "maps" : "other", platform: name ? name.toLowerCase() : null } });
+    last = m.index + url.length;
+  }
+  if (last < (text || "").length) out.push({ text: text.slice(last) });
+  return out;
+}
+
+/** Nhãn ngắn cho chip: bỏ http(s)://, www., tham số sau ? và #, cắt còn tối đa `max` ký tự. */
+export function shortLabel(url, max = 30) {
+  const bare = url.replace(/^https?:\/\//i, "").replace(/^(www|m|mobile|web)\./i, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
+  return bare.length > max ? `${bare.slice(0, max - 1)}…` : bare;
+}

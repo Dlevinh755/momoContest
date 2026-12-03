@@ -305,7 +305,7 @@ def test_api_manual_survives_failed_osm(monkeypatch, two):
 
 def test_api_manual_validation_and_quota(monkeypatch, two):
     ratelimit._hits.clear()
-    monkeypatch.setattr("app.places.router.MAX_MANUAL_PER_DAY", 2)
+    monkeypatch.setattr("app.places.maps_add.MAX_MANUAL_PER_DAY", 2)
     with TestClient(api.app) as c:
         login(c, "anh", "matkhau-an-123")
         assert c.post("/me/places/manual", json={}).status_code == 400

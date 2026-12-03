@@ -136,6 +136,17 @@ def sync_job(job_id: str, resurrect: bool = False) -> None:
             _sync_video(conn, r["user_id"], r["id"], job, resurrect)
 
 
+def place_ids_for_job(user_id: int, job_id: str) -> list[int]:
+    """Quán đang lưu của user đến từ video (job) này, theo thứ tự xuất hiện trong video."""
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT s.user_place_id, MIN(s.idx) AS first_idx FROM user_place_sources s "
+            "JOIN user_videos v ON v.id=s.user_video_id JOIN user_places up ON up.id=s.user_place_id "
+            "WHERE v.user_id=? AND s.job_id=? AND v.deleted_at IS NULL AND up.deleted_at IS NULL "
+            "GROUP BY s.user_place_id ORDER BY first_idx, s.user_place_id", (user_id, job_id)).fetchall()
+    return [r["user_place_id"] for r in rows]
+
+
 def sync_all() -> int:
     """Quét mọi job đã xong có người lưu (chạy lúc khởi động: phủ dữ liệu cũ, claim-jobs, enrich)."""
     with db.connect() as conn:

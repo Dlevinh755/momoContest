@@ -147,3 +147,10 @@ test("sentLabel ghép người gửi và giờ gửi; withoutPlace bỏ đúng q
   assert.equal(sentLabel({ sent_by: null, sent_at: "hỏng" }, now), "");
   assert.deepEqual(withoutPlace([{ ref: 1 }, { ref: 2 }], 1), [{ ref: 2 }]);
 });
+
+test("mergeMessages thay tin cũ bằng bản cập nhật trạng thái link", () => {
+  const before = [msg(1, 1, { links: [{ url: "u", status: "pending" }] })];
+  const after = mergeMessages(before, [msg(1, 1, { links: [{ url: "u", status: "done", added: 2 }] })]);
+  assert.equal(after.length, 1);
+  assert.deepEqual(after[0].links, [{ url: "u", status: "done", added: 2 }]);
+});

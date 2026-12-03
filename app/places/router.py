@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from ..accounts import users
 from ..accounts.deps import logged_in, polling_user
 from ..core.events import CLIENT_EVENTS, count_today, log_event
-from . import discover, library, maps_link, resolver, shared
+from . import discover, library, maps_add, resolver, shared
 
 router = APIRouter()
 
@@ -96,7 +96,6 @@ def _entry(user_id: int, place_id: int) -> dict:
 
 
 # ---------- quán không có video: thêm tại chỗ / từ link Google Maps ----------
-MAX_MANUAL_PER_DAY = 50   # tra địa chỉ dùng Nominatim công cộng (chung cho cả app): giữ mỗi người ở mức vừa phải
 
 
 class ManualPlaceRequest(BaseModel):
@@ -108,8 +107,10 @@ class ManualPlaceRequest(BaseModel):
 
 
 def _check_manual_quota(user_id: int) -> None:
-    if count_today(user_id, "place_manual_added") >= MAX_MANUAL_PER_DAY:
-        raise HTTPException(429, f"Bạn đã thêm {MAX_MANUAL_PER_DAY} quán hôm nay, thử lại ngày mai.")
+    try:
+        maps_add.check_manual_quota(user_id)
+    except maps_add.MapsAddError as e:
+        raise HTTPException(e.status, e.message) from e
 
 
 @router.post("/me/places/manual", status_code=201)
@@ -158,28 +159,10 @@ class MapsLinkRequest(BaseModel):
 @router.post("/me/places/from-maps-link", status_code=201)
 def add_place_from_maps_link(req: MapsLinkRequest, user: users.User = Depends(logged_in)) -> dict:
     """Lưu MỘT quán từ link Google Maps (đầy đủ hoặc rút gọn). Dán lại cùng link thì trả quán đã có."""
-    source = req.url.strip()
-    existing = shared.find_manual_by_source(user.id, source)
-    if existing:
-        return _entry(user.id, existing)
-    _check_manual_quota(user.id)
     try:
-        info = maps_link.resolve(source)
-    except maps_link.MapsLinkError as e:
-        raise HTTPException(400, str(e)) from e
-    lat, lon, address, geo_source = info["lat"], info["lon"], None, None
-    if lat is None and info["name"]:   # link chỉ có tên quán: thử tìm toạ độ bằng OSM (ước lượng)
-        pos = resolver.geocode_address(info["name"])
-        if pos and shared.in_vietnam(*pos):
-            lat, lon, geo_source = pos[0], pos[1], "osm"
-    if lat is not None:
-        address = resolver.reverse_geocode(lat, lon)
-    try:
-        upid = shared.create_manual(user.id, name=info["name"], address=address, lat=lat, lon=lon, origin="maps_link",
-                                    source_url=source, address_source="osm", geo_source=geo_source)
-    except ValueError as e:
-        raise HTTPException(400, "Không xác định được vị trí quán từ link này.") from e
-    log_event(user.id, "place_manual_added", data={"via": "maps_link", "has_address": bool(address), "has_pos": lat is not None})
+        upid, _ = maps_add.add_from_link(user.id, req.url)
+    except maps_add.MapsAddError as e:
+        raise HTTPException(e.status, e.message) from e
     return _entry(user.id, upid)
 
 

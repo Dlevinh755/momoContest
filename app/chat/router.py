@@ -10,7 +10,7 @@ from ..accounts import users
 from ..accounts.deps import logged_in, require_verified
 from ..assistant import chat_bot
 from ..core import ratelimit, spa
-from . import realtime, service
+from . import links, realtime, service
 from .service import ChatError
 
 log = logging.getLogger("uvicorn.error")
@@ -139,7 +139,12 @@ def send(conv_id: int, req: SendBody, user: users.User = Depends(logged_in)) -> 
         raise HTTPException(400, "Gửi một trong hai: text hoặc place_id.")
     if req.place_id is not None:
         return _call(service.send_place, user.id, conv_id, req.place_id, req.with_rating)
+    has_links = req.text is not None and bool(links.find(req.text))
+    if has_links:   # mỗi link video có thể tốn tiền AI của người gửi và link Maps gọi dịch vụ ngoài: giữ ở mức vừa phải
+        ratelimit.check(f"chat-link:{user.id}", 15, window=600)
     sent = _call(service.send_text, user.id, conv_id, req.text)
+    if has_links and links.start(user, conv_id, sent["id"], sent["text"]):
+        sent = service.load_message(sent["id"])   # kèm trạng thái "đang lấy quán" của từng link
     if chat_bot.is_mention(sent["text"]):
         chat_bot.handle(user, conv_id, sent["text"])  # câu trả lời tới sau, qua realtime như mọi tin khác
     return sent

@@ -17,6 +17,7 @@ from .accounts import users
 from .accounts.deps import logged_in
 from .admin import router as admin_router
 from .assistant import router as assistant_router
+from .chat import links as chat_links
 from .chat import router as chat_router
 from .core import db
 from .core.config import get_settings
@@ -36,6 +37,8 @@ async def lifespan(_: FastAPI):
     db.init_db()
     jobs.fail_stale()
     shared.sync_all()
+    pipeline.add_finish_listener(chat_links.on_job_finished)
+    chat_links.reconcile()
     storage = db.storage()
     log.info("Dữ liệu: %s (%s) — %d user, %d video", s.db_path, storage, len(users.list_users()), jobs.count())
     if storage == "ephemeral":
