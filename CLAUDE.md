@@ -49,6 +49,7 @@ Rules: a module calls another's public functions, never its tables; schema chang
 - Personalization data model: `jobs` are shared across users (a video is never paid for twice); `user_videos` is each user's library (soft delete via `deleted_at`, unique per `url_hash`); `user_events` is the behaviour log for the future recommendation agent (`login`, `video_submitted`, `video_removed`, `note_updated` server-side; client events whitelisted in `users.CLIENT_EVENTS` via `POST /me/events`). Add new event types there rather than new tables.
 
 ## Gotchas
+- Google Maps / Places API is blocked for Vietnam (owner, 2026-12-03; cause not verified), so `RESOLVER=google` is NOT usable here despite being the code default: keep `none` or `nominatim`, do not propose enabling Google. See `docs/known-issues.md` A1/A7.
 - Cloud/datacenter IPs are often blocked by YouTube ("Sign in to confirm you're not a bot"); yt-dlp needs `deno` + `yt-dlp-ejs` (both in the image). Verify downloads on the real server after deploying.
 - GLM-5.3-Flash on OpenRouter rejects disabling reasoning (`enabled:false` / `effort:none` → 400). `LLM_REASONING_EFFORT=minimal` gives 0 reasoning tokens (~7x faster, ~14x cheaper); keep it unless a model needs reasoning.
 - Don't name a setting `PUBLIC`: Windows already defines `PUBLIC=C:\Users\Public`, which breaks pydantic-settings parsing.

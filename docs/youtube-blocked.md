@@ -1,6 +1,7 @@
 # Vấn đề: YouTube chặn máy chủ Railway
 
 > **Trạng thái:** chưa xử lý, đang cân nhắc proxy. **Ghi lại:** 2026-12-02.
+> **Hoãn (2026-12-03):** server của chủ dự án đang hỏng nên chưa làm được; để lại làm sau khi server chạy lại. Danh sách việc trong code ở cuối file vẫn chưa làm.
 
 ## Hiện tượng
 Gửi link YouTube (vd `https://www.youtube.com/shorts/8xwlkbBKRVk`) trên Railway thì job `download_failed`. Log:

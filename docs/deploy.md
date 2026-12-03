@@ -29,7 +29,8 @@ Dữ liệu SQLite nằm ở `/data` — **phải gắn volume vào đây**, n�
 |---|---|
 | `OPENROUTER_API_KEY` | key OpenRouter |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | tài khoản admin đầu tiên (≥ 8 ký tự). Chỉ dùng khi DB chưa có user; **đăng nhập xong nên xoá `ADMIN_PASSWORD`** khỏi Variables |
-| `RESOLVER` | `none` (hoặc `google` khi Google Maps hoạt động, kèm `GOOGLE_MAPS_API_KEY`) |
+| `RESOLVER` | `none` (hoặc `nominatim`). `google` hiện KHÔNG dùng được: API Google Maps bị chặn ở Việt Nam (xem `known-issues.md` A1) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `APP_URL` | gửi email xác minh / đặt lại mật khẩu. `APP_URL` là gốc của link trong email (vd `https://<domain>`). Để trống `SMTP_HOST` thì email chỉ ghi ra log |
 | `DAILY_BUDGET_USD` | trần chi phí mỗi ngày, ví dụ `1.0` |
 | `USER_DAILY_VIDEOS` | số video mới mỗi người mỗi ngày, ví dụ `30` |
 | `USER_DAILY_SEARCHES` | số lượt tìm mỗi người mỗi ngày (mặc định `100`; admin không giới hạn) |

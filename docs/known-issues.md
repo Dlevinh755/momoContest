@@ -9,6 +9,8 @@ Ghi lại những gì phát hiện hoặc chấp nhận đánh đổi trong đ�
 ## A. Chất lượng dữ liệu và quyết định sản phẩm
 
 ### A1. Môi trường chạy `RESOLVER=none`: quán từ video không có toạ độ và `place_id`
+- **Cập nhật 2026-12-03 (chủ dự án báo): API Google Maps bị chặn ở khu vực Việt Nam nên KHÔNG dùng được `RESOLVER=google`; chưa có cách khắc phục.** Hệ quả: đề xuất "bật Google" bên dưới tạm bỏ; quán từ video sẽ tiếp tục thiếu `place_id` / toạ độ, nên độ chính xác phải dựa vào chính pipeline trích xuất (xem A7) và vào bước người dùng xác nhận (P2). Chưa kiểm tra từ đây lỗi cụ thể của Google (key bị từ chối, vùng thanh toán, hay chặn theo IP máy chủ).
+- **Hướng thay thế chưa kiểm chứng (cần thử trước khi tin):** nhà cung cấp bản đồ Việt Nam có API tra cứu địa điểm (ví dụ Goong, VietMap), hoặc tự host Nominatim / Photon trên dữ liệu OSM Việt Nam. Resolver nằm sau giao diện `Resolver` nên thêm một bộ điều hợp mới không đụng pipeline.
 - **Thấy ở đâu:** `.env` đặt `RESOLVER=none`. Chạy video @1phutsaigon ra quán có tên và địa chỉ nhưng `place_id`, `lat`, `lon`, `match`, `candidates` đều trống.
 - **Tác động:**
   - Nhãn "Chưa xác nhận" và bộ chọn chi nhánh (P2) **không bao giờ hiện**, vì `confirmation()` khi tắt resolver chỉ xét độ tin cậy.
@@ -37,6 +39,18 @@ Ghi lại những gì phát hiện hoặc chấp nhận đánh đổi trong đ�
 - **Tác động:** quán thêm bằng địa chỉ gõ tay hay chỉ có chữ, không có toạ độ, nên không lên bản đồ.
 - **Đánh đổi:** miễn phí và không cần khoá API, nhưng độ phủ thấp; instance công cộng giới hạn 1 request/giây, cấm gợi ý khi gõ, và dùng chung cả app.
 - **Đề xuất:** khi lượng dùng tăng thì tự host hoặc dùng nhà cung cấp OSM trả phí; hoặc dùng Google Geocoding riêng cho quán thêm thủ công nếu chấp nhận chi phí nhỏ. Giữ hạn mức 50 quán/người/ngày.
+
+### A7. Cần cải thiện pipeline trích xuất: chính xác hơn, nhanh hơn, rẻ hơn (chủ dự án yêu cầu 2026-12-03)
+- **Vì sao gấp:** Google resolver không dùng được (A1) nên không có "đáp án ngoài" để kiểm tra tên / địa chỉ; chất lượng phụ thuộc hoàn toàn vào model và các tầng. Ba mục tiêu kéo nhau: tầng 3 (hình 720p) chính xác nhất nhưng đắt nhất và chậm nhất (A2, A3).
+- **Mục tiêu đo (đã có sẵn trong `INTENT.md`):** ≥ 90% đúng tên quán, ≥ 80% đúng địa chỉ, ≤ 0,001 USD mỗi video; thêm độ trễ trung bình do `extraction_finished.latency_s` ghi.
+- **Chưa làm được đúng cách vì thiếu thước đo:** `bench/testset.jsonl` còn trống (CAP-04). Mọi thay đổi pipeline cần chạy lại trên bộ ~25 video thật trước và sau; nếu không thì không biết cải tiến hay làm hỏng.
+- **Việc đề xuất (chưa làm, xếp theo giá trị / chi phí):**
+  1. Lấy số đo thật từ bảng `calls` và event `extraction_finished` trên server: tầng nào dừng nhiều nhất, chi phí và độ trễ mỗi tầng, tỉ lệ `needs_review` (không cần thêm video).
+  2. Địa chỉ chỉ đọc từ hình (`onscreen`) thì đọc hai lần hoặc hạ độ tin cậy (A2).
+  3. Giảm chi phí tầng 3: khung đuôi giữ 720p, khung thân hạ độ phân giải (A3); tầng 2 chỉ tải âm thanh (B2).
+  4. Tăng tốc: tầng 1 chạy song song với tải âm thanh (đã có); xem lại số khung gửi và `ASR_SPEED`.
+  5. Lấy thêm top bình luận để xác thực review: xem `docs/ideas/comments-verify.md` (mục tiêu là cả YouTube, TikTok, Facebook và Google Maps; hiện chỉ YouTube có đường rõ ràng; để sau).
+- **Cách làm an toàn:** mỗi thay đổi đo trên cùng bộ video, ghi chi phí và độ chính xác trước và sau vào `reports/` (lệnh `bench.run`).
 
 ### A6. Bản đồ: độ phủ vị trí thấp, vị trí ước lượng có thể lệch (P6)
 - **Thấy ở đâu:** thử với DB mẫu, tra OSM cho 3 quán có địa chỉ chỉ ra được 1 (ghim viền đứt gần Bến Thành); 2 quán còn lại thành "chưa có vị trí". Chỉ quán có `place_id` (resolver Google), GPS hoặc link Maps mới có vị trí chính xác.
