@@ -12,8 +12,32 @@ from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 _KEEP_PARAMS = {"v", "story_fbid", "id", "fbid"}
 
 
+# Facebook / Messenger bọc link ngoài trong trang chuyển tiếp (https://l.facebook.com/l.php?u=<link thật>&fbclid=...).
+# Link thật nằm ở tham số `u`: bóc ra trước khi nhận diện, nếu không nó bị coi là một video Facebook.
+_WRAPPER_HOSTS = {"l.facebook.com", "lm.facebook.com", "l.instagram.com", "l.messenger.com"}
+_FB_HOSTS = {"facebook.com", "www.facebook.com", "m.facebook.com"}
+
+
+def unwrap(url: str) -> str:
+    """Bóc link chuyển tiếp của Facebook/Messenger/Instagram (tối đa 3 lớp). Link khác trả nguyên. Giữ khớp với `unwrap` ở frontend/src/link.js."""
+    cur = url.strip()
+    for _ in range(3):
+        try:
+            parts = urlsplit(cur if re.match(r"^https?://", cur, re.I) else "https://" + cur)
+        except ValueError:
+            return cur
+        host = (parts.hostname or "").lower()
+        if host in _WRAPPER_HOSTS or (host in _FB_HOSTS and parts.path == "/l.php"):
+            target = (parse_qs(parts.query).get("u") or [""])[0]
+            if re.match(r"^https?://", target, re.I):
+                cur = target
+                continue
+        return cur
+    return cur
+
+
 def canonicalize(url: str) -> str:
-    u = url.strip()
+    u = unwrap(url)
     if not re.match(r"^https?://", u, re.I):
         u = "https://" + u
     parts = urlsplit(u)
@@ -38,7 +62,7 @@ def canonicalize(url: str) -> str:
 
 
 # (kèm link Google Maps rút gọn: câu hỏi chứa link Maps cũng không được gửi cho AI tìm kiếm)
-_VIDEO_HOSTS = r"tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|fb\.com|maps\.app\.goo\.gl"
+_VIDEO_HOSTS = r"tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|fb\.com|maps\.app\.goo\.gl|share\.google"
 _LINK = re.compile(rf"https?://\S+|(?<![\w.-])(?:[\w-]+\.)*(?:{_VIDEO_HOSTS})/\S+", re.I)
 
 # Tách link trong một đoạn chat: giữ khớp với LINK trong frontend/src/link.js
@@ -61,7 +85,7 @@ def find_links(text: str) -> list[str]:
     """Các link trong đoạn chat, theo thứ tự xuất hiện, bỏ trùng và bỏ dấu câu dính ở cuối (cùng quy tắc readInput ở frontend)."""
     out: list[str] = []
     for m in _FIND.finditer(text or ""):
-        u = re.sub(r"[),.!?;:\]]+$", "", m.group(0))
+        u = unwrap(re.sub(r"[),.!?;:\]]+$", "", m.group(0)))
         if u and u not in out:
             out.append(u)
     return out
@@ -70,7 +94,7 @@ def find_links(text: str) -> list[str]:
 def platform_of(url: str) -> str | None:
     """'tiktok' | 'youtube' | 'facebook' nếu là link video của nền tảng được hỗ trợ, ngược lại None.
     Trang chủ (không có đường dẫn) không phải video."""
-    u = url.strip()
+    u = unwrap(url)
     if not re.match(r"^https?://", u, re.I):
         u = "https://" + u
     try:

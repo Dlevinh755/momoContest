@@ -11,10 +11,12 @@ from urllib.parse import parse_qs, unquote_plus, urljoin, urlsplit
 
 import httpx
 
+from ..core import urls
+
 MAX_REDIRECTS = 5
 TIMEOUT = 8
 
-_SHORT_HOSTS = {"maps.app.goo.gl", "goo.gl"}
+_SHORT_HOSTS = {"maps.app.goo.gl", "goo.gl", "share.google"}
 _FULL_HOSTS = {"maps.google.com", "google.com", "www.google.com", "google.com.vn", "www.google.com.vn"}
 _CONSENT_HOSTS = {"consent.google.com"}      # trang xin đồng ý cookie: địa chỉ đích nằm trong tham số `continue`
 _LISTS = re.compile(r"/maps/(?:placelists|@|d/|contrib)|/maps/d\b", re.I)
@@ -28,15 +30,39 @@ def host_of(url: str) -> str:
     return (urlsplit(url).hostname or "").lower()
 
 
+def normalize(url: str) -> str:
+    """Link người dùng dán → link dùng để lưu và tra: bóc link bọc của Facebook; link share.google bỏ phần query
+    (fbclid… làm cùng một quán thành nhiều link khác nhau, mã quán nằm trong đường dẫn)."""
+    u = urls.unwrap(url)
+    if host_of(u if re.match(r"^https?://", u, re.I) else "https://" + u) == "share.google":
+        u = u.split("?", 1)[0].split("#", 1)[0]
+    return u
+
+
+def _is_share_hop(host: str, path: str) -> bool:
+    """Bước giữa của link share.google: https://www.google.com/share.google?q=<mã>."""
+    return host in _FULL_HOSTS and path.lower() == "/share.google"
+
+
+def _is_place_search(url: str) -> bool:
+    """Trang kết quả đích của link share.google khi nó là MỘT địa điểm: /search?q=<tên>&kgmid=<mã knowledge graph>."""
+    u = urlsplit(url)
+    host, q = (u.hostname or "").lower(), parse_qs(u.query)
+    return host in _FULL_HOSTS and u.path.lower() == "/search" and bool(q.get("kgmid")) and bool(q.get("q"))
+
+
 def is_maps_link(url: str) -> bool:
     """Có phải link Google Maps (đầy đủ hoặc rút gọn)? Chỉ xét tên miền và đường dẫn, không gọi mạng."""
+    url = urls.unwrap(url)
     try:
         u = urlsplit(url.strip() if re.match(r"^https?://", url.strip(), re.I) else "https://" + url.strip())
     except ValueError:
         return False
     host, path = (u.hostname or "").lower(), u.path or "/"
-    if host == "maps.app.goo.gl":
+    if host in ("maps.app.goo.gl", "share.google"):
         return path != "/"
+    if _is_share_hop(host, path):
+        return True
     if host == "goo.gl":
         return path.lower().startswith("/maps")
     if host == "maps.google.com":
@@ -45,7 +71,7 @@ def is_maps_link(url: str) -> bool:
 
 
 def _allowed(url: str) -> bool:
-    return is_maps_link(url) or host_of(url) in _CONSENT_HOSTS
+    return is_maps_link(url) or host_of(url) in _CONSENT_HOSTS or _is_place_search(url)
 
 
 def _coords_from_data(data: str) -> tuple[float, float] | None:
@@ -61,6 +87,10 @@ def parse(final_url: str) -> dict:
     """Địa chỉ đích đã đầy đủ → {name, lat, lon}. MapsLinkError nếu không đọc được vị trí."""
     u = urlsplit(final_url)
     path, query = unquote_plus(u.path), parse_qs(u.query)
+    if path.lower() == "/search":      # đích của link share.google: chỉ có tên quán (q), không có toạ độ
+        if not _is_place_search(final_url):
+            raise MapsLinkError("Đây là kết quả tìm kiếm, không phải link của một quán.")
+        return {"name": query["q"][0].strip() or None, "lat": None, "lon": None}
     if _LISTS.search(path) or "/maps/placelists" in path:
         raise MapsLinkError("Đây là link danh sách hoặc bản đồ, MealMeal chỉ nhận link của một quán.")
     name = None
@@ -97,7 +127,7 @@ def parse(final_url: str) -> dict:
 
 def resolve(url: str) -> dict:
     """Link Google Maps (có thể rút gọn) → {name, lat, lon}. Chỉ đi theo host Google đã cho phép."""
-    url = url.strip()
+    url = normalize(url)
     if not re.match(r"^https?://", url, re.I):
         url = "https://" + url
     if not is_maps_link(url):
@@ -110,8 +140,8 @@ def resolve(url: str) -> dict:
                 raise MapsLinkError("Không mở được link này. Hãy thử lại sau.")
             cur = nxt
             continue
-        if host_of(cur) not in _SHORT_HOSTS:     # link đầy đủ: đọc ngay từ địa chỉ, không cần gọi mạng
-            return parse(cur)
+        if host_of(cur) not in _SHORT_HOSTS and not _is_share_hop(host_of(cur), urlsplit(cur).path):
+            return parse(cur)                    # link đầy đủ: đọc ngay từ địa chỉ, không cần gọi mạng
         try:
             r = httpx.get(cur, follow_redirects=False, timeout=TIMEOUT, headers={"User-Agent": "Mozilla/5.0"})
         except httpx.HTTPError as e:

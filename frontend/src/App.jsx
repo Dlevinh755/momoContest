@@ -1003,6 +1003,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
+  const [toastLink, setToastLink] = useState(null); // { msg, href, label }: nút mở link (vd. quán trong Google Maps), chỉ hiện khi toast đang đúng là `msg`
   const [convo, setConvo] = useState(null); // {q, loading, results, relaxed, error}
   const [filter, setFilter] = useState(null); // nhãn loại quán đang lọc, null = tất cả
   const [sheet, setSheet] = useState(null); // "add" | "account" | "admin" | null
@@ -1168,7 +1169,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(""), 4000);
+    const t = setTimeout(() => { setToast(""); setToastLink(null); }, toastLink?.msg === toast ? 15000 : 4000);
     return () => clearTimeout(t);
   }, [toast]);
 
@@ -1209,7 +1210,10 @@ export default function App() {
       setTimeout(() => document.getElementById(`place-p${entry.id}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "center" }), 150);
       return true;
     } catch (e) {
-      handleErr(e);
+      if (e.extra?.place_name) {   // link chỉ có tên quán: mở Google Maps theo tên để người dùng bấm Chia sẻ lấy link có toạ độ
+        setToastLink({ msg: e.message, href: mapsUrl({ name: e.extra.place_name }), label: "Mở trong Google Maps" });
+        setToast(e.message);
+      } else handleErr(e);
       return false;
     } finally {
       setBusy(false);
@@ -1541,9 +1545,16 @@ export default function App() {
     </Sheet>
   );
 
+  const action = toastLink?.msg === toast ? toastLink : null;
   const toastEl = toast && (
-    <div role="status" className="fixed inset-x-4 bottom-24 z-[60] mx-auto w-fit max-w-md rounded-full bg-ink px-5 py-3 text-sm font-bold text-canvas lg:bottom-8">
+    <div role="status" className={cx("fixed inset-x-4 bottom-24 z-[60] mx-auto w-fit max-w-md bg-ink px-5 py-3 text-sm font-bold text-canvas lg:bottom-8", action ? "rounded-3xl" : "rounded-full")}>
       {toast}
+      {action && (
+        <a href={action.href} target="_blank" rel="noreferrer"
+          className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-brand-500 px-4 py-2 font-extrabold text-black">
+          <MapPin className="size-4" />{action.label}
+        </a>
+      )}
     </div>
   );
 

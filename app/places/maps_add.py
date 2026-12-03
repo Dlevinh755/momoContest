@@ -10,9 +10,10 @@ MAX_MANUAL_PER_DAY = 50   # tra địa chỉ dùng Nominatim công cộng (chung
 
 
 class MapsAddError(Exception):
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, place_name: str | None = None):
         super().__init__(message)
         self.status, self.message = status, message
+        self.place_name = place_name   # link chỉ cho biết tên quán: giao diện dùng để dựng nút "Mở trong Google Maps"
 
 
 def check_manual_quota(user_id: int) -> None:
@@ -22,7 +23,7 @@ def check_manual_quota(user_id: int) -> None:
 
 def add_from_link(user_id: int, url: str) -> tuple[int, bool]:
     """→ (id user_places, đã_có_từ_trước)."""
-    source = url.strip()
+    source = maps_link.normalize(url)
     existing = shared.find_manual_by_source(user_id, source)
     if existing:
         return existing, True
@@ -42,6 +43,10 @@ def add_from_link(user_id: int, url: str) -> tuple[int, bool]:
         upid = shared.create_manual(user_id, name=info["name"], address=address, lat=lat, lon=lon, origin="maps_link",
                                     source_url=source, address_source="osm", geo_source=geo_source)
     except ValueError as e:
+        if info["name"]:   # vd. link share.google chỉ cho tên quán mà OSM không có
+            raise MapsAddError(400, f"Link này chỉ cho biết tên quán “{info['name']}”, chưa tìm được vị trí. "
+                                    "Hãy mở quán trong Google Maps, bấm Chia sẻ rồi dán link maps.app.goo.gl.",
+                               place_name=info["name"]) from e
         raise MapsAddError(400, "Không xác định được vị trí quán từ link này.") from e
     log_event(user_id, "place_manual_added", data={"via": "maps_link", "has_address": bool(address), "has_pos": lat is not None})
     return upid, False

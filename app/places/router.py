@@ -162,7 +162,8 @@ def add_place_from_maps_link(req: MapsLinkRequest, user: users.User = Depends(lo
     try:
         upid, _ = maps_add.add_from_link(user.id, req.url)
     except maps_add.MapsAddError as e:
-        raise HTTPException(e.status, e.message) from e
+        # có tên quán thì trả kèm để giao diện dựng nút mở Google Maps (detail dạng đối tượng, api.js đọc `message`)
+        raise HTTPException(e.status, {"message": e.message, "place_name": e.place_name} if e.place_name else e.message) from e
     return _entry(user.id, upid)
 
 

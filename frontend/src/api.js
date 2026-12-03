@@ -1,9 +1,10 @@
 // Xác thực bằng cookie httpOnly (server đặt khi đăng nhập) — JS không đọc/lưu token.
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, extra = null) {
     super(message);
     this.status = status;
+    this.extra = extra; // phần dữ liệu thêm của server (detail dạng đối tượng), vd. { place_name }
   }
 }
 
@@ -24,6 +25,7 @@ async function request(path, options = {}) {
     } catch {
       /* body không phải JSON */
     }
+    if (detail && typeof detail === "object" && typeof detail.message === "string") throw new ApiError(res.status, detail.message, detail);
     throw new ApiError(res.status, typeof detail === "string" ? detail : JSON.stringify(detail));
   }
   return res.status === 204 ? null : res.json();

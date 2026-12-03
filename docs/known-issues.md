@@ -123,6 +123,7 @@ Ghi lại những gì phát hiện hoặc chấp nhận đánh đổi trong đ�
 ### C6. Đường dẫn link Google Maps dễ vỡ
 - Đọc tên/toạ độ từ địa chỉ đích của link; Google đổi định dạng hoặc chặn IP máy chủ (trang đồng ý cookie, captcha) thì lỗi. Chỉ nhận link một quán; không nhận danh sách đã lưu.
 - **Đề xuất:** theo dõi tỉ lệ lỗi của `from-maps-link` qua event; thêm vài link mẫu thật vào bộ kiểm thử.
+- **Link `share.google/...` (nút Chia sẻ của ứng dụng Google / Tìm kiếm, thường dán qua Facebook dưới dạng `l.facebook.com/l.php?u=...`):** đã nhận (2026-12-03). Đi theo `share.google` → `google.com/share.google?q=` → `google.com/search?q=<tên>&kgmid=...`; trang đích chỉ cho TÊN quán, không có toạ độ. Nếu OSM không tra được tên đó (thường gặp với quán nhỏ, ví dụ "Dooing Coffee Lab") thì báo lỗi nói rõ tên quán và bảo dùng Chia sẻ trong Google Maps (`maps.app.goo.gl`). Lỗi này trả kèm `place_name` (detail dạng đối tượng, `api.js` đưa vào `ApiError.extra`) để giao diện hiện nút "Mở trong Google Maps" (tìm theo tên) trong thông báo, người dùng bấm Chia sẻ ở đó để lấy link có toạ độ (giải pháp tạm, 2026-12-03). Quán chỉ-có-tên không lưu được vì `create_manual` cần toạ độ hoặc địa chỉ; nếu muốn lưu cả khi chưa có vị trí thì phải đổi quy tắc đó (bản đồ, chia sẻ, tìm kiếm đều đang giả định có vị trí hoặc địa chỉ).
 
 ### C8. Giao diện desktop (từ 1024px) mới có phần khung chính
 - Đã có: thanh đen, danh sách, bản đồ liên động, Chat 2 ô (từ 1280px), các panel trong vùng làm việc, "Thêm quán" dạng hộp thoại giữa màn (xem `CLAUDE.md`, mục Frontend layout).

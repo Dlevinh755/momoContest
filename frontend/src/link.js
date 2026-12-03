@@ -7,7 +7,28 @@ const HOSTS = [
   ["Facebook", ["facebook.com", "fb.watch", "fb.com"]],
 ];
 // Link Google Maps rút gọn cũng được nhận ra khi không có http:// (giữ khớp với urls._VIDEO_HOSTS)
-const KNOWN = [...HOSTS.flatMap(([, hs]) => hs), "maps.app.goo.gl"].map((h) => h.replaceAll(".", "\\.")).join("|");
+const KNOWN = [...HOSTS.flatMap(([, hs]) => hs), "maps.app.goo.gl", "share.google"].map((h) => h.replaceAll(".", "\\.")).join("|");
+
+// Facebook / Messenger bọc link ngoài (l.facebook.com/l.php?u=<link thật>): bóc ra, nếu không nó bị coi là video Facebook.
+// Giữ khớp với urls.unwrap ở server.
+const WRAPPERS = new Set(["l.facebook.com", "lm.facebook.com", "l.instagram.com", "l.messenger.com"]);
+const FB = new Set(["facebook.com", "www.facebook.com", "m.facebook.com"]);
+export function unwrap(url) {
+  let cur = url.trim();
+  for (let i = 0; i < 3; i++) {
+    let u;
+    try {
+      u = new URL(/^https?:/i.test(cur) ? cur : `https://${cur}`);
+    } catch {
+      return cur;
+    }
+    const h = u.hostname.toLowerCase();
+    const target = WRAPPERS.has(h) || (FB.has(h) && u.pathname === "/l.php") ? u.searchParams.get("u") : null;
+    if (!target || !/^https?:\/\//i.test(target)) return cur;
+    cur = target;
+  }
+  return cur;
+}
 
 // Link Google Maps của MỘT quán (đầy đủ hoặc rút gọn). Giữ khớp với maps_link.is_maps_link ở server.
 function isMapsUrl(url) {
@@ -19,7 +40,8 @@ function isMapsUrl(url) {
   }
   const h = u.hostname.toLowerCase();
   const p = (u.pathname || "/").toLowerCase();
-  if (h === "maps.app.goo.gl") return p !== "/";
+  if (h === "maps.app.goo.gl" || h === "share.google") return p !== "/";
+  if (["google.com", "www.google.com"].includes(h) && p === "/share.google") return true;
   if (h === "goo.gl") return p.startsWith("/maps");
   if (h === "maps.google.com") return true;
   return ["google.com", "www.google.com", "google.com.vn", "www.google.com.vn"].includes(h) && p.startsWith("/maps");
@@ -52,7 +74,7 @@ export function readShareTarget(pathname, search) {
 /** → { kind: "ask" } | { kind: "video", url, platform, count } | { kind: "maps", url, platform, count }
  *    | { kind: "other", url }. Có cả video lẫn link Maps thì ưu tiên video. */
 export function readInput(text) {
-  const links = (text.match(LINK) || []).map((s) => s.replace(/[),.!?;:\]]+$/, ""));
+  const links = (text.match(LINK) || []).map((s) => unwrap(s.replace(/[),.!?;:\]]+$/, "")));
   if (!links.length) return { kind: "ask" };
   const videos = [...new Set(links.filter(platformOf))];
   if (!videos.length) {
@@ -72,12 +94,13 @@ export function splitLinks(text) {
   const re = new RegExp(LINK.source, "gi");
   let m;
   while ((m = re.exec(text || ""))) {
-    const url = m[0].replace(/[),.!?;:\]]+$/, "");
-    if (!url) continue;
+    const raw = m[0].replace(/[),.!?;:\]]+$/, "");
+    if (!raw) continue;
+    const url = unwrap(raw);
     if (m.index > last) out.push({ text: text.slice(last, m.index) });
     const name = platformOf(url);
     out.push({ link: { url, kind: name ? "video" : isMapsUrl(url) ? "maps" : "other", platform: name ? name.toLowerCase() : null } });
-    last = m.index + url.length;
+    last = m.index + raw.length;
   }
   if (last < (text || "").length) out.push({ text: text.slice(last) });
   return out;

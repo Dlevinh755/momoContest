@@ -28,6 +28,13 @@ const cases = [
   ["quán ở tp.hcm/hà nội dưới 50k/người", "ask"],
   ["quán nổi trên tiktok", "ask"],
   ["", "ask"],
+  ["https://share.google/uhKSrnxk5bZ7UW1HJ", "maps", "Google Maps", "https://share.google/uhKSrnxk5bZ7UW1HJ"],
+  ["share.google/abc123", "maps", "Google Maps", "share.google/abc123"],
+  ["https://share.google/", "other"],
+  // Facebook bọc link ngoài trong l.facebook.com/l.php?u=...: bóc ra, không coi là video Facebook
+  ["https://l.facebook.com/l.php?u=https%3A%2F%2Fshare.google%2FuhKSrnxk5bZ7UW1HJ%3Ffbclid%3DIw&h=AUD", "maps", "Google Maps", "https://share.google/uhKSrnxk5bZ7UW1HJ?fbclid=Iw"],
+  ["https://l.facebook.com/l.php?u=https%3A%2F%2Fyoutu.be%2Fabc&h=AUD", "video", "YouTube", "https://youtu.be/abc"],
+  ["https://l.facebook.com/l.php?u=https%3A%2F%2Fshopee.vn%2Fa", "other"],
 ];
 
 for (const [text, kind, platform, url] of cases)

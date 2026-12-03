@@ -28,6 +28,7 @@ class SubmitError(Exception):
 
 def submit_url(user: users.User | None, url: str) -> dict:
     """→ {job_id, cached, processing}. `user` None = service caller (X-API-Key): không thêm vào thư viện nào."""
+    url = urls.unwrap(url)   # link bọc của Facebook (l.facebook.com/l.php?u=...) → link thật
     with _submit_lock:  # kiểm tra + tạo job phải liền nhau, nếu không hai request cùng link tạo hai job
         return _submit(user, url)
 
