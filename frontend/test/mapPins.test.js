@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { boundsOf, mapPins, mapSummary } from "../src/mapPins.js";
+import { boundsOf, geoProblem, mapPins, mapSummary, userPosition } from "../src/mapPins.js";
 import { toEntries } from "../src/places.js";
 
 const entries = toEntries([
@@ -39,4 +39,18 @@ test("mapSummary nói rõ số ước lượng và số chưa có vị trí", ()
   assert.equal(mapSummary(mapPins([entries[0]])), "1 quán trên bản đồ");
   assert.equal(mapSummary(mapPins([entries[3]])), "Chưa quán nào có vị trí (1 quán).");
   assert.equal(mapSummary(mapPins([])), "Chưa có quán nào.");
+});
+
+test("userPosition nhận vị trí hợp lệ và bỏ vị trí hỏng", () => {
+  assert.deepEqual(userPosition({ coords: { latitude: 10.77, longitude: 106.69, accuracy: 35.5 } }), { lat: 10.77, lon: 106.69, acc: 35.5 });
+  assert.equal(userPosition({ coords: { latitude: 10.77, longitude: 106.69, accuracy: NaN } }).acc, 0);
+  for (const bad of [null, {}, { coords: {} }, { coords: { latitude: 999, longitude: 106 } }, { coords: { latitude: NaN, longitude: 1 } }]) {
+    assert.equal(userPosition(bad), null);
+  }
+});
+
+test("geoProblem nói đúng lý do không lấy được vị trí", () => {
+  assert.match(geoProblem({ code: 1 }), /chặn quyền vị trí/);
+  assert.match(geoProblem({ code: 3 }), /quá lâu/);
+  assert.match(geoProblem(undefined), /Không xác định/);
 });

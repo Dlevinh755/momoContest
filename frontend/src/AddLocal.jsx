@@ -39,7 +39,7 @@ export default function AddLocal({ onSubmit, busy }) {
   };
 
   const canSave = !!pos || !!address.trim();
-  const field = "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 outline-none focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900";
+  const field = "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 outline-none focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
 
   return (
     <form

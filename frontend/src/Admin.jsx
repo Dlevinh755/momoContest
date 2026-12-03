@@ -3,7 +3,7 @@ import { Check, Loader2, ShieldCheck } from "lucide-react";
 import { api } from "./api.js";
 
 const field =
-  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900";
+  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2.5 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
 
 const usd = (v) => `$${(+v || 0).toFixed(v >= 1 ? 2 : 4)}`;
 

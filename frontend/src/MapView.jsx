@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { Loader2, LocateFixed } from "lucide-react";
+import { Loader2, LocateFixed, Navigation } from "lucide-react";
 import { api } from "./api.js";
-import { HCM, boundsOf, mapPins, mapSummary } from "./mapPins.js";
+import { HCM, boundsOf, geoProblem, mapPins, mapSummary, userPosition } from "./mapPins.js";
 import { mapsUrl } from "./placeText.js";
 
 // Đổi nhà cung cấp tile qua biến môi trường khi lượng dùng tăng (chính sách tile công cộng của OSM: có ghi công, không dùng nặng)
@@ -68,7 +68,12 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
   const map = useRef(null);
   const layer = useRef(null);
   const fitted = useRef(-1);
+  const meDot = useRef(null);
+  const meAcc = useRef(null);
+  const centeredOnMe = useRef(false);
   const [locating, setLocating] = useState(false);
+  const [me, setMe] = useState(null);         // vị trí hiện tại của người dùng (chỉ ở trình duyệt, không gửi server)
+  const [geoErr, setGeoErr] = useState("");
   const info = useMemo(() => mapPins(entries), [entries]);
 
   // Khởi tạo bản đồ một lần
@@ -107,6 +112,48 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
     }
   }, [info.pins, onOpenEntry]);
 
+  // Theo dõi vị trí hiện tại của người dùng. Từ chối quyền hoặc không có GPS thì bản đồ vẫn dùng bình thường.
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      setGeoErr("Trình duyệt này không hỗ trợ định vị.");
+      return undefined;
+    }
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        const p = userPosition(pos);
+        if (p) { setMe(p); setGeoErr(""); }
+      },
+      (err) => setGeoErr(geoProblem(err)),
+      { enableHighAccuracy: false, maximumAge: 30000, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, []);
+
+  // Vẽ chấm xanh "Bạn ở đây" + vòng sai số; di chuyển chấm có sẵn thay vì vẽ lại. Chưa có quán nào thì đưa bản đồ về chỗ người dùng.
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !me) return;
+    const at = [me.lat, me.lon];
+    if (!meDot.current) {
+      meAcc.current = L.circle(at, { radius: me.acc || 1, color: "#2563eb", weight: 1, fillColor: "#3b82f6", fillOpacity: 0.12, interactive: false }).addTo(m);
+      meDot.current = L.circleMarker(at, { radius: 8, color: "#fff", weight: 3, fillColor: "#2563eb", fillOpacity: 1, pane: "markerPane" })
+        .bindTooltip("Bạn đang ở đây", { direction: "top", offset: [0, -8] }).addTo(m);
+    } else {
+      meAcc.current.setLatLng(at).setRadius(me.acc || 1);
+      meDot.current.setLatLng(at);
+    }
+    if (!centeredOnMe.current && !info.pins.length) m.setView(at, 15);
+    centeredOnMe.current = true;
+  }, [me, info.pins.length]);
+
+  const goToMe = () => {
+    if (me) {
+      map.current?.setView([me.lat, me.lon], Math.max(map.current.getZoom(), 15));
+      return;
+    }
+    onToast(geoErr || "Đang lấy vị trí của bạn…");
+  };
+
   // Tra vị trí ước lượng (OSM) cho các quán có địa chỉ mà chưa có toạ độ, từng nhóm nhỏ cho đến hết
   const locate = async () => {
     setLocating(true);
@@ -138,12 +185,20 @@ export default function MapView({ entries, onOpenEntry, onReload, onToast }) {
           </button>
         )}
       </div>
-      <div ref={box} role="application" aria-label="Bản đồ các quán đã lưu"
-        className="relative z-0 min-h-[18rem] flex-1 overflow-hidden rounded-2xl border border-orange-100 dark:border-stone-700" />
+      <div className="relative z-0 flex min-h-[18rem] flex-1">
+        <div ref={box} role="application" aria-label="Bản đồ các quán đã lưu"
+          className="min-h-[18rem] flex-1 overflow-hidden rounded-2xl border border-orange-100 dark:border-stone-700" />
+        <button type="button" onClick={goToMe} aria-label="Về vị trí của tôi" title="Về vị trí của tôi"
+          className={`absolute bottom-6 right-3 z-[800] grid size-10 place-items-center rounded-full bg-white shadow-lg ring-1 ring-stone-200 hover:bg-stone-50 ${me ? "text-blue-600" : "text-stone-400"}`}>
+          <Navigation className="size-5" />
+        </button>
+      </div>
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs text-stone-500">
         <span className="flex items-center gap-1.5"><i className="inline-block size-3 rounded-full bg-brand-500" /> Vị trí chính xác</span>
         <span className="flex items-center gap-1.5"><i className="inline-block size-3 rounded-full border-2 border-dashed border-brand-500 bg-white" /> Ước lượng từ địa chỉ (OpenStreetMap), có thể lệch</span>
+        <span className="flex items-center gap-1.5"><i className="inline-block size-3 rounded-full border-2 border-white bg-blue-600 ring-1 ring-blue-600" /> Vị trí của bạn (chỉ hiện trên máy bạn)</span>
       </p>
+      {geoErr && !me && <p className="px-1 text-xs text-stone-500" role="status">{geoErr}</p>}
     </div>
   );
 }

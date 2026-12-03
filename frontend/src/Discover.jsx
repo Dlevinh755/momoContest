@@ -5,7 +5,7 @@ import { PlaceMini } from "./Lists.jsx";
 import { CatArt } from "./art.jsx";
 
 const input =
-  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900";
+  "w-full rounded-xl border border-orange-100 bg-orange-50/60 px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:bg-white dark:border-stone-700 dark:bg-stone-900 dark:focus:bg-stone-950";
 
 const who = (f) => f.display_name || f.username;
 

@@ -29,6 +29,21 @@ export function mapPins(entries) {
   return { pins, exact: pins.length - approx, approx, missing: (entries || []).length - pins.length, locatable };
 }
 
+/** Kết quả của navigator.geolocation → { lat, lon, acc } (acc = sai số, mét), hoặc null nếu không hợp lệ.
+ *  Vị trí người dùng chỉ sống trong trình duyệt để vẽ chấm "Bạn ở đây", không gửi lên server. */
+export function userPosition(pos) {
+  const c = pos?.coords;
+  if (!c || !valid({ lat: c.latitude, lon: c.longitude })) return null;
+  return { lat: c.latitude, lon: c.longitude, acc: Number.isFinite(c.accuracy) && c.accuracy > 0 ? c.accuracy : 0 };
+}
+
+/** Lý do (tiếng Việt) khi không lấy được vị trí; code theo GeolocationPositionError (1 = từ chối). */
+export function geoProblem(err) {
+  if (err?.code === 1) return "Bạn đã chặn quyền vị trí. Bật lại trong cài đặt trình duyệt để thấy mình trên bản đồ.";
+  if (err?.code === 3) return "Lấy vị trí quá lâu, thử lại sau.";
+  return "Không xác định được vị trí của bạn lúc này.";
+}
+
 /** [[minLat, minLon], [maxLat, maxLon]] ôm hết các ghim, hoặc null nếu không có ghim. */
 export function boundsOf(pins) {
   if (!pins.length) return null;
