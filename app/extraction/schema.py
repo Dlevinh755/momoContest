@@ -54,6 +54,7 @@ class LLMExtraction(BaseModel):
 
 
 class Extraction(LLMExtraction):
+    provisional: bool = False
     stopped_at_tier: int = 0
     needs_review: bool = False
     cost_usd: float = 0.0

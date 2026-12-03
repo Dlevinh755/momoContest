@@ -141,7 +141,7 @@ def refresh_from_job(job_id: str) -> int:
     mới đọc được (cần cho hiển thị sao của bạn bè và gợi ý, vốn chỉ lấy quán có địa chỉ). Chỉ ĐIỀN chỗ trống, không
     ghi đè địa chỉ đã có và không đổi tên (quán có thể được nhiều video / nhiều người cùng dùng). → số quán đã điền."""
     job = jobs.get_job(job_id)
-    if not job or not job.result:
+    if not job or not job.result or job.result.provisional or job.status not in ("done", "partial"):
         return 0
     n = 0
     with db._lock, db.connect() as conn:

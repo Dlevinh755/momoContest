@@ -2,6 +2,7 @@
 
 jobs dùng chung cho mọi user nên một video không bao giờ bị trả tiền xử lý hai lần.
 """
+import json
 from pydantic import BaseModel
 
 from ..core import db, urls
@@ -98,9 +99,22 @@ def claim_unowned_jobs(user_id: int) -> int:
 def active_jobs(user_id: int) -> list[dict]:
     """Video đang chờ / đang xử lý trong thư viện của user (chỉ trạng thái)."""
     with db.connect() as conn:
-        return [dict(r) for r in conn.execute(
-            "SELECT j.id, j.status, j.stage FROM user_videos v JOIN jobs j ON j.id=v.job_id "
-            "WHERE v.user_id=? AND v.deleted_at IS NULL AND j.status IN ('queued','running')", (user_id,))]
+        rows = conn.execute(
+            "SELECT j.id, j.status, j.stage, j.result FROM user_videos v JOIN jobs j ON j.id=v.job_id "
+            "WHERE v.user_id=? AND v.deleted_at IS NULL AND j.status IN ('queued','running')", (user_id,)).fetchall()
+    out = []
+    for row in rows:
+        item = {"id": row["id"], "status": row["status"], "stage": row["stage"]}
+        if row["status"] == "running" and row["result"]:
+            try:
+                result = json.loads(row["result"])
+                if result.get("provisional"):
+                    item["preview"] = {"places": [{"name": p.get("name"), "address": p.get("resolved_address") or p.get("address")}
+                                                     for p in result.get("places", []) if p.get("name")]}
+            except (ValueError, TypeError):
+                pass
+        out.append(item)
+    return out
 
 
 def purge_jobs(job_ids: list[str], dry_run: bool = False) -> dict:
