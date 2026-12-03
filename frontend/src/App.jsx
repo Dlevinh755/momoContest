@@ -1512,7 +1512,8 @@ export default function App() {
           />
         );
       case "friends":
-        return <FriendsPanel onToast={setToast} onSaved={loadLibrary} onChanged={() => { loadFriendsSummary(); loadLibrary(); }} />;
+        return <FriendsPanel onToast={setToast} onSaved={loadLibrary} onChanged={() => { loadFriendsSummary(); loadLibrary(); }}
+          onOpenChat={(id) => { setChatOpenId(id); setSheet("chat"); loadChatSummary(); }} />;
       case "discover":
         return <DiscoverPanel onToast={setToast} onSaved={loadLibrary} onOpenFriends={() => setSheet("friends")} />;
       case "chat":

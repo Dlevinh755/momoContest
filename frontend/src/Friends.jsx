@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, Loader2, Search, UserMinus, X } from "lucide-react";
+import { Check, Copy, Loader2, MessageCircle, Search, UserMinus, X } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { inviteUrl } from "./authLinks.js";
 import { FriendLists } from "./Lists.jsx";
@@ -77,7 +77,7 @@ function ReportForm({ user, onDone, onToast }) {
   );
 }
 
-export default function FriendsPanel({ onToast, onChanged, onSaved }) {
+export default function FriendsPanel({ onToast, onChanged, onSaved, onOpenChat }) {
   const [data, setData] = useState(null);
   const [blocks, setBlocks] = useState([]);
   const [code, setCode] = useState("");
@@ -85,6 +85,7 @@ export default function FriendsPanel({ onToast, onChanged, onSaved }) {
   const [found, setFound] = useState(null); // {user, error}
   const [searching, setSearching] = useState(false);
   const [reporting, setReporting] = useState(null);
+  const [openingChat, setOpeningChat] = useState(null);
   const [confirm, setConfirm] = useState(null); // {kind: "remove"|"block", user}
   const [viewFriend, setViewFriend] = useState(null); // xem danh sách của một người bạn
   const changed = useRef(onChanged); // App truyền hàm mới mỗi lần render: giữ trong ref để không tải lại liên tục
@@ -139,6 +140,17 @@ export default function FriendsPanel({ onToast, onChanged, onSaved }) {
     }, "Đã gửi lời mời.");
 
   const link = code ? inviteUrl(window.location.origin, code) : "";
+  const openChat = async (friend) => {
+    setOpeningChat(friend.id);
+    try {
+      const conversation = await api.openDirect(friend.id);
+      onOpenChat?.(conversation.id);
+    } catch (e) {
+      onToast(e.message);
+    } finally {
+      setOpeningChat(null);
+    }
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
@@ -220,6 +232,9 @@ export default function FriendsPanel({ onToast, onChanged, onSaved }) {
                 </li>
               ) : (
                 <Person key={f.id} user={f}>
+                  <button onClick={() => openChat(f)} disabled={openingChat === f.id}
+                    className="grid size-11 place-items-center rounded-full text-ink hover:bg-line disabled:opacity-50"
+                    aria-label="Nhắn tin" title="Nhắn tin"><MessageCircle className="size-5" /></button>
                   <button onClick={() => setViewFriend(f)} className="text-xs font-bold text-brand-600 hover:underline">Danh sách</button>
                   <button onClick={() => setConfirm({ kind: "remove", user: f })} className="p-1.5 text-stone-400 hover:text-rose-600"
                     title="Huỷ kết bạn" aria-label={`Huỷ kết bạn với ${label(f)}`}><UserMinus className="size-4" /></button>
