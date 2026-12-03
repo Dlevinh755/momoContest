@@ -1,6 +1,7 @@
 """Màn hình quản trị: chi phí API, bật/tắt đăng ký mở, quản lý tài khoản. Chỉ admin."""
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from . import reextract_api
 
 from ..accounts import users
 from ..accounts.deps import admin_user
@@ -14,6 +15,8 @@ from ..social import service as social
 from . import alerts  # noqa: F401  (đăng ký budget.spend_hook)
 
 router = APIRouter(prefix="/admin")
+
+router.include_router(reextract_api.router)
 
 
 @router.get("/overview")
