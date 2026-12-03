@@ -1427,8 +1427,8 @@ export default function App() {
   const cardProps = { onRemove: remove, onUnsave: unsave, onRate: rate, onVisibility: setVisibility, onFix: fixPlace, lists: myLists, onListsChanged: loadLists, onCreateList: () => openLists(), onToast: setToast };
 
   return (
-    <div className="min-h-screen bg-canvas md:bg-backdrop">
-      <div className="mx-auto max-w-xl bg-canvas px-4 pb-36 md:my-5 md:min-h-[calc(100vh-2.5rem)] md:rounded-[2.25rem] md:shadow-[0_24px_60px_-32px_rgba(0,0,0,0.45)] md:ring-1 md:ring-line">
+    <div className="min-h-screen bg-canvas md:bg-backdrop md:py-5">
+      <div className="mx-auto max-w-xl bg-canvas px-4 pb-36 md:min-h-[calc(100vh-2.5rem)] md:rounded-[2.25rem] md:shadow-[0_24px_60px_-32px_rgba(0,0,0,0.45)] md:ring-1 md:ring-line">
         <header className="flex items-center gap-2 pt-5">
           <Wordmark className="flex-1 text-[1.7rem]" />
           <button onClick={() => setSheet("discover")} aria-label="Khám phá" className="grid size-11 place-items-center rounded-full bg-paper">
