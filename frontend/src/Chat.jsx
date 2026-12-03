@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, Copy, ListChecks, Loader2, MessageCircle, MoreHorizontal, Plus, Send, Settings, Sparkles, Users } from "lucide-react";
+import { ChevronLeft, Copy, ListChecks, Loader2, MessageCircle, MoreHorizontal, Plus, Send, Settings, Sparkles, UtensilsCrossed, Users } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { onChatEvent } from "./chatStream.js";
 import {
@@ -15,7 +15,10 @@ const btn = "rounded-full px-3 py-1.5 text-xs font-bold transition disabled:opac
 const primary = `${btn} bg-brand-500 text-white hover:bg-brand-600`;
 const ghost = `${btn} bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300`;
 
-const REASONS = [["spam", "Spam / quảng cáo"], ["quay_roi", "Quấy rối"], ["gia_mao", "Giả mạo"], ["khac", "Lý do khác"]];
+// Đã mở nút gửi quán lần nào chưa: chưa thì có chú thích "Gửi quán ăn ngay" nổi trên nút và nút đập nhịp
+const PLACE_HINT_KEY = "mealmeal_sent_place";
+
+const REASONS =[["spam", "Spam / quảng cáo"], ["quay_roi", "Quấy rối"], ["gia_mao", "Giả mạo"], ["khac", "Lý do khác"]];
 
 function Avatar({ name, className = "size-10" }) {
   return (
@@ -312,6 +315,13 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [seenPlaceHint, setSeenPlaceHint] = useState(() => {
+    try { return localStorage.getItem(PLACE_HINT_KEY) === "1"; } catch { return false; }
+  });
+  const markPlaceHintSeen = () => {
+    setSeenPlaceHint(true);
+    try { localStorage.setItem(PLACE_HINT_KEY, "1"); } catch { /* không có localStorage: chỉ mất việc ghi nhớ gợi ý */ }
+  };
   const [settings, setSettings] = useState(false);
   const [placesPage, setPlacesPage] = useState(false);
   const [reporting, setReporting] = useState(null);
@@ -560,10 +570,18 @@ function ChatView({ convId, meId, places, friends, onBack, onToast, onListChange
       )}
       {picker && <div className="mb-2"><PlacePicker places={places} onPick={sendPlace} onClose={() => setPicker(false)} /></div>}
       <form onSubmit={send} className="flex items-end gap-2 pb-3 pt-2">
-        <button type="button" onClick={() => setPicker((v) => !v)} aria-label="Gửi quán" title="Gửi một quán"
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-orange-50 text-brand-600 hover:bg-orange-100 dark:bg-stone-800">
-          <Plus className="size-5" />
-        </button>
+        <div className="relative shrink-0">
+          {!picker && !seenPlaceHint && (
+            <span role="tooltip" className="place-hint pointer-events-none absolute bottom-full left-0 mb-3 whitespace-nowrap rounded-2xl bg-stone-900 px-4 py-2.5 text-base font-extrabold text-white shadow-xl dark:bg-white dark:text-stone-900">
+              Gửi quán ăn ngay
+              <span aria-hidden="true" className="absolute -bottom-1.5 left-4 size-3 rotate-45 bg-stone-900 dark:bg-white" />
+            </span>
+          )}
+          <button type="button" onClick={() => { setPicker((v) => !v); markPlaceHintSeen(); }} aria-label="Gửi quán ăn ngay" title="Gửi quán ăn ngay" aria-expanded={picker}
+            className={`grid size-11 place-items-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-white shadow-lg shadow-orange-300/60 ring-2 ring-orange-200 transition hover:brightness-105 active:scale-95 dark:ring-brand-500/40 dark:shadow-none ${seenPlaceHint ? "" : "place-pulse"}`}>
+            <UtensilsCrossed className="size-5" strokeWidth={2.4} />
+          </button>
+        </div>
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={2000} placeholder="Nhắn tin… (gọi @MealMeal)" aria-label="Tin nhắn"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) send(e); }}
           className={`${field} max-h-28 min-h-10 resize-none py-2`} />

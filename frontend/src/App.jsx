@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "./api.js";
 import { FOOD_KINDS, FoodIcon } from "./FoodIcons.jsx";
-import { Icon, Mark } from "./Logo.jsx";
+import { CatBusy, Icon, Mark } from "./Logo.jsx";
 import { readInput, readShareTarget } from "./link.js";
 import AdminPanel from "./Admin.jsx";
 import ChatPanel, { JoinPage } from "./Chat.jsx";
@@ -485,17 +485,35 @@ function PendingCard({ item, onRemove, onRetry }) {
     return () => clearInterval(t);
   }, [active]);
 
+  if (active)
+    return (
+      <div className="card relative overflow-hidden p-3.5 text-sm" role="status" aria-live="polite">
+        <div className="absolute inset-x-0 top-0 h-0.5 shimmer" />
+        <div className="flex items-end gap-2.5">
+          <CatBusy className="size-20 shrink-0" />
+          <div className="relative mb-2 min-w-0 flex-1 rounded-2xl rounded-bl-md bg-brand-50 px-3.5 py-2.5 dark:bg-stone-800">
+            <span aria-hidden="true" className="absolute -left-1 bottom-2.5 size-3 rotate-45 bg-brand-50 dark:bg-stone-800" />
+            <p className="font-bold leading-snug text-brand-700 dark:text-brand-400">
+              Chờ xíu nha! MealMeal đang đi lấy thông tin review cho bạn
+              <span aria-hidden="true" className="ml-0.5"><span className="wait-dot">.</span><span className="wait-dot">.</span><span className="wait-dot">.</span></span>
+            </p>
+            <p className="mt-1 text-xs text-stone-500">{STAGE_LABEL[j?.stage] || "Đang xử lý"} · {since(j.created_at).toFixed(0)}s</p>
+          </div>
+        </div>
+        <a href={item.url} target="_blank" rel="noreferrer" className="mt-2 block truncate text-xs text-stone-400 hover:text-brand-600">
+          {item.url}
+        </a>
+      </div>
+    );
+
   return (
     <div className="card relative flex items-center gap-3 overflow-hidden p-3 text-sm">
-      {active && <div className="absolute inset-x-0 top-0 h-0.5 shimmer" />}
       <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 dark:bg-stone-800">
-        {active ? <Loader2 className="size-4 animate-spin text-brand-500" /> : <X className="size-4 text-stone-400" />}
+        <X className="size-4 text-stone-400" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className={cx("font-medium", active ? "truncate text-stone-700 dark:text-stone-200" : "text-stone-500")}>
-          {active
-            ? `${STAGE_LABEL[j?.stage] || "Đang xử lý"}… ${since(j.created_at).toFixed(0)}s`
-            : failed ? "Không xử lý được video này" : "Không tìm thấy quán trong video"}
+        <p className="font-medium text-stone-500">
+          {failed ? "Không xử lý được video này" : "Không tìm thấy quán trong video"}
         </p>
         {!active && j?.error_message && (
           <p className="mt-0.5 text-xs leading-snug text-stone-500">{j.error_message}</p>
@@ -901,8 +919,9 @@ function Sheet({ open, onClose, title, children, compact = false, flush = false,
       </div>
     );
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} className="sheet-in fixed inset-0 z-50 bg-white dark:bg-stone-950">
-      <div className="mx-auto flex h-full w-full max-w-xl flex-col">
+    <div role="dialog" aria-modal="true" aria-label={title} className="sheet-in fixed inset-0 z-50 bg-white md:bg-[#fff1dc] dark:bg-stone-950 dark:md:bg-stone-950">
+      {/* Điện thoại: tràn màn hình. Máy tính: thẻ trắng rộng ở giữa trên nền kem, không để hai dải trắng trống hai bên */}
+      <div className="mx-auto flex h-full w-full max-w-xl flex-col md:my-6 md:h-[calc(100%-3rem)] md:max-w-3xl md:overflow-hidden md:rounded-[2rem] md:bg-white md:shadow-2xl md:shadow-orange-900/20 lg:max-w-4xl dark:md:bg-stone-900">
         {!bare && (
           <header className="flex shrink-0 items-center gap-1 border-b border-orange-100 px-2 py-2.5 dark:border-stone-800">
             <button onClick={onClose} aria-label="Quay lại" className="grid size-10 place-items-center rounded-full text-stone-700 hover:bg-orange-50 dark:text-stone-200 dark:hover:bg-stone-900">

@@ -63,3 +63,50 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .logo-pop { animation: none; }
 }
+
+/* Mèo chờ lấy thông tin video (CatBusy) + khung chat "chờ xíu nha" */
+@keyframes cat-bob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-5px) rotate(3deg); }
+}
+@keyframes cat-sticks {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(7deg); }
+}
+@keyframes cat-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+@keyframes cat-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.12; }
+  50% { transform: scaleX(0.82); opacity: 0.07; }
+}
+@keyframes wait-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+.cat-bob { transform-box: fill-box; transform-origin: 50% 100%; animation: cat-bob 1.5s ease-in-out infinite; }
+.cat-sticks { transform-box: fill-box; transform-origin: 0% 100%; animation: cat-sticks 0.75s ease-in-out infinite; }
+.cat-eye { transform-box: fill-box; transform-origin: center; animation: cat-blink 3.2s infinite; }
+.cat-shadow { transform-box: fill-box; transform-origin: center; animation: cat-shadow 1.5s ease-in-out infinite; }
+.wait-dot { display: inline-block; animation: wait-dot 1.2s ease-in-out infinite; }
+.wait-dot:nth-child(2) { animation-delay: 0.2s; }
+.wait-dot:nth-child(3) { animation-delay: 0.4s; }
+@media (prefers-reduced-motion: reduce) {
+  .cat-bob, .cat-sticks, .cat-eye, .cat-shadow, .wait-dot { animation: none; }
+}
+
+/* Nút gửi quán trong chat: đập nhịp + chú thích nảy nhẹ cho tới khi người dùng bấm lần đầu */
+@keyframes place-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(255 127 54 / 0.55); }
+  70%, 100% { box-shadow: 0 0 0 12px rgb(255 127 54 / 0); }
+}
+@keyframes place-hint {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+.place-pulse { animation: place-pulse 1.8s ease-out infinite; }
+.place-hint { animation: place-hint 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .place-pulse, .place-hint { animation: none; }
+}
