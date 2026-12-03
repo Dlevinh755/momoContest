@@ -244,3 +244,27 @@ def test_blocked_sender_cards_are_hidden_from_blocker(client, group, friends):
     say(a, cid, "https://youtu.be/blocked-view")
     b = as_user("binh")
     assert card_count(b, cid) == 0 and card_count(as_user("chi"), cid) == 1
+
+
+# ---------- gửi quán thêm tại chỗ nhưng lúc tạo chưa tra được địa chỉ ----------
+def test_spot_without_address_is_looked_up_when_sent(group, friends, monkeypatch):
+    a, cid = group
+    monkeypatch.setattr(resolver, "reverse_geocode", lambda lat, lon: None)           # lúc tạo OSM lỗi
+    upid = shared.create_manual(friends[0].id, name="Ốc đêm", lat=10.76, lon=106.69)
+    ratelimit._hits.clear()
+    assert a.post(f"/me/chats/{cid}/messages", json={"place_id": upid}).status_code == 409      # vẫn lỗi: chưa tra được
+    monkeypatch.setattr(resolver, "reverse_geocode", lambda lat, lon: "12 Vĩnh Khánh, Quận 4")   # OSM đã ổn lại
+    ratelimit._hits.clear()
+    r = a.post(f"/me/chats/{cid}/messages", json={"place_id": upid})
+    assert r.status_code == 201, r.text
+    assert r.json()["card"]["place"]["address"] == "12 Vĩnh Khánh, Quận 4"
+    assert shared.list_places(friends[0].id)[0]["place"]["resolved_address"] == "12 Vĩnh Khánh, Quận 4"
+
+
+def test_fill_address_keeps_user_typed_address(friends, monkeypatch):
+    upid = shared.create_manual(friends[0].id, name="X", address="9 Khánh Hội, Quận 4", lat=10.76, lon=106.69)
+    monkeypatch.setattr(resolver, "reverse_geocode", lambda lat, lon: pytest.fail("không được tra lại"))
+    assert shared.fill_address_from_pos(friends[0].id, upid) is True
+    assert shared.fill_address_from_pos(friends[1].id, upid) is False                  # của người khác
+    no_pos = shared.create_manual(friends[0].id, address="1 A, Quận 1")
+    assert shared.fill_address_from_pos(friends[0].id, no_pos) is True

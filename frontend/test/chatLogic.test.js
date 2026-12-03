@@ -93,6 +93,9 @@ test("notMembers / sendablePlaces", () => {
   assert.deepEqual(notMembers([{ id: 1 }, { id: 2 }], [{ id: 2 }]).map((f) => f.id), [1]);
   const entries = [{ place: { address: "1 A" } }, { place: { resolved_address: "2 B" } }, { place: { address: "  " } }, { place: {} }];
   assert.equal(sendablePlaces(entries).length, 2);
+  // quán thêm tại chỗ chỉ có vị trí vẫn chọn được; quán video không địa chỉ thì không
+  const spot = { origin: "manual", place: {}, geo: { lat: 10.7, lon: 106.6, precision: "exact" } };
+  assert.equal(sendablePlaces([spot, { place: {}, geo: { lat: 1, lon: 2 } }, { origin: "manual", place: {}, geo: null }]).length, 1);
 });
 
 test("hasMention nhận @MealMeal đúng cả từ", () => {

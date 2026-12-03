@@ -55,7 +55,7 @@ function PlacePicker({ places, onPick, onClose }) {
             <li key={e.id}>
               <button onClick={() => onPick(e, withRating)} className="w-full rounded-xl px-3 py-2 text-left hover:bg-orange-50 dark:hover:bg-stone-800">
                 <p className="truncate text-sm font-semibold">{e.place.name}</p>
-                <p className="truncate text-xs text-stone-500">{e.place.resolved_address || e.place.address}</p>
+                <p className="truncate text-xs text-stone-500">{e.place.resolved_address || e.place.address || "Chưa có địa chỉ, sẽ tra từ vị trí khi gửi"}</p>
               </button>
             </li>
           ))}

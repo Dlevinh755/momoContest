@@ -717,8 +717,11 @@ def revote_poll(user_id: int, conv_id: int, poll_id: int) -> dict:
 
 def send_place(user_id: int, conv_id: int, user_place_id: int, with_rating: bool = False) -> dict:
     snap = shared.chat_snapshot(user_id, user_place_id, with_rating)
+    if not snap and shared.fill_address_from_pos(user_id, user_place_id):   # quán chỉ có vị trí: thử tra địa chỉ rồi chụp lại
+        snap = shared.chat_snapshot(user_id, user_place_id, with_rating)
     if not snap:
-        raise ChatError(409, "Quán này chưa có địa chỉ hoặc không còn trong thư viện của bạn nên chưa gửi được.")
+        raise ChatError(409, "Quán này chưa có địa chỉ (chưa tra được từ vị trí) hoặc không còn trong thư viện của bạn. "
+                             "Hãy mở quán, nhập địa chỉ rồi gửi lại.")
     with db._lock, db.connect() as conn:
         conv, _ = _require_member(conn, conv_id, user_id)
         _check_can_send(conn, conv, user_id)

@@ -73,8 +73,10 @@ export function notMembers(friends, members) {
 }
 
 // Quán gửi được vào chat: phải có địa chỉ (cùng quy tắc server)
+// Quán thêm tại chỗ / từ link Maps mà chưa có địa chỉ nhưng đã có vị trí vẫn cho chọn: server sẽ tra địa chỉ từ vị trí khi gửi
+export const hasAddress = (e) => !!(e.place.resolved_address || e.place.address || "").trim();
 export const sendablePlaces = (entries) =>
-  entries.filter((e) => (e.place.resolved_address || e.place.address || "").trim());
+  entries.filter((e) => hasAddress(e) || (e.origin && e.geo && e.geo.lat != null && e.geo.lon != null));
 
 // Tin có gọi MealMeal AI không (cùng quy tắc server: "@MealMeal" đúng cả từ, không phân biệt hoa thường)
 export const hasMention = (text) => /@mealmeal(?![\p{L}\p{N}_])/iu.test(text || "");

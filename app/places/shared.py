@@ -276,6 +276,37 @@ def update_manual(user_id: int, user_place_id: int, name: str | None, address: s
     return True
 
 
+def fill_address_from_pos(user_id: int, user_place_id: int) -> bool:
+    """Quán thêm tại chỗ / từ link Maps mà lúc tạo chưa tra được địa chỉ (OSM lỗi hoặc bị chặn tạm): thử tra lại từ
+    toạ độ đã lưu để quán gửi được cho bạn bè. Chỉ điền khi địa chỉ còn trống; True nếu giờ đã có địa chỉ."""
+    with db.connect() as conn:
+        r = conn.execute(
+            "SELECT m.data, up.shared_place_id FROM user_place_manual m JOIN user_places up ON up.id=m.user_place_id "
+            "WHERE up.id=? AND up.user_id=? AND up.deleted_at IS NULL", (user_place_id, user_id)).fetchone()
+    if not r:
+        return False
+    d = json.loads(r["data"])
+    if (d.get("address") or "").strip():
+        return True
+    if d.get("lat") is None or d.get("lon") is None:
+        return False
+    address = _clip(resolver.reverse_geocode(d["lat"], d["lon"]), 250)
+    if not address:
+        return False
+    with db._lock, db.connect() as conn:
+        cur = json.loads(conn.execute("SELECT data FROM user_place_manual WHERE user_place_id=?",
+                                      (user_place_id,)).fetchone()["data"])
+        if (cur.get("address") or "").strip():      # người dùng vừa tự nhập trong lúc chờ: giữ bản của họ
+            return True
+        cur["address"], cur["address_source"] = address, "osm"
+        conn.execute("UPDATE user_place_manual SET data=? WHERE user_place_id=?",
+                     (json.dumps(cur, ensure_ascii=False), user_place_id))
+        conn.execute("UPDATE user_places SET updated_at=? WHERE id=?", (db.now(), user_place_id))
+        conn.execute("UPDATE shared_places SET address=?, house_number=? WHERE id=? AND COALESCE(address,'')=''",
+                     (address, house_number(address), r["shared_place_id"]))
+    return True
+
+
 def is_shareable(entry: dict) -> bool:
     """Quán thêm tại chỗ chỉ có toạ độ (chưa có địa chỉ) thì chưa chia sẻ được; quán từ video giữ luật cũ."""
     if not entry.get("origin"):
