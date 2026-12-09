@@ -158,6 +158,27 @@ def find_stale(version: int, only: str = "fix", job_ids: list[str] | None = None
     return out
 
 
+def find_multi_place(only_missing: bool = True) -> list[dict]:
+    """Job `done` có từ 2 quán (có tên) trở lên. only_missing: chỉ job còn quán chưa có ảnh riêng (`Place.image`), tức
+    các video nhiều quán xử lý trước khi có ảnh riêng, mọi quán đang dùng chung ảnh bìa. Mới nhất trước."""
+    with db.connect() as conn:
+        rows = conn.execute("SELECT id, url, result FROM jobs WHERE status='done' ORDER BY created_at DESC").fetchall()
+    out = []
+    for r in rows:
+        try:
+            res = json.loads(r["result"]) if r["result"] else None
+        except ValueError:
+            continue
+        named = [p for p in (res or {}).get("places") or [] if p.get("name")]
+        if len(named) < 2:
+            continue
+        missing = sum(1 for p in named if not p.get("image"))
+        if only_missing and not missing:
+            continue
+        out.append({"id": r["id"], "url": r["url"], "title": res.get("title"), "places": len(named), "missing": missing})
+    return out
+
+
 def delete_jobs(job_ids: list[str], dry_run: bool = False) -> dict:
     """Xoá hẳn job và metadata/transcript thô của chúng. Gọi SAU khi đã gỡ quán và thư viện trỏ vào các job này.
     dry_run chỉ đếm (giao dịch bị huỷ). Bảng calls (chi phí) được giữ lại để số liệu chi tiêu không đổi."""
@@ -173,6 +194,9 @@ def delete_jobs(job_ids: list[str], dry_run: bool = False) -> dict:
             conn.rollback() if dry_run else conn.commit()
         finally:
             conn.close()
+    if not dry_run:
+        from . import place_images   # import muộn: place_images kéo theo yt-dlp / ffmpeg helper
+        place_images.remove_jobs(job_ids)
     return out
 
 

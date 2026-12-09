@@ -26,7 +26,7 @@ from ..core.events import log_event
 from ..places import library
 from ..places import resolver as places
 from ..places import shared
-from . import fetch, jobs, prompts, segments, verify
+from . import fetch, jobs, place_images, prompts, segments, verify
 from .schema import Extraction, LLMExtraction
 
 log = logging.getLogger("uvicorn.error")
@@ -45,6 +45,7 @@ def parse_llm(text: str) -> LLMExtraction:
     ex = LLMExtraction.model_validate(json.loads(t[start:end + 1]))
     for p in ex.places:
         p.dishes = clean_dishes(p.dishes)
+        p.image = None      # ảnh quán do place_images chụp, không nhận từ model
     return ex
 
 
@@ -211,6 +212,17 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
         except Exception:  # noqa: BLE001
             log.exception("Đọc lại địa chỉ lỗi, giữ kết quả tầng 3")
 
+    def images_step(video: Path) -> None:
+        """Video nhiều quán: mỗi quán một khung hình riêng (place_images). Lỗi ở đây chỉ làm quán thiếu ảnh riêng."""
+        ex = out.extraction
+        if not (s.place_images and job_id and place_images.is_multi(ex.places)):
+            return
+        try:
+            with _timed(timings, "place_images"):
+                place_images.capture(video, job_id, ex.places, out.meta.get("duration") or fetch.probe_duration(video))
+        except Exception:  # noqa: BLE001
+            log.exception("Không chụp được ảnh riêng cho các quán của job %s", job_id)
+
     def good(ex: Extraction) -> bool:
         return not force_all and is_done(ex, s.min_confidence, s.min_match, resolver is not None, s.require_address)
 
@@ -289,6 +301,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                                            may_have_more_places=any(r[1].may_have_more_places for r in results))
                     out.extraction = finish(merged, 3, transcript)
                     verify_step(video_src)
+                    images_step(video_src)
                     return out
                 tier = 2   # nhãn lỗi: bước nghe (ASR) là "tầng 2", lời gọi có hình là "tầng 3"
                 frames = spawn(_prepare_frames, media, url, workdir, info, cancel, out.meta.get("duration"), timings)
@@ -308,6 +321,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
                 total += c
                 out.extraction = finish(ex3, 3, transcript)
                 verify_step(source)
+                images_step(source)
                 return out
             transcript = ""
             if audio:
@@ -347,6 +361,7 @@ def run_tiers(url: str, *, job_id: str | None = None, force_all: bool = False,
             total += c
             out.extraction = finish(ex3, 3, transcript)
             verify_step(video)
+            images_step(video)
             return out
         except Exception as e:  # noqa: BLE001 — giữ kết quả tốt nhất đã có
             out.status = "partial"
@@ -405,6 +420,20 @@ def _notify_finished(job_id: str) -> None:
             log.exception("Listener sau job %s bị lỗi", job_id)
 
 
+def _backfill_images(url: str, job_id: str, ex: Extraction) -> None:
+    """Video nhiều quán mà pipeline dừng sớm (vd caption đã đủ địa chỉ nên không tải hình) thì chưa có ảnh riêng cho từng
+    quán: tải video và chụp bù (không tốn tiền model, chỉ thêm vài giây). Chạy TRƯỚC khi báo job xong để thẻ gửi vào chat
+    đã mang ảnh riêng. Lỗi chỉ làm quán thiếu ảnh riêng; admin có nút chụp lại."""
+    if not (get_settings().place_images and place_images.is_multi(ex.places)):
+        return
+    if all(p.image for p in ex.places if p.name):
+        return
+    try:
+        place_images.capture_from_url(url, job_id, ex.places)
+    except Exception:  # noqa: BLE001
+        log.exception("Không chụp bù được ảnh riêng cho các quán của job %s", job_id)
+
+
 def run(job_id: str, url: str) -> None:
     jobs.update_job(job_id, "running")
     t0 = time.monotonic()
@@ -421,6 +450,8 @@ def run(job_id: str, url: str) -> None:
         ex.title, ex.platform, ex.thumbnail = out.meta.get("title"), out.meta.get("platform"), out.meta.get("thumbnail")
         if not ex.reused_from:
             jobs.save_video(url, job_id, out.meta, ex)
+    if out.status == "done" and not ex.reused_from:
+        _backfill_images(url, job_id, ex)
     jobs.update_job(job_id, out.status, result=ex, error=out.error, version=PIPELINE_VERSION)
     try:  # quán mới xuất hiện trong thư viện của những người đã lưu video này; lỗi ở đây không được làm hỏng job
         shared.sync_job(job_id)

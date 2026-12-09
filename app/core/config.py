@@ -102,6 +102,12 @@ class Settings(BaseSettings):
     chunk_frame_gap_s: float = 2.2
     verify_height: int = 1024     # cao hơn khung gửi tầng 3 (video_height) để chữ nhỏ rõ hơn
     verify_max_frames: int = 8
+    # Video nhiều quán (>= 2 quán có tên): mỗi quán một ảnh khung hình riêng để phân biệt trên giao diện (không tốn thêm
+    # lời gọi model). Lấy LÙI `place_image_back_s` giây so với mốc quán hiện lên (mốc thường rơi vào đúng lúc chữ tên quán
+    # che món / cảnh), nhưng không lùi qua mốc của quán trước. Ảnh lưu cạnh DB (trong volume trên Railway).
+    place_images: bool = True
+    place_image_back_s: float = 2.0
+    place_image_height: int = 480
 
     # Chống spam / trần chi phí. Ngày tính theo giờ Việt Nam (UTC+7). 0 = không giới hạn.
     daily_budget_usd: float = 1.0

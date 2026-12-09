@@ -9,6 +9,6 @@ const api = "http://127.0.0.1:8000";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    proxy: { "/extract": api, "/jobs": api, "/health": api },
+    proxy: { "/extract": api, "/jobs": api, "/health": api, "/place-img": api },
   },
 });

@@ -130,6 +130,8 @@ export const api = {
     reextractPreview: (only, limit = 100) => request(`/admin/reextract?only=${only}&limit=${limit}`),
     startReextract: (job_ids, max_cost_usd = 0.5) => request("/admin/reextract", { method: "POST", body: body({ job_ids, max_cost_usd }) }),
     reextractBatch: (id) => request(`/admin/reextract/${id}`),
+    imagesPreview: (only = "missing", limit = 100) => request(`/admin/place-images?only=${only}&limit=${limit}`),
+    startImages: (job_ids) => request("/admin/place-images", { method: "POST", body: body({ job_ids }) }),
   },
   extract: (url) => request("/extract", { method: "POST", body: body({ url }) }),
   job: (id) => request(`/jobs/${id}`),

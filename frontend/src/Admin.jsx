@@ -216,6 +216,58 @@ function Reextract({ onError }) {
   </Card>;
 }
 
+/* Video nhiều quán xử lý trước khi có ảnh riêng: mọi quán dùng chung ảnh bìa. Chụp lại khung hình cho từng quán (không tốn
+   tiền model, chỉ tải lại video). Tiến độ lấy qua cùng endpoint với "Chạy lại video cũ". */
+function PlaceImages({ onError }) {
+  const [only, setOnly] = useState("missing");
+  const [preview, setPreview] = useState(null);
+  const [selected, setSelected] = useState([]);
+  const [batch, setBatch] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => {
+    try {
+      const p = await api.admin.imagesPreview(only);
+      setPreview(p);
+      setSelected(p.jobs.slice(0, 20).map((j) => j.id));
+    } catch (e) { onError(e.message); }
+  };
+  useEffect(() => { if (batch?.status === "running") {
+    const timer = setInterval(async () => { try { const state = await api.admin.reextractBatch(batch.batch_id); setBatch((prev) => ({ ...prev, ...state })); } catch (e) { onError(e.message); } }, 3000);
+    return () => clearInterval(timer);
+  } }, [batch?.batch_id, batch?.status, onError]);
+  const run = async () => {
+    setBusy(true);
+    try { const r = await api.admin.startImages(selected); setBatch({ ...r, status: "running", done: 0, failed: 0, items: [] }); }
+    catch (e) { onError(e.message); }
+    finally { setBusy(false); }
+  };
+  return <Card title="Ảnh riêng cho video nhiều quán">
+    <p className="mb-2 text-xs text-muted">Chụp lại khung hình riêng cho từng quán. Không tốn phí model; mỗi video phải tải lại (tối đa 20 video mỗi lần).</p>
+    <div className="flex gap-2">
+      <select className={field} value={only} onChange={(e) => setOnly(e.target.value)}>
+        <option value="missing">Đang dùng chung ảnh</option><option value="all">Tất cả video nhiều quán (chụp lại)</option>
+      </select>
+      <button className="rounded-full bg-ink px-4 text-sm font-bold text-canvas" onClick={refresh}>Xem trước</button>
+    </div>
+    {preview && <>
+      <p className="mt-2 text-sm">{preview.count} video</p>
+      <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-xs">
+        {preview.jobs.map((j) => <li key={j.id}><label className="flex gap-2"><input type="checkbox" checked={selected.includes(j.id)} disabled={!selected.includes(j.id) && selected.length >= 20}
+          onChange={(e) => setSelected(e.target.checked ? [...selected, j.id] : selected.filter((id) => id !== j.id))} />
+          <span className="truncate">{j.places} quán{j.missing ? ` · ${j.missing} chưa có ảnh` : ""} · {j.title || j.url}</span></label></li>)}
+      </ul>
+      <button disabled={!selected.length || busy} onClick={run} className="mt-3 rounded-full bg-ink px-4 py-2 text-sm font-bold text-canvas disabled:opacity-40">Chụp ảnh cho {selected.length} video</button>
+    </>}
+    {batch && <div className="mt-3 space-y-2 text-sm"><p>{batch.status === "running" ? "Đang chạy" : "Đã xong"} · {batch.done} xong · {batch.failed} lỗi</p>
+      {!!batch.items?.length && <ul className="space-y-2 text-xs">{batch.items.map((it) => <li key={it.job_id} className="border-t border-line pt-1">
+        <p className="text-muted">{it.job_id} · {it.ok ? "✓" : it.note}</p>
+        {it.ok && <div className="mt-1 flex gap-1 overflow-x-auto">{it.after.filter((p) => p.image).map((p, i) => <figure key={i} className="w-16 shrink-0">
+          <img src={p.image} alt="" className="size-16 rounded-lg object-cover" /><figcaption className="truncate">{p.name}</figcaption></figure>)}</div>}
+      </li>)}</ul>}
+    </div>}
+  </Card>;
+}
+
 const MODES = [
   ["closed", "Đóng", "Chỉ admin tạo tài khoản"],
   ["invite", "Chỉ có link mời", "Người dùng mời được bạn bè; người lạ không đăng ký được"],
@@ -310,6 +362,7 @@ export default function AdminPanel({ meId, onToast }) {
       <Spend spend={ov.spend} />
       <Quality spend={ov.spend} />
       <Reextract onError={onToast} />
+      <PlaceImages onError={onToast} />
 
       <Card title="Đăng ký tài khoản mới">
         <div role="radiogroup" aria-label="Chế độ đăng ký" className="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-800">

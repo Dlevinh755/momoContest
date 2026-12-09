@@ -181,6 +181,15 @@ def download_video(url: str, workdir: Path, info: dict | None = None,
     return _download(url, workdir, "source", VIDEO_FORMAT, info, cancel)
 
 
+def download_picture(url: str, workdir: Path, info: dict | None = None,
+                     cancel: threading.Event | None = None) -> Path:
+    """Tải nguồn có hình để chụp khung (không cần tiếng): TikTok là bản gộp (luồng hình riêng không có), nơi khác là
+    luồng hình nhỏ như tầng 3."""
+    if _platform(url, (info or {}).get("extractor_key")) == "tiktok":
+        return _download(url, workdir, "media", MUXED_FORMAT, info, cancel)
+    return _download(url, workdir, "source", VIDEO_FORMAT, info, cancel)
+
+
 def _ffmpeg(*args: str) -> None:
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True)
 

@@ -17,7 +17,7 @@ from rapidfuzz import fuzz
 from ..core.config import get_settings
 from ..places import shared
 from ..places.resolver import norm
-from . import jobs, pipeline
+from . import fetch, jobs, pipeline, place_images
 from .schema import Extraction, LLMExtraction, Place
 
 log = logging.getLogger("uvicorn.error")
@@ -61,6 +61,8 @@ def _improve(old: Place, new: Place) -> Place:
         v = getattr(new, f)
         if v not in (None, "", []):
             setattr(out, f, v)
+    if not out.image and new.image:      # quán cũ chưa có ảnh riêng: nhận ảnh của lần chạy này
+        out.image = new.image
     return out
 
 
@@ -108,6 +110,7 @@ def reextract_job(job_id: str) -> Outcome:
         return Outcome(job_id, False, before, before, note=f"{type(e).__name__}: {e}"[:200])
     cost = out.extraction.cost_usd
     if out.status != "done" or not out.extraction.places:
+        place_images.prune(job_id, {p.image for p in before})     # ảnh vừa chụp mà kết quả không dùng
         return Outcome(job_id, False, before, before, cost, note=out.error or f"trạng thái {out.status}, không có quán")
 
     s = get_settings()
@@ -121,8 +124,34 @@ def reextract_job(job_id: str) -> Outcome:
         "platform": job.result.platform or out.extraction.platform,
     })
     jobs.update_job(job_id, "done", result=ex, version=pipeline.PIPELINE_VERSION)
+    place_images.prune(job_id, {p.image for p in merged})
     if out.meta:
         jobs.save_video(job.url, job_id, out.meta, ex)
     shared.sync_job(job_id)          # idempotent: quán mới nối cuối được đưa vào thư viện người đang giữ video
     shared.refresh_from_job(job_id)  # quán dùng chung trước đây chưa có địa chỉ thì điền địa chỉ mới
     return Outcome(job_id, True, before, merged, cost)
+
+
+def recapture_images(job_id: str) -> Outcome:
+    """Chụp lại ảnh riêng cho các quán của một video nhiều quán đã xong (video cũ dùng chung một ảnh bìa). KHÔNG gọi model
+    (chi phí 0): chỉ tải lại video, lấy khung theo `timestamps` đã lưu (lùi vài giây, xem place_images) rồi ghi `Place.image`.
+    Chỉ số / tên / địa chỉ các quán không đổi nên sao, bình luận, list của người dùng nguyên vẹn. Lỗi thì giữ nguyên."""
+    job = jobs.get_job(job_id)
+    if not job or job.status != "done" or not job.result:
+        return Outcome(job_id, False, [], [], note="job không ở trạng thái done")
+    before = job.result.places
+    if not place_images.is_multi(before):
+        return Outcome(job_id, False, before, before, note="video chỉ có một quán, dùng ảnh bìa")
+    places = [p.model_copy(deep=True) for p in before]
+    try:
+        got = place_images.capture_from_url(job.url, job_id, places)
+    except Exception as e:  # noqa: BLE001
+        log.exception("Chụp lại ảnh cho job %s lỗi", job_id)
+        place_images.prune(job_id, {p.image for p in before})
+        return Outcome(job_id, False, before, before, note=f"{type(e).__name__}: {e}"[:200])
+    if not got:
+        place_images.prune(job_id, {p.image for p in before})
+        return Outcome(job_id, False, before, before, note="không chụp được khung hình nào")
+    jobs.update_job(job_id, "done", result=job.result.model_copy(update={"places": places}))
+    place_images.prune(job_id, {p.image for p in places})
+    return Outcome(job_id, True, before, places)

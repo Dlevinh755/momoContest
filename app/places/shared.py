@@ -492,6 +492,12 @@ def locate_missing(user_id: int, limit: int = LOCATE_BATCH) -> dict:
 
 
 # ---------- đọc ----------
+def _thumb(result, idx: int) -> str | None:
+    """Ảnh của quán thứ idx: ảnh khung hình riêng (video nhiều quán, xem extraction/place_images) nếu có, không thì
+    ảnh bìa của cả video."""
+    return (result.places[idx].image if 0 <= idx < len(result.places) else None) or result.thumbnail
+
+
 def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool = True) -> list[dict]:
     """Quán đã lưu của user, đã gộp qua các video. Dữ liệu chi tiết lấy từ video mới nhất còn trong thư viện;
     quán lưu từ list/link của người khác (không có video riêng) lấy từ nguồn của người chia sẻ."""
@@ -545,7 +551,7 @@ def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool =
             if place is None:
                 place = j.result.places[s["idx"]]
             sources.append({"item_id": s["item_id"], "job_id": s["job_id"], "index": s["idx"], "url": s["url"],
-                            "title": j.result.title, "thumbnail": j.result.thumbnail,
+                            "title": j.result.title, "thumbnail": _thumb(j.result, s["idx"]),
                             "platform": j.result.platform, "status": j.status, "needs_review": j.result.needs_review,
                             "saved_at": s["updated_at"]})
         if place is None and bor:  # chỉ có nguồn mượn: dùng vị trí (job_id, idx) của người chia sẻ
@@ -553,7 +559,7 @@ def list_places(user_id: int, ids: list[int] | None = None, with_friends: bool =
             if j and j.result and bor["idx"] < len(j.result.places):
                 place = j.result.places[bor["idx"]]
                 sources.append({"item_id": None, "job_id": bor["job_id"], "index": bor["idx"], "url": j.url,
-                                "title": j.result.title, "thumbnail": j.result.thumbnail,
+                                "title": j.result.title, "thumbnail": _thumb(j.result, bor["idx"]),
                                 "platform": j.result.platform, "status": j.status, "needs_review": j.result.needs_review,
                                 "saved_at": up["created_at"]})
         mdata = json.loads(man["data"]) if man else None

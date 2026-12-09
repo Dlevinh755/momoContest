@@ -45,6 +45,9 @@ class Place(BaseModel):
     maps_url: str | None = None
     match: float | None = None
     candidates: list[PlaceCandidate] = Field(default_factory=list)   # tối đa 3, tốt nhất trước (xem resolver.resolve)
+    # Điền bởi place_images: ảnh khung hình riêng của quán, CHỈ cho video nhiều quán (đường dẫn /place-img/...).
+    # Không bao giờ do model trả về (parse_llm xoá). Rỗng thì giao diện dùng ảnh bìa của cả video.
+    image: str | None = None
 
 
 class LLMExtraction(BaseModel):
