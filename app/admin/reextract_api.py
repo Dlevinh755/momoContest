@@ -48,7 +48,7 @@ def _run(batch_id: str) -> None:
             outcome = reextract.recapture_images(job_id) if images else reextract.reextract_job(job_id)
             spent += float(outcome.cost or 0)
             batch["spent_usd"] = round(spent, 6)
-            batch["items"].append({"job_id": job_id, "ok": outcome.ok, "note": outcome.note,
+            batch["items"].append({"job_id": job_id, "ok": outcome.ok, "note": outcome.note, "cover": outcome.cover,
                                    "before": [_place(p) for p in outcome.before],
                                    "after": [_place(p) for p in outcome.after]})
         except Exception as e:  # noqa: BLE001
@@ -90,15 +90,15 @@ def start(req: StartBatch, _: users.User = Depends(admin_user)) -> dict:
 @router.get("/place-images")
 def images_preview(only: str = Query("missing", pattern="^(missing|all)$"), limit: int = Query(100, ge=1, le=500),
                    _: users.User = Depends(admin_user)) -> dict:
-    """Video nhiều quán. only=missing: còn quán chưa có ảnh riêng (đang dùng chung ảnh bìa); all: mọi video nhiều quán
-    (để chụp lại, vd sau khi đổi cách chọn khung)."""
-    found = jobs.find_multi_place(only_missing=only == "missing")
+    """Video cần làm lại ảnh. only=missing: ảnh bìa còn là URL có hạn của CDN (sẽ 403 → ảnh mặc định) hoặc còn quán của
+    video nhiều quán chưa có ảnh riêng; all: thêm mọi video nhiều quán (để chụp lại, vd sau khi đổi cách chọn khung)."""
+    found = jobs.find_image_work(only_missing=only == "missing")
     return {"count": len(found), "jobs": found[:limit]}
 
 
 @router.post("/place-images", status_code=202)
 def images_start(req: StartImages, _: users.User = Depends(admin_user)) -> dict:
-    """Chụp lại ảnh riêng cho từng quán của các video nhiều quán (không tốn tiền model). Tiến độ: GET /admin/reextract/{id}."""
+    """Lưu lại ảnh bìa và chụp lại ảnh riêng từng quán cho các video này (không tốn tiền model). Tiến độ: GET /admin/reextract/{id}."""
     return _create(req.job_ids, 0.0, "images")
 
 

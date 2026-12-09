@@ -194,6 +194,12 @@ def _ffmpeg(*args: str) -> None:
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True)
 
 
+def to_jpeg(src: Path, dst: Path, height: int) -> Path:
+    """Đổi một ảnh bất kỳ (webp / jpeg / heic...) thành JPEG cao tối đa `height`: gọn, đúng định dạng, và loại bỏ nội dung lạ."""
+    _ffmpeg("-i", str(src), "-frames:v", "1", "-vf", f"scale=-2:min(ih\\,{height})", "-q:v", "3", str(dst))
+    return dst
+
+
 def _has_stream(media: Path, kind: str) -> bool:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", kind, "-show_entries", "stream=index", "-of", "csv=p=0", str(media)],

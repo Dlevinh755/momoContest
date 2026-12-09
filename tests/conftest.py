@@ -13,6 +13,7 @@ def _isolated_settings(monkeypatch, tmp_path):
     monkeypatch.setenv("ADMIN_PASSWORD", "")
     monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", "")
     monkeypatch.setenv("RAILWAY_PROJECT_ID", "")
+    monkeypatch.setenv("COVER_IMAGES", "false")   # không tải ảnh bìa từ mạng; test cần thì bật + giả lập _fetch_image
     from app.core.config import get_settings
     get_settings.cache_clear()
     from app.core import db

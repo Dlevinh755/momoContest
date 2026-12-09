@@ -448,6 +448,8 @@ def run(job_id: str, url: str) -> None:
     ex.duration_s = round(time.monotonic() - t0, 1)
     if out.meta:
         ex.title, ex.platform, ex.thumbnail = out.meta.get("title"), out.meta.get("platform"), out.meta.get("thumbnail")
+        # URL ảnh bìa của CDN có hạn (hết hạn thì 403): lưu bản của mình, lỗi thì giữ URL gốc
+        ex.thumbnail = place_images.store_cover(job_id, ex.thumbnail) or ex.thumbnail
         if not ex.reused_from:
             jobs.save_video(url, job_id, out.meta, ex)
     if out.status == "done" and not ex.reused_from:

@@ -8,17 +8,24 @@ cảnh chuyển / lớp chữ che hình, nên LÙI vài giây (`place_image_back
 như vậy sẽ chụp trúng cảnh của quán trước. Quán không có mốc thì rải đều theo độ dài video. Mốc hai quán trùng nhau vẫn
 được tách ra, nên các quán của cùng một video không bao giờ chung một khung.
 
+ẢNH BÌA của video cũng lưu ở đây (`store_cover`): `thumbnail` yt-dlp trả là URL ký có hạn của CDN (TikTok `x-expires`),
+quá hạn thì 403 và giao diện rơi về ảnh mặc định, nên tải về lúc trích xuất và dùng bản lưu (`cover-<token>.jpg`).
+
 File: `<thư mục chứa DB>/place_images/<job_id>/<token>.jpg`, phục vụ ở `GET /place-img/<job_id>/<token>.jpg`; đường dẫn
 nằm trong `Place.image` của kết quả job (không cần bảng mới, và chạy lại / gộp quán theo chỉ số không làm lệch ảnh).
 Mọi lỗi ở đây chỉ làm quán thiếu ảnh riêng, không được làm hỏng job.
 """
+import ipaddress
 import logging
 import math
 import re
 import shutil
+import socket
 import uuid
 from pathlib import Path
+from urllib.parse import urljoin, urlparse
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
@@ -34,8 +41,11 @@ router = APIRouter()
 MIN_STEP = 0.5            # hai ảnh của cùng một video cách nhau ít nhất ngần này giây
 MIN_PLACES = 2            # chỉ video có từ ngần này quán (có tên) mới chụp: một quán dùng ảnh bìa là đủ
 _JOB = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_FILE = re.compile(r"^[a-f0-9]{6,32}\.jpg$")
+_FILE = re.compile(r"^(?:cover-)?[a-f0-9]{6,32}\.jpg$")
 URL_PREFIX = "/place-img"
+COVER = "cover-"           # tên file ảnh bìa; prune KHÔNG xoá (chỉ store_cover thay thế khi lưu bản mới)
+COVER_MAX_BYTES = 8 * 1024 * 1024
+COVER_HOPS = 3             # số lần chuyển hướng tối đa khi tải ảnh bìa
 
 
 def images_root() -> Path:
@@ -131,12 +141,12 @@ def capture(video: Path, job_id: str, places: list[Place], duration: float | Non
     return done
 
 
-def capture_from_url(url: str, job_id: str, places: list[Place]) -> int:
+def capture_from_url(url: str, job_id: str, places: list[Place], meta: dict | None = None) -> int:
     """Tải lại video rồi chụp khung cho từng quán (`capture`). Dùng khi pipeline đã dừng sớm (caption đủ địa chỉ nên không
     tải hình) và khi admin chụp lại cho video cũ. Không gọi model. Lỗi tải / không có hình thì ném ngoại lệ."""
     workdir = Path(get_settings().tmp_dir) / f"img-{job_id}"
     try:
-        meta = fetch.fetch_metadata(url)
+        meta = dict(meta) if meta is not None else fetch.fetch_metadata(url)   # đã có metadata thì khỏi gọi yt-dlp lần nữa
         info = meta.pop("_info", None)
         video = fetch.download_picture(url, workdir, info)
         if not fetch.has_video(video):
@@ -146,6 +156,83 @@ def capture_from_url(url: str, job_id: str, places: list[Place]) -> int:
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+def is_local(url: str | None) -> bool:
+    """Ảnh đã lưu trên server này (khác URL của CDN bên ngoài)."""
+    return bool(url) and url.startswith(URL_PREFIX + "/")
+
+
+def _public_https(url: str) -> bool:
+    """Chỉ https tới địa chỉ IP công khai: URL ảnh do nền tảng bên ngoài trả, không để server bị dùng làm trung gian
+    gọi vào mạng nội bộ / localhost / metadata của cloud."""
+    u = urlparse(url)
+    if u.scheme != "https" or not u.hostname:
+        return False
+    try:
+        infos = socket.getaddrinfo(u.hostname, u.port or 443, proto=socket.IPPROTO_TCP)
+        return bool(infos) and all(ipaddress.ip_address(i[4][0]).is_global for i in infos)
+    except (OSError, ValueError):
+        return False
+
+
+def _fetch_image(url: str, dst: Path) -> bool:
+    """Tải ảnh về `dst` (<= COVER_MAX_BYTES, phải là image/*). Tự theo chuyển hướng nhưng kiểm tra lại từng chặng."""
+    cur = url
+    for _ in range(COVER_HOPS + 1):
+        if not _public_https(cur):
+            return False
+        with httpx.stream("GET", cur, follow_redirects=False, timeout=httpx.Timeout(15.0, connect=5.0),
+                          headers={"User-Agent": "Mozilla/5.0"}) as r:
+            if r.is_redirect:
+                loc = r.headers.get("location")
+                if not loc:
+                    return False
+                cur = urljoin(cur, loc)
+                continue
+            if r.status_code != 200 or not r.headers.get("content-type", "").lower().startswith("image/"):
+                return False
+            size = 0
+            with dst.open("wb") as f:
+                for chunk in r.iter_bytes():
+                    size += len(chunk)
+                    if size > COVER_MAX_BYTES:
+                        return False
+                    f.write(chunk)
+            return size > 0
+    return False
+
+
+def store_cover(job_id: str, thumb_url: str | None) -> str | None:
+    """Tải ảnh bìa của video về lưu cạnh DB, trả đường dẫn `/place-img/...` (hoặc None nếu tắt / không tải được: nơi gọi
+    giữ URL gốc). URL đã là bản lưu thì trả nguyên. Bản bìa cũ của job bị thay. Không bao giờ ném ngoại lệ."""
+    s = get_settings()
+    if is_local(thumb_url):
+        return thumb_url
+    target = _job_dir(job_id)
+    if not (s.cover_images and thumb_url and target):
+        return None
+    work = Path(s.tmp_dir) / f"cover-{job_id}-{uuid.uuid4().hex[:6]}"
+    try:
+        work.mkdir(parents=True, exist_ok=True)
+        raw = work / "raw"
+        if not _fetch_image(thumb_url, raw):
+            return None
+        out = fetch.to_jpeg(raw, work / "cover.jpg", s.place_image_height)
+        if not out.exists() or not out.stat().st_size:
+            return None
+        target.mkdir(parents=True, exist_ok=True)
+        old = list(target.glob(COVER + "*.jpg"))
+        name = f"{COVER}{uuid.uuid4().hex[:10]}.jpg"
+        shutil.move(str(out), str(target / name))
+        for f in old:
+            f.unlink(missing_ok=True)
+        return f"{URL_PREFIX}/{job_id}/{name}"
+    except Exception:  # noqa: BLE001 — mất ảnh bìa không được làm hỏng job
+        log.exception("Không lưu được ảnh bìa của job %s", job_id)
+        return None
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def prune(job_id: str, keep: set[str | None]) -> None:
     """Xoá file ảnh của job mà không quán nào còn trỏ tới (sau khi chụp lại / chạy lại video)."""
     target = _job_dir(job_id)
@@ -153,7 +240,7 @@ def prune(job_id: str, keep: set[str | None]) -> None:
         return
     wanted = {u.rsplit("/", 1)[-1] for u in keep if u}
     for f in target.iterdir():
-        if f.name not in wanted:
+        if f.name not in wanted and not f.name.startswith(COVER):
             f.unlink(missing_ok=True)
     if not any(target.iterdir()):
         target.rmdir()

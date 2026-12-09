@@ -95,6 +95,7 @@ class Outcome:
     after: list[Place]
     cost: float = 0.0
     note: str = ""
+    cover: str | None = None      # đường dẫn ảnh bìa vừa lưu (chụp lại ảnh), None nếu không đổi
 
 
 def reextract_job(job_id: str) -> Outcome:
@@ -114,13 +115,16 @@ def reextract_job(job_id: str) -> Outcome:
         return Outcome(job_id, False, before, before, cost, note=out.error or f"trạng thái {out.status}, không có quán")
 
     s = get_settings()
+    thumb = job.result.thumbnail
+    if not place_images.is_local(thumb):    # ảnh bìa cũ là URL có hạn của CDN: lưu bản của mình từ metadata mới
+        thumb = place_images.store_cover(job_id, out.meta.get("thumbnail") or thumb) or thumb or out.meta.get("thumbnail")
     merged = merge_places(before, out.extraction.places)
     ex: Extraction = out.extraction.model_copy(update={
         "places": merged,
         "needs_review": not pipeline.is_done(LLMExtraction(places=merged), s.min_confidence, s.min_match, False,
                                              s.require_address) or out.extraction.needs_review,
         "title": job.result.title or out.extraction.title,
-        "thumbnail": job.result.thumbnail or out.extraction.thumbnail,
+        "thumbnail": thumb or out.extraction.thumbnail,
         "platform": job.result.platform or out.extraction.platform,
     })
     jobs.update_job(job_id, "done", result=ex, version=pipeline.PIPELINE_VERSION)
@@ -133,25 +137,45 @@ def reextract_job(job_id: str) -> Outcome:
 
 
 def recapture_images(job_id: str) -> Outcome:
-    """Chụp lại ảnh riêng cho các quán của một video nhiều quán đã xong (video cũ dùng chung một ảnh bìa). KHÔNG gọi model
-    (chi phí 0): chỉ tải lại video, lấy khung theo `timestamps` đã lưu (lùi vài giây, xem place_images) rồi ghi `Place.image`.
-    Chỉ số / tên / địa chỉ các quán không đổi nên sao, bình luận, list của người dùng nguyên vẹn. Lỗi thì giữ nguyên."""
+    """Làm lại ảnh của một video đã xong, KHÔNG gọi model (chi phí 0):
+      - ảnh bìa: `thumbnail` cũ là URL có hạn của CDN (hết hạn thì 403) → lấy metadata mới, tải ảnh về lưu trên server;
+      - video nhiều quán: chụp lại khung riêng cho từng quán theo `timestamps` đã lưu (lùi vài giây, xem place_images).
+    Chỉ số / tên / địa chỉ các quán không đổi nên sao, bình luận, list của người dùng nguyên vẹn. Làm được một phần vẫn
+    ghi phần đó (note nêu phần hỏng); không làm được gì thì giữ nguyên."""
     job = jobs.get_job(job_id)
     if not job or job.status != "done" or not job.result:
         return Outcome(job_id, False, [], [], note="job không ở trạng thái done")
     before = job.result.places
-    if not place_images.is_multi(before):
-        return Outcome(job_id, False, before, before, note="video chỉ có một quán, dùng ảnh bìa")
+    multi = place_images.is_multi(before)
+    need_cover = not place_images.is_local(job.result.thumbnail)
+    if not multi and not need_cover:
+        return Outcome(job_id, False, before, before, note="video một quán đã có ảnh bìa lưu sẵn")
     places = [p.model_copy(deep=True) for p in before]
     try:
-        got = place_images.capture_from_url(job.url, job_id, places)
+        meta = fetch.fetch_metadata(job.url)
     except Exception as e:  # noqa: BLE001
-        log.exception("Chụp lại ảnh cho job %s lỗi", job_id)
-        place_images.prune(job_id, {p.image for p in before})
+        log.exception("Lấy metadata để chụp lại ảnh cho job %s lỗi", job_id)
         return Outcome(job_id, False, before, before, note=f"{type(e).__name__}: {e}"[:200])
-    if not got:
+    notes: list[str] = []
+    cover = None
+    if need_cover:
+        cover = place_images.store_cover(job_id, meta.get("thumbnail"))
+        if not cover:
+            notes.append("không lưu được ảnh bìa")
+    got = 0
+    if multi:
+        try:
+            got = place_images.capture_from_url(job.url, job_id, places, meta)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Chụp lại ảnh cho job %s lỗi", job_id)
+            notes.append(f"{type(e).__name__}: {e}"[:200])
+        else:
+            if not got:
+                notes.append("không chụp được khung hình nào")
+    if not cover and not got:
         place_images.prune(job_id, {p.image for p in before})
-        return Outcome(job_id, False, before, before, note="không chụp được khung hình nào")
-    jobs.update_job(job_id, "done", result=job.result.model_copy(update={"places": places}))
+        return Outcome(job_id, False, before, before, note="; ".join(notes) or "không có gì để cập nhật")
+    jobs.update_job(job_id, "done", result=job.result.model_copy(
+        update={"places": places, "thumbnail": cover or job.result.thumbnail}))
     place_images.prune(job_id, {p.image for p in places})
-    return Outcome(job_id, True, before, places)
+    return Outcome(job_id, True, before, places, note="; ".join(notes), cover=cover)

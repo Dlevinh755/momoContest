@@ -106,6 +106,9 @@ class Settings(BaseSettings):
     # lời gọi model). Lấy LÙI `place_image_back_s` giây so với mốc quán hiện lên (mốc thường rơi vào đúng lúc chữ tên quán
     # che món / cảnh), nhưng không lùi qua mốc của quán trước. Ảnh lưu cạnh DB (trong volume trên Railway).
     place_images: bool = True
+    # Ảnh bìa của video (`thumbnail` do yt-dlp trả) là URL KÝ CÓ HẠN của CDN (TikTok: tham số x-expires, vài giờ đến vài
+    # ngày) nên ảnh cũ trả 403 và giao diện rơi về ảnh mặc định. Bật: tải ảnh về lưu cạnh DB lúc trích xuất và dùng bản lưu.
+    cover_images: bool = True
     place_image_back_s: float = 2.0
     place_image_height: int = 480
 

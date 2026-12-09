@@ -158,9 +158,10 @@ def find_stale(version: int, only: str = "fix", job_ids: list[str] | None = None
     return out
 
 
-def find_multi_place(only_missing: bool = True) -> list[dict]:
-    """Job `done` có từ 2 quán (có tên) trở lên. only_missing: chỉ job còn quán chưa có ảnh riêng (`Place.image`), tức
-    các video nhiều quán xử lý trước khi có ảnh riêng, mọi quán đang dùng chung ảnh bìa. Mới nhất trước."""
+def find_image_work(only_missing: bool = True) -> list[dict]:
+    """Job `done` cần làm lại ảnh (xem reextract.recapture_images): `cover` = ảnh bìa còn là URL ngoài (có hạn, sẽ 403),
+    `missing` = số quán của video nhiều quán chưa có ảnh riêng. only_missing=False: thêm mọi video nhiều quán (để chụp
+    lại sau khi đổi cách chọn khung). Job không có ảnh bìa nào thì không liệt kê (không có gì để tải). Mới nhất trước."""
     with db.connect() as conn:
         rows = conn.execute("SELECT id, url, result FROM jobs WHERE status='done' ORDER BY created_at DESC").fetchall()
     out = []
@@ -169,13 +170,16 @@ def find_multi_place(only_missing: bool = True) -> list[dict]:
             res = json.loads(r["result"]) if r["result"] else None
         except ValueError:
             continue
-        named = [p for p in (res or {}).get("places") or [] if p.get("name")]
-        if len(named) < 2:
+        res = res or {}
+        named = [p for p in res.get("places") or [] if p.get("name")]
+        multi = len(named) >= 2
+        missing = sum(1 for p in named if not p.get("image")) if multi else 0
+        thumb = res.get("thumbnail")
+        cover = bool(thumb) and not str(thumb).startswith("/place-img/")
+        if not (missing or cover or (multi and not only_missing)):
             continue
-        missing = sum(1 for p in named if not p.get("image"))
-        if only_missing and not missing:
-            continue
-        out.append({"id": r["id"], "url": r["url"], "title": res.get("title"), "places": len(named), "missing": missing})
+        out.append({"id": r["id"], "url": r["url"], "title": res.get("title"), "places": len(named),
+                    "missing": missing, "cover": cover})
     return out
 
 

@@ -216,8 +216,9 @@ function Reextract({ onError }) {
   </Card>;
 }
 
-/* Video nhiều quán xử lý trước khi có ảnh riêng: mọi quán dùng chung ảnh bìa. Chụp lại khung hình cho từng quán (không tốn
-   tiền model, chỉ tải lại video). Tiến độ lấy qua cùng endpoint với "Chạy lại video cũ". */
+/* Ảnh của video cũ: (1) ảnh bìa còn là URL có hạn của CDN (hết hạn thì 403, thẻ rơi về ảnh mặc định) → tải về lưu trên
+   server; (2) video nhiều quán dùng chung một ảnh bìa → chụp khung riêng cho từng quán. Không tốn tiền model, chỉ tải lại
+   video. Tiến độ lấy qua cùng endpoint với "Chạy lại video cũ". */
 function PlaceImages({ onError }) {
   const [only, setOnly] = useState("missing");
   const [preview, setPreview] = useState(null);
@@ -241,11 +242,11 @@ function PlaceImages({ onError }) {
     catch (e) { onError(e.message); }
     finally { setBusy(false); }
   };
-  return <Card title="Ảnh riêng cho video nhiều quán">
-    <p className="mb-2 text-xs text-muted">Chụp lại khung hình riêng cho từng quán. Không tốn phí model; mỗi video phải tải lại (tối đa 20 video mỗi lần).</p>
+  return <Card title="Ảnh bìa và ảnh riêng từng quán">
+    <p className="mb-2 text-xs text-muted">Lưu lại ảnh bìa đã hết hạn (đang hiện ảnh mặc định) và chụp khung riêng cho từng quán của video nhiều quán. Không tốn phí model; mỗi video phải lấy lại từ nền tảng (tối đa 20 video mỗi lần).</p>
     <div className="flex gap-2">
       <select className={field} value={only} onChange={(e) => setOnly(e.target.value)}>
-        <option value="missing">Đang dùng chung ảnh</option><option value="all">Tất cả video nhiều quán (chụp lại)</option>
+        <option value="missing">Thiếu ảnh (bìa hết hạn / chung ảnh)</option><option value="all">Thêm cả video nhiều quán đã có ảnh (chụp lại)</option>
       </select>
       <button className="rounded-full bg-ink px-4 text-sm font-bold text-canvas" onClick={refresh}>Xem trước</button>
     </div>
@@ -254,15 +255,17 @@ function PlaceImages({ onError }) {
       <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-xs">
         {preview.jobs.map((j) => <li key={j.id}><label className="flex gap-2"><input type="checkbox" checked={selected.includes(j.id)} disabled={!selected.includes(j.id) && selected.length >= 20}
           onChange={(e) => setSelected(e.target.checked ? [...selected, j.id] : selected.filter((id) => id !== j.id))} />
-          <span className="truncate">{j.places} quán{j.missing ? ` · ${j.missing} chưa có ảnh` : ""} · {j.title || j.url}</span></label></li>)}
+          <span className="truncate">{j.places} quán{j.cover ? " · bìa hết hạn" : ""}{j.missing ? ` · ${j.missing} chưa có ảnh riêng` : ""} · {j.title || j.url}</span></label></li>)}
       </ul>
       <button disabled={!selected.length || busy} onClick={run} className="mt-3 rounded-full bg-ink px-4 py-2 text-sm font-bold text-canvas disabled:opacity-40">Chụp ảnh cho {selected.length} video</button>
     </>}
     {batch && <div className="mt-3 space-y-2 text-sm"><p>{batch.status === "running" ? "Đang chạy" : "Đã xong"} · {batch.done} xong · {batch.failed} lỗi</p>
       {!!batch.items?.length && <ul className="space-y-2 text-xs">{batch.items.map((it) => <li key={it.job_id} className="border-t border-line pt-1">
-        <p className="text-muted">{it.job_id} · {it.ok ? "✓" : it.note}</p>
-        {it.ok && <div className="mt-1 flex gap-1 overflow-x-auto">{it.after.filter((p) => p.image).map((p, i) => <figure key={i} className="w-16 shrink-0">
-          <img src={p.image} alt="" className="size-16 rounded-lg object-cover" /><figcaption className="truncate">{p.name}</figcaption></figure>)}</div>}
+        <p className="text-muted">{it.job_id} · {it.ok ? `✓${it.note ? ` (${it.note})` : ""}` : it.note}</p>
+        {it.ok && <div className="mt-1 flex gap-1 overflow-x-auto">
+          {it.cover && <figure className="w-16 shrink-0"><img src={it.cover} alt="" className="size-16 rounded-lg object-cover" /><figcaption className="truncate text-muted">Ảnh bìa</figcaption></figure>}
+          {it.after.filter((p) => p.image).map((p, i) => <figure key={i} className="w-16 shrink-0">
+            <img src={p.image} alt="" className="size-16 rounded-lg object-cover" /><figcaption className="truncate">{p.name}</figcaption></figure>)}</div>}
       </li>)}</ul>}
     </div>}
   </Card>;
